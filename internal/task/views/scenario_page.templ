@@ -1,0 +1,267 @@
+package views
+
+import (
+	"fmt"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// ScenarioPage is /t/KEY/scenarios (HERO-239): every scenario of a task as a
+// card with its status rail and evidence lanes, and the selected one's raw
+// evidence in the right sheet. It is a full page; the actions on it swap
+// only #scen-split.
+templ ScenarioPage(d ScenarioPageData) {
+	@layouts.Dashboard(d.Key + " scenarios") {
+		<div id="scen-announce" class="sr-only" role="status" aria-live="polite"></div>
+		@ScenarioSplit(d)
+	}
+}
+
+// ScenarioSplit is the page body: the card list and the sheet. Actions and
+// refreshes replace this one element.
+templ ScenarioSplit(d ScenarioPageData) {
+	<div id="scen-split" class="t-sp-split">
+		<!-- The refresh target of the freshness dots and of server push. -->
+		<span id="scen-live" hidden hx-get={ string(scenarioPageURL(d.Key, d.Selected, "")) } hx-trigger={ scenarioPageTriggers(d.TaskID) } hx-target="#scen-split" hx-select="#scen-split" hx-swap="outerHTML show:none"></span>
+		<section class="t-panel t-sp-main" aria-labelledby="scen-h">
+			<details class="t-link-add">
+				<summary class="t-h t-crumbs">
+					<a href={ templ.SafeURL("/projects/" + d.ProjectID) } class="t-crumb-prj" hx-boost="false" aria-label="Project page" title="Project page"></a>
+					<a href={ templ.SafeURL("/all?project=" + d.ProjectID) } class="t-crumb-key" aria-label={ "Tasks of project " + d.ProjectKey }><b>{ d.ProjectKey }</b></a>
+					<span aria-hidden="true" class="text-muted-foreground">›</span>
+					<a href={ templ.SafeURL("/tasks/" + d.TaskID) } class="tabular-nums" aria-label={ "Back to " + d.Key }>{ d.Key }</a>
+					<span aria-hidden="true" class="text-muted-foreground">›</span>
+					<h1 id="scen-h">Scenarios</h1>
+					<span class="text-muted-foreground tabular-nums">{ fmt.Sprint(d.Count) }</span>
+					<span class="flex-1"></span>
+					<span class="t-chip t-s-out t-link-plus">+ SCENARIO</span>
+					@components.FreshDot("scen", "#scen-live")
+				</summary>
+				<form class="t-scen-form" hx-post={ "/tasks/" + d.TaskID + "/scenarios" + pageQuery(d.Selected) } hx-target="#scen-split" hx-swap="outerHTML show:none">
+					<textarea name="text" required maxlength="2000" rows="5" class="t-in t-scen-text" aria-label="New scenario" placeholder={ "@test\nScenario: what must hold\n  Given …\n  When …\n  Then …" }></textarea>
+					<p class="t-scen-hint">{ "one tag: @test · @command · @ui · @prod · @ci · @manual (default)" }</p>
+					@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit", Class: "disabled:opacity-50", Attrs: templ.Attributes{"hx-disabled-elt": "this"}}) {
+						Add
+					}
+				</form>
+			</details>
+			if len(d.Cards) == 0 {
+				<p class="t-empty px-3 py-2">no scenarios yet · add one with + SCENARIO</p>
+			} else {
+				@scenarioSummary(d)
+				if d.HasProd {
+					@scenarioRunStrip(d)
+				}
+				<ul class="t-sp-list">
+					for _, c := range d.Cards {
+						@scenarioCard(d, c)
+					}
+				</ul>
+			}
+		</section>
+		if d.Sheet != nil {
+			@scenarioSheet(d, d.Sheet)
+		}
+	</div>
+}
+
+// scenarioSummary is the strip of numbers: one cell each, a meter at the end.
+// Only a bad number (failed) takes colour.
+templ scenarioSummary(d ScenarioPageData) {
+	<div class="t-sp-sum" role="group" aria-label="Scenario summary">
+		<div>
+			<span class="t-sp-k">score</span>
+			if d.HasScore {
+				<span class="t-sp-v">{ fmt.Sprint(d.Score) }<small>/100</small></span>
+			} else {
+				<span class="t-sp-v">—</span>
+			}
+		</div>
+		<div><span class="t-sp-k">shown</span><span class="t-sp-v">{ fmt.Sprint(d.Shown) }<small>{ "/" + fmt.Sprint(d.Count) }</small></span></div>
+		<div><span class="t-sp-k">claimed</span><span class="t-sp-v">{ fmt.Sprint(d.Claimed) }</span></div>
+		<div><span class="t-sp-k">failed</span><span class={ "t-sp-v", templ.KV("t-sp-bad", d.Failed > 0) }>{ fmt.Sprint(d.Failed) }</span></div>
+		<div><span class="t-sp-k">not reported</span><span class="t-sp-v">{ fmt.Sprint(d.NotReported) }</span></div>
+		<div class="t-sp-meter">
+			<span class="t-seg" role="img" aria-label={ fmt.Sprintf("score %d of 100", d.Score) }>
+				for i := 0; i < 10; i++ {
+					<i class={ templ.KV("on", i < d.Ticks) }></i>
+				}
+			</span>
+		</div>
+	</div>
+}
+
+// scenarioRunStrip runs the @prod checks now. While the request runs the
+// form carries .htmx-request and the line is swapped for "● running…".
+templ scenarioRunStrip(d ScenarioPageData) {
+	<form class="t-sp-run" hx-post={ "/tasks/" + d.TaskID + "/prod-checks" + pageQuery(d.Selected) } hx-target="#scen-split" hx-swap="outerHTML show:none" hx-params="none">
+		@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit", Attrs: templ.Attributes{"hx-disabled-elt": "this"}}) {
+			{ "▶ run @prod checks" }
+		}
+		@scenarioRunIdle(d.Run)
+		<span class="t-sp-busy" aria-hidden="true">● running…</span>
+		<span class="t-sp-note">· also on the move to review</span>
+		<span hidden data-run-result>{ d.RunResult }</span>
+	</form>
+}
+
+// scenarioCard is one scenario: the rail, the head, the evidence lanes, the
+// judge row and the folded spec. A click anywhere on the card selects it
+// (data-href, static/js/app.js, goes through the name link).
+templ scenarioCard(d ScenarioPageData, c ScenarioCard) {
+	<li
+		id={ "scen-" + c.ID }
+		class={ "t-sp-card", "t-sp-" + c.State, templ.KV("t-sp-sel", c.Selected) }
+		data-href={ string(scenarioPageURL(d.Key, c.ID, "")) }
+		if c.Selected {
+			aria-current="true"
+		}
+	>
+		<div class="t-sp-head">
+			<span class="t-chip t-s-out tabular-nums">{ c.ID }</span>
+			<span class={ scenarioTagChip(c.Tag) }>{ "@" + c.Tag }</span>
+			<a class="t-sp-name" href={ scenarioPageURL(d.Key, c.ID, "") } { selectAttrs()... }>{ c.Name }</a>
+			<span class={ "t-chip", stateChip(c.State) }>{ c.StateLabel }</span>
+			<span class="t-sp-hov">
+				<a class="t-chip t-s-out" href={ scenarioPageURL(d.Key, c.ID, "spec") } { selectAttrs()... } aria-label={ "Edit " + c.ID }>EDIT</a>
+				<button
+					type="button"
+					class="t-link-del"
+					hx-delete={ scenarioPath(d.TaskID, c.ID) + pageQuery(d.Selected) }
+					hx-params="none"
+					hx-target="#scen-split"
+					hx-swap="outerHTML show:none"
+					hx-confirm={ "Remove scenario " + c.ID + "?" }
+					aria-label={ "Remove scenario " + c.ID }
+				>×</button>
+			</span>
+		</div>
+		<div class="t-sp-lanes">
+			if c.Machine != nil {
+				@machineLane(d, c)
+			}
+			if c.Agent != nil {
+				@agentLane(c.Agent)
+			}
+			if c.Owner != nil {
+				<div class="t-sp-lane">
+					<span class="t-sp-lbl">owner</span>
+					<span class={ "t-sp-mk", templ.KV("g", c.Owner.Verdict == "accepted"), templ.KV("r", c.Owner.Verdict == "rejected") } aria-hidden="true"></span>
+					<div class="t-sp-body">
+						<span class={ verdictChip(c.Owner.Verdict) }>{ ownerLabel(c.Owner.Verdict) }</span>
+						<span class="t-sp-dim">{ c.Owner.By }</span>
+						if c.Owner.Note != "" {
+							<span class="t-sp-quote">{ c.Owner.Note }</span>
+						}
+					</div>
+					@laneTime(c.Owner.At)
+				</div>
+			}
+		</div>
+		if d.Judge {
+			<form class="t-scen-judge" hx-post={ verdictPath(d.TaskID, c.ID) + pageQuery(d.Selected) } hx-target="#scen-split" hx-swap="outerHTML show:none" hx-disabled-elt="find button">
+				<input type="text" name="note" maxlength="1000" class="t-in t-scen-vin" placeholder="note (optional)" aria-label={ "Verdict note for " + c.ID }/>
+				@components.VerdictButtons()
+				if d.InReview {
+					<label class="t-scen-back"><input type="checkbox" name="back" value="1"/> on reject: back to in progress, note as a comment</label>
+				}
+			</form>
+		}
+		<details class="t-sp-spec">
+			<summary>{ fmt.Sprintf("spec · %d lines · %s · %s", len(c.Lines), c.Author, c.Updated.Short) }</summary>
+			@gherkinGutter(c.Lines)
+		</details>
+	</li>
+}
+
+// machineLane is the check iamhero ran itself. The centre keeps only the
+// result, the status and the reason; the exchange lives in the sheet.
+templ machineLane(d ScenarioPageData, c ScenarioCard) {
+	<div class="t-sp-lane">
+		<span class="t-sp-lbl">machine</span>
+		if !c.Machine.Checked && c.Machine.CI {
+			<span class="t-sp-mk o" aria-hidden="true"></span>
+			<div class="t-sp-body"><span class="t-sp-faint">{ "no GitHub check run seen yet" }</span></div>
+			<span class="t-sp-t">—</span>
+		} else if !c.Machine.Checked {
+			<span class="t-sp-mk o" aria-hidden="true"></span>
+			<div class="t-sp-body"><span class="t-sp-faint">{ "not checked yet · run the @prod checks above" }</span></div>
+			<span class="t-sp-t">—</span>
+		} else if c.Machine.CI {
+			<span class={ "t-sp-mk", templ.KV("g", c.Machine.Pass), templ.KV("r", !c.Machine.Pass) } aria-hidden="true"></span>
+			<div class="t-sp-body">
+				if c.Machine.Pass {
+					<span class="t-chip t-s-green">PASS</span>
+				} else {
+					<span class="t-chip t-s-red">FAIL</span>
+				}
+				<span class="tabular-nums">{ c.Machine.StatusLabel }</span>
+				<span class="t-sp-dim">· GitHub check run</span>
+				if c.Machine.URL != "" {
+					<a class="t-sp-go" href={ templ.SafeURL(c.Machine.URL) } target="_blank" rel="noopener noreferrer" hx-boost="false">run on GitHub ›</a>
+				}
+			</div>
+			@laneTime(c.Machine.At)
+		} else {
+			<span class={ "t-sp-mk", templ.KV("g", c.Machine.Pass), templ.KV("r", !c.Machine.Pass) } aria-hidden="true"></span>
+			<div class="t-sp-body">
+				if c.Machine.Pass {
+					<span class="t-chip t-s-green">PASS</span>
+				} else {
+					<span class="t-chip t-s-red">FAIL</span>
+				}
+				<span class="tabular-nums">{ c.Machine.StatusLabel }</span>
+				<span class="t-sp-dim">· iamhero ran it</span>
+				if c.Machine.Reason != "" {
+					<span class="t-sp-reason">{ c.Machine.Reason }</span>
+				}
+				<a class="t-sp-go" href={ scenarioPageURL(d.Key, c.ID, "check") } { selectAttrs()... }>GET · body · open in the sheet ›</a>
+			</div>
+			@laneTime(c.Machine.At)
+		}
+	</div>
+}
+
+// agentLane is what the agent said in the latest report; cyan is the
+// agent's colour, the hollow marker means no answer.
+templ agentLane(a *AgentLane) {
+	<div class="t-sp-lane">
+		<span class="t-sp-lbl t-sp-ag">◆ agent</span>
+		if a.Answer.Reported {
+			<span class="t-sp-mk c" aria-hidden="true"></span>
+			<div class="t-sp-body">
+				<span class={ answerChip(&a.Answer) }>{ answerLabel(&a.Answer) }</span>
+				<span class="t-sp-dim">{ a.Answer.Kind }</span>
+				<span class="t-seg" role="img" aria-label={ fmt.Sprintf("confidence %d%%", a.Answer.Confidence) }>
+					for i := 0; i < 10; i++ {
+						<i class={ templ.KV("on", i < a.Ticks) }></i>
+					}
+				</span>
+				<span class="tabular-nums t-sp-dim">{ fmt.Sprintf("%d%%", a.Answer.Confidence) }</span>
+				if a.Quote != "" {
+					<span class="t-sp-quote">{ a.Quote }</span>
+				}
+			</div>
+			<span class="t-sp-t">—</span>
+		} else {
+			<span class="t-sp-mk o" aria-hidden="true"></span>
+			<div class="t-sp-body"><span class="t-sp-faint">no answer in the latest report</span></div>
+			<span class="t-sp-t">—</span>
+		}
+	</div>
+}
+
+templ laneTime(s Stamp) {
+	<time class="t-sp-t tabular-nums" datetime={ s.ISO } title={ s.Full }>{ s.Short }</time>
+}
+
+// gherkinGutter is a spec with a line-number gutter; keywords are bold,
+// the validation tag takes the teal text colour. Text is escaped by templ.
+templ gherkinGutter(lines []gherkinLine) {
+	<div class="t-sp-gk" role="group" aria-label="Scenario spec">
+		for i, l := range lines {
+			<div><span class="t-sp-ln" aria-hidden="true">{ fmt.Sprint(i + 1) }</span><span><span>{ l.Indent }</span><span class={ l.KwClass }>{ l.Kw }</span><span>{ l.Rest }</span></span></div>
+		}
+	</div>
+}

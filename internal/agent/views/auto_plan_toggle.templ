@@ -1,0 +1,20 @@
+package views
+
+// AutoPlanToggle renders a checkbox for the task creation form that enables
+// automatic planning after task creation. Disabled for Free tier users.
+templ AutoPlanToggle(freeTier bool) {
+	<label class={ "inline-flex items-center gap-2 min-h-8", templ.KV("text-muted-foreground", freeTier), templ.KV("cursor-pointer", !freeTier) }>
+		<input
+			type="checkbox"
+			name="autoPlan"
+			class="h-4 w-4 accent-primary"
+			if freeTier {
+				disabled
+			}
+		/>
+		<span>Auto-plan this task</span>
+		if freeTier {
+			<span class="text-muted-foreground">(available on Pro plan)</span>
+		}
+	</label>
+}

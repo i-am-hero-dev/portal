@@ -1,0 +1,19 @@
+package components
+
+// FreshDot is the shared freshness indicator of a live card (HERO-38), put
+// in the card's header. It is one component for every card so they all
+// look and behave the same: pulses when new data arrives, dim when idle,
+// grey while the live stream is offline; hover or focus shows when the card
+// was updated; click or Enter refreshes the card (static/js/app.js).
+//
+// id must be unique on the page (it ties the tooltip to the button).
+// target is a CSS selector of the card element; that element must list
+// "fresh-refresh" in its hx-trigger so the click can re-fetch it.
+templ FreshDot(id, target string) {
+	<span class="t-fresh-w">
+		<button type="button" class="t-fresh" data-fresh-target={ target } aria-label="Refresh this card" aria-describedby={ "fresh-tip-" + id }>
+			<i aria-hidden="true"></i>
+		</button>
+		<span id={ "fresh-tip-" + id } class="t-fresh-tip" role="tooltip"></span>
+	</span>
+}

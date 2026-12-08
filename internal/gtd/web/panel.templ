@@ -1,0 +1,160 @@
+package web
+
+import (
+	"iamhero.dev/internal/shared/views/components"
+	"fmt"
+	"strconv"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+)
+
+// PanelTemplate is the GTD panel on the task page.
+templ PanelTemplate(p Panel) {
+	<div role="group" aria-label="Schedule and organisation">
+		<div class="t-h">
+			<h3>Edit schedule</h3>
+			<span class="flex-1"></span>
+			<button type="button" id="gtd-toggle" hx-get={ "/tasks/" + p.TaskID + "/gtd/summary" } hx-target="#gtd-panel" hx-swap="innerHTML" class="t-chip t-s-ink min-w-[44px]" aria-label="Done editing schedule">DONE</button>
+		</div>
+		if p.Error != "" {
+			<p class="px-3 py-1 border-b border-border text-destructive" role="alert">{ p.Error }</p>
+		}
+		<div class="t-sec">
+		<h3 class="t-label">when</h3>
+		<form hx-post={ "/tasks/" + p.TaskID + "/gtd/schedule" } hx-target="#gtd-panel" hx-swap="innerHTML" class="flex flex-wrap items-end gap-2">
+			<div class="t-field">
+				<label for="gtd-defer" class="t-label">Defer until</label>
+				<input id="gtd-defer" type="date" name="deferUntil" value={ p.DeferDate } class="t-in"/>
+			</div>
+			<div class="t-field">
+				<label for="gtd-due" class="t-label">Due</label>
+				<input id="gtd-due" type="date" name="dueAt" value={ p.DueDate } class="t-in"/>
+			</div>
+			<label class="flex items-center gap-2 min-h-7 text-foreground"><input type="checkbox" name="flagged" checked?={ p.Flagged } class="h-4 w-4 accent-primary"/> ⚑ flagged</label>
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+				Save dates
+			}
+			@components.Button(components.ButtonProps{Type: "button", Attrs: templ.Attributes{"data-cancel": true, "hx-get": "/tasks/" + p.TaskID + "/gtd/summary", "hx-target": "#gtd-panel", "hx-swap": "innerHTML"}}) {
+				Cancel
+			}
+		</form>
+		</div>
+		<div class="t-sec">
+		<h3 class="t-label">repeat</h3>
+		<form hx-post={ "/tasks/" + p.TaskID + "/gtd/repeat" } hx-target="#gtd-panel" hx-swap="innerHTML" class="flex flex-wrap items-end gap-2">
+			<div class="t-field">
+				<label for="gtd-every" class="t-label">Repeat every</label>
+				<input id="gtd-every" type="number" min="0" max="365" name="every" value={ repeatEvery(p) } placeholder="0 = never" class="t-in w-24"/>
+			</div>
+			<div class="t-field">
+				<label for="gtd-unit" class="sr-only">Repeat unit</label>
+				<select id="gtd-unit" name="unit" class="t-in">
+					for _, u := range []string{"day", "week", "month", "year"} {
+						<option value={ u } selected?={ p.Repeat != nil && p.Repeat.Unit == u }>{ u }(s)</option>
+					}
+				</select>
+			</div>
+			<div class="t-field">
+				<label for="gtd-from" class="sr-only">Repeat counted from</label>
+				<select id="gtd-from" name="from" class="t-in">
+					<option value="due" selected?={ p.Repeat == nil || p.Repeat.From != "completion" }>from due date</option>
+					<option value="completion" selected?={ p.Repeat != nil && p.Repeat.From == "completion" }>from completion</option>
+				</select>
+			</div>
+			@components.Button(components.ButtonProps{Type: "submit"}) {
+				Save repeat
+			}
+		</form>
+		</div>
+		<div class="t-sec">
+			<h3 class="t-label">contexts</h3>
+			<div class="flex flex-wrap items-center gap-2">
+				for _, t := range p.Tags {
+					<span class={ "inline-flex items-center t-chip pr-0", layouts.TagClass(t.Key) }>
+						{ t.Key }
+						if t.Value != "" {
+							:{ t.Value }
+						}
+						<button hx-delete={ removeTagURL(p.TaskID, t) } hx-target="#gtd-panel" hx-swap="innerHTML" class="px-1.5 -my-1 hover:text-destructive" aria-label={ "Remove tag " + tagLabel(t) }>×</button>
+					</span>
+				}
+				<form hx-post={ "/tasks/" + p.TaskID + "/gtd/tags" } hx-target="#gtd-panel" hx-swap="innerHTML" class="inline-flex gap-1">
+					<label for="gtd-tag" class="sr-only">Add tag</label>
+					<input id="gtd-tag" name="tag" required placeholder="home or client:acme" class="t-in w-40"/>
+					@components.Button(components.ButtonProps{Type: "submit"}) {
+						Add
+					}
+				</form>
+			</div>
+		</div>
+		<div class="t-sec">
+			<h3 class="t-label">waits for</h3>
+			<ul class="mb-1">
+				for _, d := range p.Deps {
+					<li class="flex items-center gap-2 min-w-0">
+						<a href={ templ.SafeURL("/tasks/" + d.ID) } hx-boost="false" class="text-primary hover:underline tabular-nums">{ d.Key }</a>
+						<span class="min-w-0 truncate text-foreground">{ d.Title }</span>
+						if d.Done {
+							<span class="t-chip t-s-green">DONE</span>
+						}
+						<button hx-delete={ "/tasks/" + p.TaskID + "/gtd/deps/" + d.ID } hx-target="#gtd-panel" hx-swap="innerHTML" class="t-x" aria-label={ "Remove dependency " + d.Key }>×</button>
+					</li>
+				}
+			</ul>
+			<form hx-post={ "/tasks/" + p.TaskID + "/gtd/deps" } hx-target="#gtd-panel" hx-swap="innerHTML" class="inline-flex gap-1">
+				<label for="gtd-dep" class="sr-only">Task key this one waits for</label>
+				<input id="gtd-dep" name="key" required placeholder="HERO-12" class="t-in w-32"/>
+				@components.Button(components.ButtonProps{Type: "submit"}) {
+					Add
+				}
+			</form>
+		</div>
+		<div class="t-sec">
+			<h3 class="t-label">reminders</h3>
+			if p.RemindersOff {
+				<p class="text-muted-foreground">Reminders are unavailable.</p>
+			} else {
+				<ul class="mb-1">
+					for _, r := range p.Reminders {
+						<li class="flex flex-wrap items-center gap-2">
+							<code class="text-foreground tabular-nums">{ r.Cron }</code>
+							<span class="text-muted-foreground">→ { r.Channel } { r.Target }</span>
+							if r.LastStatus != "" {
+								<span class="text-muted-foreground">({ r.LastStatus })</span>
+							}
+							<button hx-delete={ fmt.Sprintf("/tasks/%s/gtd/reminders/%s", p.TaskID, r.ID.Hex()) } hx-target="#gtd-panel" hx-swap="innerHTML" class="t-x" aria-label="Delete reminder">×</button>
+						</li>
+					}
+				</ul>
+				<form hx-post={ "/tasks/" + p.TaskID + "/gtd/reminders" } hx-target="#gtd-panel" hx-swap="innerHTML" class="flex flex-wrap items-end gap-2">
+					<div class="t-field">
+						<label for="gtd-cron" class="t-label">Cron (UTC)</label>
+						<input id="gtd-cron" name="cron" required placeholder="0 9 * * 1" class="t-in w-32"/>
+					</div>
+					<div class="t-field">
+						<label for="gtd-channel" class="t-label">Send to</label>
+						<select id="gtd-channel" name="channel" class="t-in">
+							<option value="email">email</option>
+							<option value="webhook">webhook</option>
+							<option value="telegram">telegram</option>
+						</select>
+					</div>
+					<div class="t-field">
+						<label for="gtd-target" class="t-label">Address or https URL</label>
+						<input id="gtd-target" name="target" placeholder="email: empty = mine · telegram: not needed" class="t-in w-full sm:w-56"/>
+					</div>
+					@components.Button(components.ButtonProps{Type: "submit"}) {
+						Add reminder
+					}
+				</form>
+			}
+		</div>
+	</div>
+}
+
+func repeatEvery(p Panel) string {
+	if p.Repeat == nil {
+		return ""
+	}
+	return strconv.Itoa(p.Repeat.Every)
+}

@@ -1,0 +1,54 @@
+package views
+
+// StatusHistoryList renders the audit trail table for task status changes.
+templ StatusHistoryList(items []StatusHistoryItem) {
+	if len(items) == 0 {
+		<p class="t-empty px-0">no status changes yet</p>
+	} else {
+		<div class="overflow-x-auto">
+			<table class="t-table w-full text-left">
+				<thead>
+					<tr>
+						<th class="px-2">From</th>
+						<th class="px-2"></th>
+						<th class="px-2">To</th>
+						<th class="px-2">Changed By</th>
+						<th class="px-2">Time</th>
+						<th class="px-2">Duration</th>
+					</tr>
+				</thead>
+				<tbody>
+					for _, item := range items {
+						<tr>
+							<td class="px-2">
+								@StatusBadge(item.From)
+							</td>
+							<td class="px-3 py-2 text-muted-foreground/70">&rarr;</td>
+							<td class="px-2">
+								@StatusBadge(item.To)
+							</td>
+							<td class="px-3 py-2 text-foreground">
+								if item.Auto {
+									<span>{ item.ChangedBy }</span>
+									<span class="t-chip t-s-out ml-1" title="a step of a direct close: review was skipped">AUTO</span>
+									<span class="text-muted-foreground ml-1">({ item.Reason })</span>
+								} else if item.Reason != "" {
+									<span>{ item.ChangedBy }</span>
+									<span class="text-muted-foreground ml-1">({ item.Reason })</span>
+								} else {
+									<span>{ item.ChangedBy }</span>
+								}
+							</td>
+							<td class="px-3 py-2 text-muted-foreground" title={ item.ChangedAt.Format("2006-01-02 15:04:05 UTC") }>
+								{ item.ChangedAt.Format("2006-01-02 15:04") }
+							</td>
+							<td class="px-3 py-2 text-muted-foreground">
+								{ item.Duration }
+							</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+	}
+}

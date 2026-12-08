@@ -1,0 +1,131 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+// ApprovePage is shown on the signed-in device: who is asking, the code to
+// compare, and what to grant. Everything about the requester (browser,
+// address) is untrusted text and printed through templ's escaping.
+templ ApprovePage(d ApproveData) {
+	@components.Layout(components.LayoutProps{Title: "Approve a sign-in", BodyClass: "t-grid min-h-screen flex items-start justify-center pt-[6vh] px-4 pb-8"}) {
+		<main class="w-full max-w-[520px]">
+			<section class="t-panel" aria-labelledby="ap-h">
+				<div class="t-h">
+					@components.Brand()
+					<h1 id="ap-h">Approve a sign-in</h1>
+				</div>
+				if d.Error != "" {
+					<p class="t-form-error" role="alert">{ d.Error }</p>
+				}
+				<p class="px-3 pt-3">Does the other screen show this code?</p>
+				<p class="mx-3 mb-3 mt-1 border-2 border-foreground py-2 text-center text-4xl font-extrabold tracking-[.15em]" data-testid="user-code">{ d.UserCode }</p>
+				<div class="t-kv border-t border-border">
+					<span class="t-kv-l">device</span><span data-testid="device">{ d.Device }</span>
+					<span class="t-kv-l">address</span><span>{ d.IP }</span>
+					<span class="t-kv-l">asked</span><span class="tabular-nums">{ d.RequestedAt } UTC</span>
+					<span class="t-kv-l">browser</span><span class="break-all py-1 text-xs text-muted-foreground" title={ d.UserAgent } data-testid="ua">{ d.UserAgent }</span>
+				</div>
+				<form action="/approve" method="POST" hx-boost="false">
+					<input type="hidden" name="l" value={ d.LookupID }/>
+					<div class="t-kv border-t border-border">
+						<span class="t-kv-l" id="ap-areas-l">access</span>
+						<span class="t-area-pick flex flex-col !items-start !justify-center py-1" role="group" aria-labelledby="ap-areas-l">
+							if len(d.LimitedTo) == 0 {
+								<label class="flex items-center gap-2 min-h-11"><input type="radio" name="mode" value="all" checked?={ !d.OnlyAreas } class="h-4 w-4 accent-primary"/> all areas</label>
+							}
+							<label class="flex items-center gap-2 min-h-11"><input type="radio" name="mode" value="only" checked?={ d.OnlyAreas || len(d.LimitedTo) > 0 } class="h-4 w-4 accent-primary"/> only:</label>
+							for _, a := range d.Areas {
+								<label class="flex items-center gap-2 min-h-11"><input type="checkbox" name="areas" value={ a } checked?={ d.SelectedAreas[a] } class="h-4 w-4 accent-primary"/> { a }</label>
+							}
+						</span>
+						<label for="ap-days">length</label>
+						<select id="ap-days" name="days">
+							for _, n := range AllowedDays {
+								<option value={ itoa(n) } selected?={ daySelected(d.Days, n) }>{ dayLabel(n) }</option>
+							}
+						</select>
+					</div>
+					<p class="px-3 py-2 border-t border-border text-muted-foreground">A sign-in limited to areas sees only projects in them, can add to the inbox but not read it, and cannot create API tokens.</p>
+					<div class="grid grid-cols-1 gap-4 px-3 py-3 border-t border-border sm:grid-cols-2">
+						@components.Button(components.ButtonProps{Type: "submit", Class: "min-h-12 border-destructive text-destructive", Attrs: templ.Attributes{"name": "decision", "value": "deny"}}) {
+							Deny
+						}
+						@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit", Class: "min-h-12", Attrs: templ.Attributes{"name": "decision", "value": "approve"}}) {
+							Approve
+						}
+					</div>
+				</form>
+			</section>
+		</main>
+	}
+}
+
+// CodePage lets a person type the code shown on the new device.
+templ CodePage(d CodeData) {
+	@components.Layout(components.LayoutProps{Title: "Approve a sign-in", BodyClass: "t-grid min-h-screen flex items-start justify-center pt-[12vh] px-4"}) {
+		<main class="w-full max-w-[440px]">
+			<section class="t-panel" aria-labelledby="code-h">
+				<div class="t-h">
+					@components.Brand()
+					<h1 id="code-h">Approve a sign-in</h1>
+				</div>
+				if d.Error != "" {
+					<p class="t-form-error" role="alert">{ d.Error }</p>
+				}
+				<form action="/approve/code" method="POST" hx-boost="false">
+					<div class="t-kv">
+						<label for="code">code</label>
+						<input type="text" id="code" name="code" required autocomplete="off" autocapitalize="characters" autocorrect="off" inputmode="text" spellcheck="false" maxlength="12" placeholder="XXXX-XXXX" class="min-h-12 text-2xl font-extrabold uppercase tracking-[.15em]" data-testid="code-input"/>
+					</div>
+					<div class="flex items-center justify-between gap-2 px-3 py-2">
+						<span class="text-muted-foreground">the code on the new device</span>
+						@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit", Class: "min-h-11"}) {
+							Continue
+						}
+					</div>
+				</form>
+				<!-- iOS opens a scanned QR link in Safari, not in the installed app: scan here instead. -->
+				<div class="border-t border-border px-3 py-3" data-scan>
+					@components.Button(components.ButtonProps{Class: "min-h-12 w-full", Attrs: templ.Attributes{"data-scan-open": true}}) {
+						Scan QR
+					}
+					<div data-scan-box hidden class="mt-3">
+						<video data-scan-video playsinline muted class="aspect-square w-full bg-black object-cover" aria-label="Camera view"></video>
+						@components.Button(components.ButtonProps{Class: "mt-3 min-h-11 w-full", Attrs: templ.Attributes{"data-scan-close": true}}) {
+							Close camera
+						}
+					</div>
+					<p data-scan-msg role="status" class="mt-2 text-muted-foreground"></p>
+				</div>
+				<p class="border-t border-border px-3 py-2"><a href="/profile" class="t-btn">Back to profile</a></p>
+			</section>
+		</main>
+		<script src={ components.StaticURL("/static/js/scan.js") }></script>
+	}
+}
+
+// DonePage confirms the decision.
+templ DonePage(d DoneData) {
+	@components.Layout(components.LayoutProps{Title: "Sign-in answered", BodyClass: "t-grid min-h-screen flex items-start justify-center pt-[12vh] px-4"}) {
+		<main class="w-full max-w-[440px]">
+			<section class="t-panel" aria-labelledby="done-h">
+				<div class="t-h">
+					@components.Brand()
+					<h1 id="done-h">Sign-in answered</h1>
+					<span class="flex-1"></span>
+					if d.Approved {
+						<span class="t-chip t-s-green">APPROVED</span>
+					} else {
+						<span class="t-chip t-s-red">DENIED</span>
+					}
+				</div>
+				if d.Approved {
+					<p class="px-3 pt-3"><b>{ d.Device }</b> is signing in with access to { d.Scope }.</p>
+					<p class="px-3 pb-3 text-muted-foreground">You can end it any time under Profile, Sessions.</p>
+				} else {
+					<p class="px-3 py-3">The sign-in from <b>{ d.Device }</b> was denied.</p>
+				}
+				<p class="px-3 pb-3 flex gap-2"><a href="/today" class="t-btn t-btn-pri">Open today</a><a href="/profile" class="t-btn">Sessions</a></p>
+			</section>
+		</main>
+	}
+}

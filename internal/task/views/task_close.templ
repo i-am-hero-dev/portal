@@ -1,0 +1,61 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+import "fmt"
+
+// TaskCloseControl sits next to the status on the task page (HERO-249): once the
+// owner closed the task straight to done, a short "· direct" mark whose title
+// says "closed directly by the owner, review skipped" (owner: the full sentence
+// does not fit beside the status). The direct close
+// itself is reached from the status editor's "Done…" (owner: no separate link
+// next to the status).
+templ TaskCloseControl(t TaskItem) {
+	if t.ClosedDirectly {
+		<span id="task-close" class="t-dim" title="closed directly by the owner, review skipped">· direct</span>
+	} else {
+		<span id="task-close"></span>
+	}
+}
+
+// TaskCloseForm is the inline form: the explanation and a Close button.
+// Errors of a refused close come back through the generic X-Error mechanism
+// (static/js/app.js shows them on top of this form). msg/confirm are used
+// only for the one soft stop, open subtasks: the same form again, with the
+// message and a "close them anyway" box.
+templ TaskCloseForm(t TaskItem, why, msg string, confirm bool) {
+	<form
+		id="task-close"
+		class="mt-1 flex flex-col gap-2"
+		hx-post={ fmt.Sprintf("/tasks/%s/close-direct", t.ID) }
+		hx-swap="outerHTML"
+		data-cancel-url={ fmt.Sprintf("/tasks/%s/close-direct/cancel", t.ID) }
+		hx-on:keydown="if(event.key==='Escape'){event.preventDefault();htmx.ajax('GET',this.dataset.cancelUrl,{target:'#task-close',swap:'outerHTML'})}"
+	>
+		if msg != "" {
+			<p class="t-form-error" role="alert">{ msg }</p>
+		}
+		<label class="t-dim" for="task-close-why">why is it done without review? (min 10 characters, posted as a comment)</label>
+		<textarea
+			id="task-close-why"
+			name="why"
+			rows="3"
+			required
+			minlength="10"
+			maxlength="500"
+			autofocus
+			class="t-in"
+		>{ why }</textarea>
+		if confirm {
+			<label class="flex items-center gap-2"><input type="checkbox" name="confirm" value="1" class="h-4 w-4 accent-primary"/> close it anyway, with those subtasks open</label>
+		}
+		<div class="flex gap-2">
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+				Close
+			}
+			@components.Button(components.ButtonProps{Attrs: cancelAttrs(fmt.Sprintf("/tasks/%s/close-direct/cancel", t.ID), "#task-close")}) {
+				Cancel
+			}
+		</div>
+	</form>
+}

@@ -1,0 +1,50 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+// WaitPage is what the new browser shows while the signed-in device
+// decides: the QR code, the code to compare and a countdown. A poll every
+// 2 seconds (hx-trigger) collects the approval; see devicelogin handlers.
+templ WaitPage(d WaitData) {
+	@components.Layout(components.LayoutProps{Title: "Sign in from another device", BodyClass: "t-grid min-h-screen flex items-start justify-center pt-[8vh] px-4"}) {
+		<main class="w-full max-w-[440px]">
+			<section class="t-panel" aria-labelledby="dev-h">
+				<div class="t-h">
+					@components.Brand()
+					<h1 id="dev-h">Sign in from another device</h1>
+				</div>
+				if d.Ended {
+					@Ended("This request has expired. Start again.")
+				} else {
+					<div id="dev-poll" hx-get="/auth/device/poll" hx-trigger="every 2s" hx-swap="outerHTML" hx-boost="false">
+						<p class="px-3 pt-3 text-muted-foreground">On your phone open iamhero → Profile → Approve a sign-in, and scan this code or type the code below.</p>
+						<div class="flex justify-center px-3 pt-3">
+							<img src="/auth/device/qr" alt="QR code to approve this sign-in" width="256" height="256" class="bg-white p-3 max-w-full h-auto [image-rendering:pixelated]"/>
+						</div>
+						<p class="px-3 pt-3 text-center text-muted-foreground">code on both screens</p>
+						<p class="px-3 text-center text-4xl font-extrabold tracking-[.15em]" data-testid="user-code">{ d.UserCode }</p>
+						<p class="px-3 py-2 text-center text-muted-foreground" role="status">waiting for approval · expires in <span data-countdown={ unixString(d.ExpiresUnix) } class="tabular-nums">2:00</span></p>
+					</div>
+					<form action="/auth/device/cancel" method="POST" hx-boost="false" class="px-3 pb-3 flex justify-center">
+						@components.Button(components.ButtonProps{Type: "submit"}) {
+							Cancel
+						}
+					</form>
+				}
+			</section>
+		</main>
+	}
+}
+
+// Ended replaces the poller when the request is over (denied, expired).
+templ Ended(msg string) {
+	<div id="dev-poll" hx-boost="false">
+		<p class="t-form-error" role="alert">{ msg }</p>
+		<form action="/auth/device/start" method="POST" class="px-3 py-3 flex gap-2">
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+				Start again
+			}
+			<a href="/login" class="t-btn">Back to sign in</a>
+		</form>
+	</div>
+}

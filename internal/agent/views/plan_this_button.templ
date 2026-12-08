@@ -1,0 +1,33 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+import "fmt"
+
+// PlanThisButton renders the "Plan This" button on a task card/detail page.
+// Triggers POST to the view handler which calls the planning service and
+// returns a rendered PlanningIndicator HTML fragment. Hidden when planning
+// is already active. Shows upgrade prompt for Free tier users.
+//
+// Uses a hidden input with hx-include instead of hx-vals to avoid XSS risk
+// from unescaped string interpolation in JSON (M12 fix).
+templ PlanThisButton(taskID, projectID string, planningActive bool, freeTier bool) {
+	if freeTier {
+		<a
+			href="/billing"
+			hx-boost="false"
+			class="t-chip t-s-out hover:text-foreground"
+			title="Available on Pro plan"
+		>
+			UPGRADE TO PRO
+		</a>
+	} else if !planningActive {
+		<div id={ fmt.Sprintf("plan-btn-wrapper-%s", taskID) }>
+			<input type="hidden" name="projectID" value={ projectID } id={ fmt.Sprintf("plan-project-%s", taskID) }/>
+			@components.Button(components.ButtonProps{Class: "disabled:opacity-50", Attrs: templ.Attributes{"hx-post": fmt.Sprintf("/tasks/%s/plan", taskID), "hx-target": fmt.Sprintf("#planning-status-%s", taskID), "hx-swap": "innerHTML", "hx-include": fmt.Sprintf("#plan-project-%s", taskID), "hx-disabled-elt": "this", "hx-indicator": fmt.Sprintf("#plan-spinner-%s", taskID)}}) {
+				Plan this
+				<span id={ fmt.Sprintf("plan-spinner-%s", taskID) } class="htmx-indicator" aria-hidden="true">…</span>
+			}
+		</div>
+	}
+}

@@ -1,0 +1,28 @@
+package components
+
+// Button renders one button of docs/mockups/buttons.html (HERO-240). The label
+// is the children. Busy (the X glass) is automatic while the button's own htmx
+// request runs, or when aria-busy="true" is set.
+templ Button(p ButtonProps) {
+	<button type={ buttonType(p) } class={ buttonClass(p) } { p.Attrs... }>
+		{ children... }
+	</button>
+}
+
+// VerdictButtons is the one Accept / Reject pair of a scenario verdict form (the
+// task-page panel and the scenarios page). Both submit the form with
+// name="verdict"; the pressed one shows the busy glyph (static/js/app.js sets
+// aria-busy on the submitter); the form carries hx-disabled-elt="find button"
+// so both buttons are disabled while the request runs (a button's own
+// hx-disabled-elt="this" would disable only the pressed one).
+// On phones (<768px) the form's note field is hidden and the pair carries the
+// hold gesture (data-hold): tap = the verdict at once, hold 500 ms = a dialog
+// with a note (static/js/app.js, "Hold"). The corner triangle marks the hold.
+templ VerdictButtons() {
+	@Button(ButtonProps{Kind: KindOK, Type: "submit", Attrs: templ.Attributes{"name": "verdict", "value": "accepted", "data-hold": "accept"}}) {
+		<span>✓ accept</span><i class="t-btn-tri" aria-hidden="true"></i>
+	}
+	@Button(ButtonProps{Kind: KindDanger, Type: "submit", Attrs: templ.Attributes{"name": "verdict", "value": "rejected", "data-hold": "reject"}}) {
+		<span>! reject</span><i class="t-btn-tri" aria-hidden="true"></i>
+	}
+}

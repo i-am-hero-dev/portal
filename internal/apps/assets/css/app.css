@@ -1,0 +1,94 @@
+@import "tailwindcss";
+@import "./terminal.css";
+@plugin "@tailwindcss/typography";
+
+@theme {
+  /* One monospace font for everything: the terminal look (docs/mockups/terminal.html). */
+  --font-sans: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+  --font-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+
+  /* Semantic tokens used by every template. Dark ("control room") is the
+     @theme default; html:not(.dark) below swaps in the light "paper" set.
+     primary = the single orange accent. */
+  --color-primary: #f08a24;
+  --color-secondary: #4fd1e0;
+  --color-destructive: #ff5b4a;
+  --color-muted: #57554f;
+  --color-accent: #a98bff;
+
+  --color-status-done: #3ddc84;
+  --color-status-progress: #f08a24;
+  --color-status-backlog: #8a877e;
+  --color-status-blocked: #ff5b4a;
+  --color-status-attention: #f2c14e;
+
+  --color-background: #0b0b0b;
+  --color-card: #0f0f0f;
+  --color-sidebar: #0f0f0f;
+  --color-popover: #141414;
+  --color-border: #2b2a27;
+  --color-foreground: #e9e7e1;
+  --color-muted-foreground: #8a877e;
+
+  /* Square corners everywhere: rounded-* utilities collapse to 0. */
+  --radius: 0;
+  --radius-xs: 0; --radius-sm: 0; --radius-md: 0; --radius-lg: 0; --radius-xl: 0; --radius-2xl: 0; --radius-3xl: 0;
+}
+
+/* Chroma syntax highlighting — monokai theme (CSS classes mode).
+   Used by goldmark-highlighting in pkg/markdown for code block rendering.
+   Supports dark theme by default; inherits from prose-invert context. */
+.chroma { background-color: #272822; color: #f8f8f2; padding: 1rem; border-radius: 0.5rem; overflow-x: auto; }
+.chroma .ln { color: #7f7f7f; margin-right: 0.5rem; } /* line numbers */
+.chroma .k, .chroma .kd, .chroma .kn, .chroma .kp, .chroma .kr { color: #66d9ef; } /* keywords */
+.chroma .kt { color: #66d9ef; font-style: italic; } /* keyword type */
+.chroma .n, .chroma .no, .chroma .ni, .chroma .ne, .chroma .nn, .chroma .nx { color: #f8f8f2; } /* names */
+.chroma .na { color: #a6e22e; } /* name attribute */
+.chroma .nf, .chroma .fm { color: #a6e22e; } /* function names */
+.chroma .nc, .chroma .nd { color: #a6e22e; } /* class, decorator */
+.chroma .s, .chroma .sa, .chroma .sb, .chroma .sc, .chroma .dl, .chroma .s2, .chroma .sh, .chroma .s1, .chroma .ss { color: #e6db74; } /* strings */
+.chroma .se { color: #ae81ff; } /* string escape */
+.chroma .m, .chroma .mb, .chroma .mf, .chroma .mh, .chroma .mi, .chroma .il, .chroma .mo { color: #ae81ff; } /* numbers */
+.chroma .o, .chroma .ow { color: #f92672; } /* operators */
+.chroma .p { color: #f8f8f2; } /* punctuation */
+.chroma .c, .chroma .ch, .chroma .cm, .chroma .c1, .chroma .cs, .chroma .cp, .chroma .cpf { color: #75715e; font-style: italic; } /* comments */
+.chroma .gd { color: #f92672; } /* diff deleted */
+.chroma .gi { color: #a6e22e; } /* diff inserted */
+
+/* Focus indicators — WCAG AA compliant */
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Color scheme follows the theme class toggled by ThemeToggle component.
+   This ensures native form controls, scrollbars, and system UI match the theme. */
+html.dark {
+  color-scheme: dark;
+}
+
+html:not(.dark) {
+  color-scheme: light;
+}
+
+/* Light mode ("squared paper"): same token names, paper and ink values. */
+html:not(.dark) {
+  --color-background: #f2efe6;
+  --color-card: #faf8f2;
+  --color-sidebar: #faf8f2;
+  --color-popover: #fffdf7;
+  --color-border: #cfcabb;
+  --color-foreground: #141414;
+  --color-muted-foreground: #6f6d65;
+  --color-muted: #a9a598;
+  --color-primary: #e8730c;
+  --color-secondary: #128ea3;
+  --color-destructive: #d23b2a;
+  --color-accent: #7a4fd0;
+  --color-status-done: #2f9d55;
+  --color-status-progress: #e8730c;
+  --color-status-backlog: #6f6d65;
+  --color-status-blocked: #d23b2a;
+  --color-status-attention: #e0a21b;
+}
+

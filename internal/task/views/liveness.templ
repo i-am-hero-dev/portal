@@ -1,0 +1,39 @@
+package views
+
+import (
+	"fmt"
+
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// LiveMark is the small state glyph with the full sentence as tooltip and
+// accessible name; list rows and the peek panel use it.
+templ LiveMark(v LivenessView) {
+	<span class={ "t-live", "t-live-" + v.State } title={ v.Text } aria-label={ v.Text } role="img">{ v.Glyph }</span>
+}
+
+// LiveLine is the one-line liveness statement of the task page.
+templ LiveLine(v LivenessView) {
+	<span class={ templ.KV("text-muted-foreground", v.State == "idle") }>
+		<span class={ "t-live", "t-live-" + v.State } aria-hidden="true">{ v.Glyph }</span>
+		{ " " + v.Text }
+	</span>
+}
+
+// LiveFragment is #task-live on the task page. With a view it shows the
+// line and a freshness dot, and refreshes itself on server push (see
+// liveTrigger). Without one it stays an empty element that re-checks only
+// when the page or the server announces a change for this task.
+templ LiveFragment(taskID string, v *LivenessView) {
+	if v == nil {
+		<div id="task-live" hx-get={ fmt.Sprintf("/tasks/%s/live", taskID) } hx-trigger={ "task-changed from:body, " + pushTriggers(taskID) } hx-swap="outerHTML"></div>
+	} else {
+		<div id="task-live" class="t-kv" hx-get={ fmt.Sprintf("/tasks/%s/live", taskID) } hx-trigger={ liveTrigger(taskID, v.State) } hx-swap="outerHTML" aria-live="polite">
+			<span class="t-kv-l">agent</span>
+			<span class="inline-flex items-center gap-2">
+				@LiveLine(*v)
+				@components.FreshDot("live", "#task-live")
+			</span>
+		</div>
+	}
+}

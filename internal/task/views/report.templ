@@ -1,0 +1,196 @@
+package views
+
+import (
+	"fmt"
+
+	"iamhero.dev/internal/task/model"
+
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// ReportCard is the pinned latest progress report with earlier ones
+// folded under it (docs/mockups/task-report.html). Renders nothing when
+// the task has no reports.
+templ ReportCard(d ReportsData) {
+	<div id="task-report" hx-get={ "/tasks/" + d.TaskID + "/report" } hx-trigger={ "task-changed from:body, gtd-changed from:body, fresh-refresh, " + pushTriggers(d.TaskID) + ", " + offlinePoll } hx-swap="outerHTML">
+		if d.Latest != nil {
+			{{ r := d.Latest }}
+			<section class="t-panel t-rep mt-3" aria-labelledby="report-h">
+				<div class="t-rep-h">
+					<h2 id="report-h">Report</h2>
+					<span class={ "t-chip", stateClass(r.State) }>{ stateLabel(r.State) }</span>
+					<span class={ templ.KV("text-[var(--t-cyan-text)]", r.IsAgent) }>
+						if r.IsAgent {
+							<span aria-hidden="true">◆ </span>
+						}
+						{ r.Author }
+					</span>
+					<time class="text-muted-foreground tabular-nums" datetime={ r.ISO } title={ r.TimeAgo }>{ r.At } · #{ fmt.Sprint(r.N) }</time>
+					if r.ProgressTotal > 0 {
+						<span class="ml-auto flex items-center gap-2">
+							<span class="t-seg" role="img" aria-label={ fmt.Sprintf("%d of %d steps", r.ProgressDone, r.ProgressTotal) }>
+								for _, on := range segs(r.ProgressDone, r.ProgressTotal) {
+									<i class={ templ.KV("on", on) }></i>
+								}
+							</span>
+							<span class="text-muted-foreground tabular-nums" aria-hidden="true">{ fmt.Sprintf("%d/%d", r.ProgressDone, r.ProgressTotal) }</span>
+						</span>
+					}
+					<span class={ "inline-flex", templ.KV("ml-auto", r.ProgressTotal == 0) }>
+						@components.FreshDot("report", "#task-report")
+					</span>
+				</div>
+				<p class="t-rep-sum">{ r.Summary }</p>
+				@reportBlock("done", "t-blk-done", r.Done)
+				@reportBlock("verified", "t-blk-ver", r.Verified)
+				@scenarioAnswers(r.Scenarios, r.Score)
+				@deliveryEvidence(d.Delivery)
+				@reportBlock("left", "t-blk-left", r.Left)
+				if len(r.Commits) > 0 {
+					<div class="t-blk">
+						<h3>commits</h3>
+						<div class="py-1 pr-2.5">
+							for _, c := range r.Commits {
+								if c.URL != "" {
+									<a class="t-sha" href={ httpsURL(c.URL) } target="_blank" rel="noopener noreferrer" hx-boost="false" aria-label={ "commit " + c.Short + ": " + c.Title + " (opens in new tab)" }><b>{ c.Short }</b>{ c.Title }</a>
+								} else {
+									<span class="t-sha"><b>{ c.Short }</b>{ c.Title }</span>
+								}
+							}
+						</div>
+					</div>
+				}
+				@reportBlock("risks", "t-blk-risk", r.Risks)
+				if len(d.Earlier) > 0 {
+					<details class="t-older">
+						<summary>{ earlierLabel(len(d.Earlier)) }</summary>
+						<ol class="t-ev-list">
+							for _, e := range d.Earlier {
+								<li class="t-ev">
+									<time class="t-ev-ts tabular-nums" datetime={ e.ISO } title={ e.TimeAgo }>{ e.At }</time>
+									<span class="min-w-0 break-words">
+										<span class={ "t-chip", stateClass(e.State) }>#{ fmt.Sprint(e.N) }</span>
+										{ " " + e.Summary }
+										for _, c := range e.Commits {
+											<span class="t-sha"><b>{ c.Short }</b></span>
+										}
+									</span>
+								</li>
+							}
+						</ol>
+					</details>
+				}
+			</section>
+		}
+		@reviewCard(d.Reviews)
+	</div>
+}
+
+templ reportBlock(title, class string, items []string) {
+	if len(items) > 0 {
+		<div class={ "t-blk", class }>
+			<h3>{ title }</h3>
+			<ul role="list">
+				for _, it := range items {
+					<li>{ it }</li>
+				}
+			</ul>
+		</div>
+	}
+}
+
+// scenarioAnswers is the "scenarios" block: every scenario of the task with
+// the latest report's answer (HERO-140). Evidence is agent text: templ
+// escapes it; test and command output keeps its lines (pre-wrap). Images
+// are this task's attachments, checked when the report was posted.
+templ scenarioAnswers(items []ScenarioAnswerView, score *model.Scorecard) {
+	if len(items) > 0 {
+		<div class="t-blk t-blk-scen">
+			<h3>scenarios</h3>
+			<div class="t-ans-wrap">
+			<ul role="list" class="t-ans-list">
+				if score != nil {
+					<li class="t-ans-score">
+						<span class={ ScoreChipClass(score) } title={ ScoreTitle(score) } aria-label={ ScoreTitle(score) }>{ ScoreLabelLong(score) }</span>
+						if l := RejectedLabel(score); l != "" {
+							<span class="t-chip t-s-red">{ l }</span>
+						}
+						<span class="t-ans-meta">score { fmt.Sprint(score.Score) }/100 · from result × evidence, not confidence</span>
+					</li>
+				}
+				for _, v := range items {
+					<li class="t-ans">
+						<div class="t-ans-head">
+							<span class="t-chip t-s-out">{ v.ID }</span>
+							<span class={ answerChip(&v) }>{ answerLabel(&v) }</span>
+							<span class="t-ans-name">{ v.Name }</span>
+							if v.Reported {
+								<span class="t-ans-meta">{ v.Kind } · { fmt.Sprint(v.Confidence) }%</span>
+							}
+							if v.Verdict != "" {
+								<span class={ verdictChip(v.Verdict) } title={ verdictTitle(&v) }>{ "owner: " + v.Verdict }</span>
+							}
+							if v.Mismatch {
+								<span class="t-chip t-s-amber" title="high confidence on reasoning or no evidence">claimed, not shown</span>
+							}
+						</div>
+						if v.Machine != nil {
+							@machineCheck(v.Machine)
+						}
+						if v.CI != nil {
+							@ciCheck(v.CI)
+						}
+						if v.Evidence != "" {
+							<div class="t-ans-ev" tabindex="0" role="region" aria-label={ "evidence for " + v.ID }>{ v.Evidence }</div>
+						}
+						if v.Note != "" {
+							<p class="t-ans-note">{ v.Note }</p>
+						}
+						if v.Link != "" {
+							<a class="t-ans-link" href={ httpsURL(v.Link) } target="_blank" rel="noopener noreferrer" hx-boost="false">{ v.Link }</a>
+						}
+						if len(v.Images) > 0 {
+							<div class="t-ans-imgs">
+								for _, id := range v.Images {
+									<a href={ templ.SafeURL("/attachments/" + id) } target="_blank" rel="noopener noreferrer" hx-boost="false" class="t-att-img" aria-label={ "screenshot for " + v.ID + " (opens in new tab)" }>
+										<img src={ "/attachments/" + id } alt={ "screenshot for " + v.ID } loading="lazy"/>
+									</a>
+								}
+							</div>
+						}
+					</li>
+				}
+			</ul>
+			</div>
+		</div>
+	}
+}
+
+// machineCheck is the check iamhero ran on a @prod scenario (HERO-145):
+// result and status, when, why it failed, and the start of the body. The
+// excerpt comes from a remote server: templ escapes it.
+templ machineCheck(c *model.ProdCheck) {
+	<div class="t-ans-machine">
+		<span class={ MachineChip(c) }>{ MachineLabel(c) }</span>
+		<span class="t-ans-meta">{ "iamhero ran GET · " + MachineWhen(c) }</span>
+		if c.Reason != "" {
+			<span class={ "t-ans-mreason", templ.KV("t-ans-mfail", !c.Pass) }>{ c.Reason }</span>
+		}
+		if c.Excerpt != "" {
+			<div class="t-ans-ev" tabindex="0" role="region" aria-label={ "response body of the check" }>{ c.Excerpt }</div>
+		}
+	</div>
+}
+
+// ciCheck is the GitHub check run of a @ci scenario (HERO-144): result and
+// check name, when it completed, and a link to the run. The name comes from
+// the webhook: templ escapes it; the link shows only on https://github.com/.
+templ ciCheck(c *model.CICheck) {
+	<div class="t-ans-machine">
+		<span class={ CIChip(c) }>{ CILabel(c) }</span>
+		<span class="t-ans-meta">{ "GitHub check run · " + c.At.UTC().Format("2006-01-02 15:04") }</span>
+		if CIRunURL(c) != "" {
+			<a class="t-ans-link" href={ templ.SafeURL(CIRunURL(c)) } target="_blank" rel="noopener noreferrer" hx-boost="false">run on GitHub</a>
+		}
+	</div>
+}

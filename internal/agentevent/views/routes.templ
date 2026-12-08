@@ -1,0 +1,70 @@
+package views
+
+import (
+	"fmt"
+
+	"iamhero.dev/internal/agentevent/model"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// Routes is the routing panel of the project page (global hook mode): rules
+// that assign hook events of any session on a machine to this project.
+// The header holds the count and the add form, like the other panels.
+templ Routes(v RoutesView) {
+	<section id="agent-routes" class="t-panel mt-3 max-w-[880px]" aria-labelledby="routes-h">
+		<div class="t-h t-h-form">
+			<h2 id="routes-h" title="The project's repos (any number) and directories. Hook events of sessions in them are linked to this project; adding one also links the last 30 days">Repos &amp; routing</h2>
+			<span class="text-muted-foreground tabular-nums">{ fmt.Sprint(len(v.Routes)) }</span>
+			<form hx-post={ fmt.Sprintf("/projects/%s/agent-routes", v.ProjectID) } hx-target="#agent-routes" hx-swap="outerHTML" class="t-h-add">
+				<select name="kind" class="t-in" style="flex:0 0 auto" aria-label="Rule kind">
+					<option value={ model.RouteGitRemote }>git remote</option>
+					<option value={ model.RouteCwdPrefix }>directory</option>
+				</select>
+				<input type="text" name="pattern" placeholder="+ github.com/owner/repo or /Users/me/code/app" required maxlength="512" class="t-in" style="flex:3 1 10em;min-width:6em" aria-label="Rule pattern"/>
+				<input type="text" name="label" placeholder="label" maxlength="40" class="t-in" style="flex:0 1 6em;min-width:3.5em" aria-label="Repo label, e.g. backend (git remote only)"/>
+				<button type="submit" class="t-chip t-s-out hover:text-foreground" aria-label="Add rule">+</button>
+			</form>
+		</div>
+		if v.Note != "" {
+			<p class="px-3 py-1 text-muted-foreground" role="status">{ v.Note }</p>
+		}
+		if len(v.Routes) == 0 {
+			<p class="t-empty">no repos - hook events of this project's repos stay unlinked</p>
+		} else {
+			<ul class="t-routes-list">
+				for _, r := range v.Routes {
+					<!-- Wraps on a phone: the repo keeps most of the row and Confirm/Reject go below (HERO-271 review). -->
+					<li class="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1 border-b border-border min-w-0">
+						if r.Pending {
+							<span class="t-chip t-s-amber">PENDING</span>
+						}
+						<span class="t-chip t-c-gray">{ KindLabel(r.Kind) }</span>
+						if r.Label != "" {
+							<b class="min-w-0 truncate">{ r.Label }</b>
+						}
+						<span class="truncate flex-1 basis-3/5 sm:basis-0 min-w-0" title={ r.Pattern }>{ r.Pattern }</span>
+						if r.Pending {
+							<span class="text-muted-foreground min-w-0 truncate" title={ "Proposed through an API token; nothing uses this repo until you confirm it" }>proposed by { r.ProposedBy }</span>
+							<!-- One form per button, the post on the form: hx-disabled-elt "find button" then disables the button while the request runs. -->
+							<span class="flex gap-2 ml-auto">
+								<form hx-post={ fmt.Sprintf("/projects/%s/agent-routes/%s/confirm", v.ProjectID, r.ID) } hx-target="#agent-routes" hx-swap="outerHTML" hx-disabled-elt="find button">
+									@components.Button(components.ButtonProps{Kind: components.KindOK, Size: components.SizeSM, Type: "submit", Attrs: templ.Attributes{"aria-label": "Confirm repo " + r.Pattern}}) {
+										Confirm
+									}
+								</form>
+								<form hx-post={ fmt.Sprintf("/projects/%s/agent-routes/%s/reject", v.ProjectID, r.ID) } hx-target="#agent-routes" hx-swap="outerHTML" hx-disabled-elt="find button">
+									@components.Button(components.ButtonProps{Kind: components.KindDanger, Size: components.SizeSM, Type: "submit", Attrs: templ.Attributes{"aria-label": "Reject repo " + r.Pattern}}) {
+										Reject
+									}
+								</form>
+							</span>
+						} else {
+							<button type="button" class="t-att-del" hx-delete={ fmt.Sprintf("/projects/%s/agent-routes/%s", v.ProjectID, r.ID) } hx-target="#agent-routes" hx-swap="outerHTML" hx-confirm={ "Delete rule " + r.Pattern + "? Events already linked stay." } aria-label={ "Delete rule " + r.Pattern }>×</button>
+						}
+					</li>
+				}
+			</ul>
+			<p class="px-3 py-1 text-muted-foreground tabular-nums">{ fmt.Sprint(v.Events) } events linked (kept 30 days unless tied to a task)</p>
+		}
+	</section>
+}

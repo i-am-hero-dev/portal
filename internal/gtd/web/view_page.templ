@@ -1,0 +1,238 @@
+package web
+
+import (
+	"fmt"
+	"strings"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// ViewPageTemplate renders a GTD list (Today, Next actions, perspective…)
+// as one terminal panel: header with count, chip filter row, and a table
+// of tasks grouped by project.
+templ ViewPageTemplate(p ViewPage) {
+	@layouts.Dashboard(p.Title) {
+		<div class="t-split">
+		<div class="t-split-main">
+		if p.ProjectKey != "" {
+			<nav class="t-h t-crumbs" aria-label="Breadcrumb">
+				<a href="/projects">projects</a>
+				<span aria-hidden="true" class="text-muted-foreground">›</span>
+				<a href={ templ.SafeURL("/projects/" + p.ProjectID) } class="t-crumb-prj" hx-boost="false" aria-label="Project page" title="Project page"></a>
+				<a href={ templ.SafeURL("/all?project=" + p.ProjectID) } class="t-crumb-key"><b>{ p.ProjectKey }</b></a>
+				<span aria-hidden="true" class="text-muted-foreground">›</span>
+				<span aria-current="page">{ strings.ToLower(p.ViewTitle) }</span>
+				<span class="flex-1"></span>
+				if p.View != "completed" {
+					<a href={ templ.SafeURL("/completed?project=" + p.ProjectID) }>done →</a>
+				}
+			</nav>
+		}
+		<section class="t-panel tasks" id="view-panel" hx-get="" hx-trigger={ listTrigger() } hx-select="#view-panel" hx-target="this" hx-swap="outerHTML" hx-disinherit="hx-select hx-target hx-swap">
+			<div class="t-h">
+				<h1>{ p.Title }</h1>
+				<span class="text-muted-foreground tabular-nums">{ fmt.Sprint(p.Count) }</span>
+				if p.Subtitle != "" {
+					<span class="hidden sm:inline text-muted-foreground truncate">· { p.Subtitle }</span>
+				}
+				if p.Blocked > 0 {
+					<a href={ templ.SafeURL(p.BlockedHref) } class="t-h-link" aria-label={ fmt.Sprintf("blocked %d: tasks waiting on another open task, show them in All tasks", p.Blocked) }><span aria-hidden="true">· </span>blocked { fmt.Sprint(p.Blocked) }<span aria-hidden="true"> →</span></a>
+				}
+				<span class="flex-1"></span>
+				@components.FreshDot("list", "#view-panel")
+				if p.NewTaskHref != "" {
+					<a href={ templ.SafeURL(p.NewTaskHref) } class="t-btn t-btn-pri">New task</a>
+				}
+				if p.PerspectiveID != "" {
+					<button hx-delete={ "/perspectives/" + p.PerspectiveID } hx-confirm="Delete this perspective?" class="t-chip t-s-out hover:text-destructive">DELETE PERSPECTIVE</button>
+				}
+			</div>
+			if p.Subtitle != "" {
+				<!-- On a phone the header has no room for it; without it "due today 0" next to a listed task reads as a contradiction (HERO-278). -->
+				<p class="sm:hidden px-3 pt-1 text-muted-foreground">{ p.Subtitle }</p>
+			}
+			if len(p.Metrics) > 0 && p.Search == "" && !p.filtered() {
+				<!-- While a search or a context filter narrows the list, the day's counts would not match it: hidden then. -->
+				@metricsLine(p)
+			}
+			@filterChips(p)
+			if p.Count == 0 && (p.Search != "" || p.filtered()) {
+				<p class="t-empty">
+					if p.Search != "" {
+						No tasks match "{ p.Search }".
+					} else {
+						No tasks in this context.
+					}
+					<a href={ templ.SafeURL(p.Path) } class="text-primary hover:underline">clear</a>
+				</p>
+			} else if p.Count == 0 {
+				<p class="t-empty">{ p.Empty }</p>
+			} else {
+				<table class={ "t-tt", templ.KV("t-tt-link", p.LinkKey != "") } aria-label={ p.Title }>
+					<thead>
+						<tr>
+							<th class="c-chk"><span class="sr-only">done</span></th>
+							<th class="c-key">key</th>
+							<th>title</th>
+							<th class="c-tags">context</th>
+							<th class="c-st">status</th>
+							<th class="c-due">due</th>
+							<th class="c-flag"><span class="sr-only">flag</span></th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, g := range p.Groups {
+							<tr class="t-grp">
+								<td colspan="7">
+									<span class="t-inv">{ g.ProjectKey }</span>
+									{ g.ProjectName }
+									<span class="text-muted-foreground">
+										if p.LinkKey != "" {
+											· { fmt.Sprint(len(g.Rows)) } tasks
+										} else {
+											· { fmt.Sprint(len(g.Rows)) } open
+										}
+										if g.Sequential && g.StepTotal > 0 {
+											if g.StepDone >= g.StepTotal {
+												· all steps done
+											} else {
+												· step { fmt.Sprint(g.StepDone+1) } of { fmt.Sprint(g.StepTotal) }
+											}
+										}
+									</span>
+									if g.Sequential && g.StepTotal > 0 {
+										@progressSeg(g.StepDone, g.StepTotal, "t-orange", false)
+									}
+								</td>
+							</tr>
+							for _, r := range g.Rows {
+								@TaskRowItem(r)
+							}
+						}
+					</tbody>
+				</table>
+			}
+		</section>
+		if len(p.Forecast) > 0 {
+			@forecastStrip(p.Forecast)
+		}
+		if p.CanSave && p.FilterQuery != "" {
+			<form hx-post="/perspectives" hx-swap="none" class="t-panel mt-3 flex flex-wrap items-center gap-2 px-3 py-2">
+				<input type="hidden" name="view" value={ p.View }/>
+				<input type="hidden" name="filter" value={ p.FilterQuery }/>
+				<label for="perspective-name" class="t-label">Save filter as perspective</label>
+				<input id="perspective-name" name="name" required maxlength="60" placeholder="e.g. Errands" class="t-in"/>
+				@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+					Save
+				}
+			</form>
+		}
+		</div>
+		<aside id="t-detail" class="t-split-side" aria-label="Task detail" aria-live="polite">
+			@peekPlaceholder()
+		</aside>
+		</div>
+	}
+}
+
+// peekPlaceholder is shown until a row is picked: one line, as every
+// empty panel. Only wide screens show the column (docs/mockups/terminal.html).
+templ peekPlaceholder() {
+	<section class="t-panel">
+		<div class="t-h"><h2>Task</h2><span class="text-muted-foreground">click a row or press j / k, Enter</span></div>
+	</section>
+}
+
+// metricsLine is Today's summary as one line under its header (HERO-278):
+// the counts that need attention are links (overdue in red), the date ends
+// it. It replaced four tiles, which were panels inside the list's panel and
+// pushed the list down a screen on a phone.
+templ metricsLine(p ViewPage) {
+	<p class="t-metrics-line">
+		for i, m := range p.Metrics {
+			if i > 0 {
+				<span aria-hidden="true">·</span>
+			}
+			if m.Href != "" {
+				<a href={ templ.SafeURL(m.Href) } class={ templ.KV("t-ml-alert", m.Alert) }><b class="tabular-nums">{ fmt.Sprint(m.Value) }</b> { m.Label }</a>
+			} else {
+				<span><b class="tabular-nums">{ fmt.Sprint(m.Value) }</b> { m.Label }</span>
+			}
+		}
+		if p.Date != "" {
+			<span class="ml-auto hidden sm:inline-flex">{ p.Date }</span>
+		}
+	</p>
+}
+
+// filterChips is the filter row: context chips (links narrowing the list
+// server-side), the unclaimed toggle and a search box (plain GET form that
+// keeps the other narrowing as hidden fields).
+templ filterChips(p ViewPage) {
+	<div class="t-filters" role="search">
+		for _, c := range p.Chips {
+			<a href={ templ.SafeURL(c.Href) } class={ "t-chip", c.Class, templ.KV("t-chip-on", c.Active) }
+				if c.Active {
+					aria-current="true"
+				}
+			>{ c.Label }</a>
+		}
+		<form method="get" action={ templ.SafeURL(p.Path) } class="t-q">
+			for k, v := range p.Hidden {
+				<input type="hidden" name={ k } value={ v }/>
+			}
+			<label class="sr-only" for="f-q">Search</label>
+			<input id="f-q" name="q" type="search" value={ p.Search } placeholder="/ search" class="t-chip t-s-out"/>
+		</form>
+	</div>
+}
+
+// forecastStrip is the planner week: one column per day, tasks due that
+// day as highlighter-coloured lines (overdue ones sit in today's column).
+templ forecastStrip(days []ForecastDay) {
+	<section class="t-panel mt-3" aria-labelledby="forecast-h">
+		<div class="t-h">
+			<h2 id="forecast-h">Forecast</h2>
+			<span class="flex-1"></span>
+			<a href="/forecast" class="t-more">list view →</a>
+		</div>
+		<ol class="t-week">
+			for _, d := range days {
+				<li class={ "t-day", templ.KV("t-day-today", d.Today), templ.KV("t-day-we", d.Weekend) }>
+					<div class="t-day-h">
+						<b class="tabular-nums">{ d.Num }</b>
+						<span>{ d.Weekday }</span>
+						if d.Today {
+							<span class="sr-only">today</span>
+						}
+						if len(d.Items) > 0 {
+							<span class="t-day-n tabular-nums">{ fmt.Sprint(len(d.Items)) }</span>
+						}
+					</div>
+					<ul>
+						for _, it := range d.Items {
+							<li class={ it.Class, templ.KV("t-day-over", it.Overdue) }>
+								<a href={ templ.SafeURL("/tasks/" + it.ID) } title={ it.Title }>
+									<span class="t-day-t">
+										if it.Overdue {
+											<span class="sr-only">overdue: </span>
+										}
+										if it.Flagged {
+											<span class="sr-only">flagged: </span><span aria-hidden="true">⚑ </span>
+										}
+										{ it.Title }
+									</span>
+									if it.SubTotal > 0 {
+										<span class="t-day-c t-dim tabular-nums" aria-hidden="true">{ fmt.Sprintf("%d/%d", it.SubDone, it.SubTotal) }</span>
+										<span class="sr-only">{ fmt.Sprintf(", %d of %d subtasks done", it.SubDone, it.SubTotal) }</span>
+									}
+								</a>
+							</li>
+						}
+					</ul>
+				</li>
+			}
+		</ol>
+	</section>
+}

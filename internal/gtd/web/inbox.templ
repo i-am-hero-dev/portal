@@ -1,0 +1,160 @@
+package web
+
+import (
+	"iamhero.dev/internal/shared/views/components"
+	"strconv"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+)
+
+// InboxPage shows capture and the unprocessed items as one terminal panel.
+templ InboxPage(items []InboxItem) {
+	@layouts.Dashboard("Inbox") {
+		<section class="t-panel">
+			<div class="t-h">
+				<h1>Inbox</h1>
+				<span class="text-muted-foreground tabular-nums">{ strconv.Itoa(len(items)) }</span>
+				<span class="hidden sm:inline text-muted-foreground truncate">· capture everything, then make it a task or throw it away</span>
+			</div>
+			<form hx-post="/inbox" hx-target="#inbox-list" hx-swap="afterbegin" data-capture="inbox-capture-status" class="flex flex-col sm:flex-row gap-2 px-3 py-2 border-b border-border">
+				<label for="capture" class="sr-only">New inbox item</label>
+				<textarea id="capture" name="content" required rows="2" placeholder="what's on your mind? first line becomes the title" class="t-in t-in-area flex-1 min-w-0"></textarea>
+				@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit", Class: "sm:self-start"}) {
+					Add
+				}
+				<p id="inbox-capture-status" class="sr-only" role="status" aria-live="polite"></p>
+			</form>
+			if len(items) == 0 {
+				<p id="inbox-empty" class="t-empty">Inbox zero.</p>
+			}
+			<ul id="inbox-list" class="t-list" aria-label="Inbox items">
+				for _, it := range items {
+					@InboxItemRow(it)
+				}
+			</ul>
+		</section>
+	}
+}
+
+// InboxItemRow is one item with process and discard actions.
+templ InboxItemRow(it InboxItem) {
+	<li id={ "item-" + it.ID } class="t-inbox">
+		<div class="min-w-0">
+			<p class="whitespace-pre-wrap break-words">{ it.Content }</p>
+			<p class="text-muted-foreground text-[11px]">{ it.Age } · { it.Source }</p>
+			if it.Hint != "" {
+				<p class="text-muted-foreground text-[11px] break-words [overflow-wrap:anywhere]" title={ it.Reason }>{ it.Hint }</p>
+			}
+		</div>
+		<div class="t-inbox-act">
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Attrs: templ.Attributes{"hx-get": "/inbox/" + it.ID + "/process", "hx-target": "#item-" + it.ID, "hx-swap": "outerHTML"}}) {
+				Make task
+			}
+			@components.Button(components.ButtonProps{Attrs: templ.Attributes{"hx-get": "/inbox/" + it.ID + "/edit", "hx-target": "#item-" + it.ID, "hx-swap": "outerHTML", "aria-label": "Edit inbox item"}}) {
+				Edit
+			}
+			@components.Button(components.ButtonProps{Kind: components.KindDanger, Attrs: templ.Attributes{"hx-delete": "/inbox/" + it.ID, "hx-target": "#item-" + it.ID, "hx-swap": "outerHTML", "aria-label": "Discard inbox item"}}) {
+				Discard
+			}
+		</div>
+	</li>
+}
+
+// InboxEditForm edits an item's text in place (HERO-133). Save: button or
+// Cmd/Ctrl+Enter; Cancel or Escape brings the row back unchanged.
+templ InboxEditForm(it InboxItem) {
+	<li id={ "item-" + it.ID } class="t-inbox">
+		<form
+			hx-put={ "/inbox/" + it.ID }
+			hx-target={ "#item-" + it.ID }
+			hx-swap="outerHTML"
+			class="flex-1 min-w-0 flex flex-col gap-2"
+			data-cancel-url={ "/inbox/" + it.ID }
+			hx-on:keydown="if(event.key==='Escape'){event.preventDefault();htmx.ajax('GET',this.dataset.cancelUrl,{target:this.closest('li'),swap:'outerHTML'})}else if(event.key==='Enter'&&(event.metaKey||event.ctrlKey)){event.preventDefault();this.requestSubmit()}"
+		>
+			<label for={ "edit-" + it.ID } class="sr-only">Inbox item text</label>
+			<textarea id={ "edit-" + it.ID } name="content" rows="3" required autofocus class="t-in t-in-area w-full">{ it.Content }</textarea>
+			<div class="flex flex-wrap gap-2">
+				@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+					Save
+				}
+				@components.Button(components.ButtonProps{Attrs: templ.Attributes{"hx-get": "/inbox/" + it.ID, "hx-target": "#item-" + it.ID, "hx-swap": "outerHTML"}}) {
+					Cancel
+				}
+				<span class="text-muted-foreground text-[11px] self-center">first line becomes the title · ⌘↵ save · esc cancel</span>
+			</div>
+		</form>
+	</li>
+}
+
+// ProcessFormTemplate is the inline form replacing an item: a compact
+// label/field grid like the task panel.
+templ ProcessFormTemplate(f ProcessForm) {
+	<li id={ "item-" + f.Item.ID } class="t-process">
+		<form hx-post={ "/inbox/" + f.Item.ID + "/process" } hx-target={ "#item-" + f.Item.ID } hx-swap="outerHTML">
+			<p class="px-3 py-2 text-muted-foreground whitespace-pre-wrap break-words border-b border-border">{ f.Item.Content }</p>
+			if f.Error != "" {
+				<p class="px-3 py-1 text-destructive border-b border-border" role="alert">{ f.Error }</p>
+			}
+			if f.Reason != "" || f.DuplicateOf != "" {
+				<p class="px-3 py-1 text-[11px] text-muted-foreground border-b border-border break-words [overflow-wrap:anywhere] min-w-0">
+					suggested
+					if f.Reason != "" {
+						· { f.Reason }
+					}
+					if f.DuplicateOf != "" {
+						· looks like <a href={ templ.SafeURL("/t/" + f.DuplicateOf) } class="t-chip t-c-blue" hx-boost="false" target="_blank" rel="noopener" aria-label={ "Open " + f.DuplicateOf + " in a new tab" }>{ f.DuplicateOf }</a>
+					}
+				</p>
+			}
+			<div class="t-kv">
+				<label for={ "t-" + f.Item.ID }>title</label>
+				<input id={ "t-" + f.Item.ID } name="title" value={ f.Title } maxlength="200" autofocus/>
+				<label for={ "p-" + f.Item.ID }>project</label>
+				<select id={ "p-" + f.Item.ID } name="projectID" required>
+					<option value="">choose…</option>
+					for _, o := range f.Projects {
+						<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
+					}
+				</select>
+				<label for={ "g-" + f.Item.ID }>tags</label>
+				<input id={ "g-" + f.Item.ID } name="tags" value={ f.Tags } placeholder="home, errands/hardware"/>
+				<label for={ "d-" + f.Item.ID }>defer</label>
+				<input id={ "d-" + f.Item.ID } name="deferUntil" type="date"/>
+				<label for={ "u-" + f.Item.ID }>due</label>
+				<input id={ "u-" + f.Item.ID } name="dueAt" type="date"/>
+				<label for={ "f-" + f.Item.ID }>flag</label>
+				<span><input id={ "f-" + f.Item.ID } type="checkbox" name="flagged" class="h-4 w-4 accent-primary align-middle"/></span>
+				<label for={ "s-" + f.Item.ID }>someday</label>
+				<span><input id={ "s-" + f.Item.ID } type="checkbox" name="someday" checked?={ f.Someday } class="h-4 w-4 accent-primary align-middle"/> <span class="text-muted-foreground text-[11px]">an idea, not a commitment</span></span>
+			</div>
+			<div class="flex flex-wrap justify-end gap-2 px-3 py-2">
+				@components.Button(components.ButtonProps{Attrs: templ.Attributes{"hx-get": "/inbox/" + f.Item.ID, "hx-target": "#item-" + f.Item.ID, "hx-swap": "outerHTML"}}) {
+					Cancel
+				}
+				if f.DuplicateOf != "" {
+					@components.Button(components.ButtonProps{Attrs: templ.Attributes{"hx-post": "/inbox/" + f.Item.ID + "/add-to", "hx-vals": addToVals(f.DuplicateOf), "hx-params": "taskKey", "hx-target": "#item-" + f.Item.ID, "hx-swap": "outerHTML", "aria-label": "Add the item's text to " + f.DuplicateOf + " as a note"}}) {
+						Add to { f.DuplicateOf }
+					}
+				}
+				@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+					Create task
+				}
+			</div>
+		</form>
+	</li>
+}
+
+// AddedRow confirms the item was added to an existing task (HERO-315).
+templ AddedRow(itemID, taskID, key, title string) {
+	<li id={ "item-" + itemID } class="t-inbox text-muted-foreground" role="status">
+		<p>added to <a href={ templ.SafeURL("/tasks/" + taskID) } class="text-primary hover:underline">{ key }</a> { title }</p>
+	</li>
+}
+
+// ProcessedRow confirms the item became a task.
+templ ProcessedRow(itemID, taskID, key, title string) {
+	<li id={ "item-" + itemID } class="t-inbox text-muted-foreground" role="status">
+		<p>created <a href={ templ.SafeURL("/tasks/" + taskID) } class="text-primary hover:underline">{ key }</a> { title }</p>
+	</li>
+}

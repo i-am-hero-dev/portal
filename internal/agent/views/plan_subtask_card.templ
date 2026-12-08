@@ -1,0 +1,55 @@
+package views
+
+import "fmt"
+
+// PlanSubtaskCard renders a single subtask card with view/edit capability.
+// Swappable via HTMX for inline editing. All hx-* endpoints point to
+// view handlers that return HTML fragments.
+templ PlanSubtaskCard(st PlanSubtaskProps, taskID string, planID string) {
+	<section id={ fmt.Sprintf("subtask-%d", st.Order) } class="t-panel">
+		<div class="t-h">
+			<span class="t-inv tabular-nums">{ fmt.Sprintf("%d", st.Order) }</span>
+			<h3 class="truncate">{ st.Title }</h3>
+			<span class={ "t-chip", complexityColor(st.Complexity) }>{ st.Complexity }</span>
+			<span class="flex-1"></span>
+			<button
+				type="button"
+				hx-get={ fmt.Sprintf("/tasks/%s/plan/subtasks/%d/edit", taskID, st.Order) }
+				hx-target={ fmt.Sprintf("#subtask-%d", st.Order) }
+				hx-swap="outerHTML"
+				class="t-chip t-s-out hover:text-foreground"
+				aria-label={ fmt.Sprintf("Edit subtask %d", st.Order) }
+			>EDIT</button>
+			<button
+				type="button"
+				hx-delete={ fmt.Sprintf("/tasks/%s/plan/%s/subtasks/%d", taskID, planID, st.Order) }
+				hx-target={ fmt.Sprintf("#subtask-%d", st.Order) }
+				hx-swap="outerHTML"
+				hx-confirm="Remove this subtask?"
+				class="t-chip t-s-out hover:text-destructive"
+				aria-label={ fmt.Sprintf("Remove subtask %d", st.Order) }
+			>REMOVE</button>
+		</div>
+		if st.Description != "" || len(st.DependsOn) > 0 || len(st.FileOwnership) > 0 {
+			<div class="px-3 py-2 grid gap-1.5">
+				if st.Description != "" {
+					<p class="whitespace-pre-wrap break-words">{ st.Description }</p>
+				}
+				if len(st.DependsOn) > 0 {
+					<p class="flex flex-wrap gap-1 items-center">
+						for _, dep := range st.DependsOn {
+							<span class="t-chip t-c-gray">{ fmt.Sprintf("depends on #%d", dep) }</span>
+						}
+					</p>
+				}
+				if len(st.FileOwnership) > 0 {
+					<p class="flex flex-wrap gap-1 items-center">
+						for _, f := range st.FileOwnership {
+							<span class="t-chip t-c-blue">{ f }</span>
+						}
+					</p>
+				}
+			</div>
+		}
+	</section>
+}

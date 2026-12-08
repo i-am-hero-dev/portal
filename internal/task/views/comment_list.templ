@@ -1,0 +1,61 @@
+package views
+
+import "fmt"
+
+// CommentList renders the list of comments for a task.
+templ CommentList(comments []CommentItem, taskID string) {
+	<div id="comment-list">
+		if len(comments) == 0 {
+			<p class="sr-only">no comments yet</p>
+		} else {
+			<div class="divide-y divide-border">
+				for _, c := range comments {
+					@commentEntry(c, taskID)
+				}
+			</div>
+		}
+	</div>
+}
+
+// commentEntry renders a single comment with author, relative time, and body.
+templ commentEntry(c CommentItem, taskID string) {
+	<div class="py-2">
+		<div class="flex items-center justify-between">
+			<div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+				<span class="text-muted-foreground" aria-hidden="true">›</span>
+				<span class={ "font-bold", templ.KV("text-[var(--t-cyan)]", c.IsAgent) }>
+					if c.IsAgent {
+						<span aria-hidden="true">◆ </span>
+					}
+					{ c.Author }
+				</span>
+				if c.Type != "" && c.Type != "note" {
+					<span class={ "t-chip", commentTypeClass(c.Type) }>{ c.Type }</span>
+				}
+				if c.MergedFrom != "" {
+					<span class="t-dim whitespace-nowrap" title={ "written on " + c.MergedFrom + " before it was merged into this task" }>from { c.MergedFrom }</span>
+				}
+				<time class="text-muted-foreground tabular-nums" datetime={ c.CreatedAt.UTC().Format("2006-01-02T15:04:05Z") } title={ c.TimeAgo }>{ c.At }</time>
+			</div>
+			<button
+				hx-delete={ fmt.Sprintf("/tasks/%s/comments/%s", taskID, c.ID) }
+				hx-target="#comment-list"
+				hx-swap="innerHTML"
+				hx-confirm="Delete this comment?"
+				class="t-chip t-s-out shrink-0 hover:text-destructive"
+				aria-label="Delete comment"
+			>
+				DELETE
+			</button>
+		</div>
+		<div class="text-foreground border-l-[3px] border-border pl-2.5 break-words [&_p]:my-1 [&_a]:text-primary [&_code]:text-primary">
+			if c.ReportSummary != "" {
+				<p>{ c.ReportSummary } <a href="#task-report" class="text-primary">see report</a></p>
+			} else if c.BodyHTML != "" {
+				@templ.Raw(c.BodyHTML)
+			} else {
+				<p>{ c.Body }</p>
+			}
+		</div>
+	</div>
+}

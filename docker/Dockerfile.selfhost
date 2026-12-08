@@ -1,0 +1,19 @@
+# One image with all three binaries (hub, waiter, seed) for running the whole
+# app from source with docker-compose.selfhost.yml (HERO-321). Production
+# here uses Dockerfile.hub / Dockerfile.waiter and ansible instead; this one
+# is for self-hosting and for agents that take the public repo and run it.
+FROM golang:1.27-alpine AS build
+WORKDIR /app
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -ldflags "-s -w" -o /out/hub ./cmd/hub && \
+    CGO_ENABLED=0 go build -ldflags "-s -w" -o /out/waiter ./cmd/waiter && \
+    CGO_ENABLED=0 go build -ldflags "-s -w" -o /out/seed ./cmd/seed
+
+FROM alpine:3.22
+RUN apk --no-cache add ca-certificates && \
+    addgroup -S app && adduser -S app -G app
+COPY --from=build /out/ /usr/local/bin/
+USER app
+EXPOSE 3000

@@ -1,0 +1,114 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+import "iamhero.dev/internal/task/model"
+
+// SourcePanel is the one-line "source" row under the task metadata: kind
+// chip, title, date, position, a clamped quote (a native <details> expands
+// it, no script) and a ▶ link that opens the recording at that moment. A
+// task without a source gets only the "+ SOURCE" chip. External links open
+// in a new tab with rel noopener; obsidian:// opens the desktop app in place.
+templ SourcePanel(d SourceData) {
+	<div id="task-source" class="t-src">
+		<span class="t-src-l">source</span>
+		if d.Set {
+			<span class={ sourceChipClass(d.Kind) }>{ sourceKindLabel(d.Kind) }</span>
+			if d.Title != "" {
+				<span class="t-src-title" title={ d.Title }>{ d.Title }</span>
+			}
+			if d.At != "" {
+				<span class="tabular-nums text-muted-foreground">{ d.At }</span>
+			}
+			if d.Offset != "" && !sourceSafe(d.URL) {
+				<span class="tabular-nums text-muted-foreground">{ d.Offset }</span>
+			}
+			if sourceSafe(d.URL) {
+				if linkExternal(d.URL) {
+					<a href={ sourceHref(d.TaskID, d.URL, d.OffsetSec) } target="_blank" rel="noopener noreferrer" hx-boost="false" class="t-src-play" title={ d.URL }>{ sourcePlayLabel(d.Offset) }</a>
+				} else {
+					<a href={ sourceHref(d.TaskID, d.URL, d.OffsetSec) } hx-boost="false" class="t-src-play" title={ d.URL }>{ sourcePlayLabel(d.Offset) }</a>
+				}
+			}
+			if d.Quote != "" {
+				<details class="t-src-q">
+					<summary title={ d.Quote }>«{ d.Quote }»</summary>
+				</details>
+			}
+			<button
+				type="button"
+				class="t-chip t-s-out ml-auto hover:text-foreground"
+				hx-get={ "/tasks/" + d.TaskID + "/source/edit" }
+				hx-target="#task-source"
+				hx-swap="outerHTML"
+				aria-label="Edit source"
+			>✎ EDIT</button>
+			if d.Note != "" {
+				<p class="t-src-note">{ d.Note }</p>
+			}
+		} else {
+			<button
+				type="button"
+				class="t-chip t-s-out hover:text-foreground"
+				hx-get={ "/tasks/" + d.TaskID + "/source/edit" }
+				hx-target="#task-source"
+				hx-swap="outerHTML"
+				aria-label="Add source"
+			>+ SOURCE</button>
+		}
+	</div>
+}
+
+// SourceForm is the inline edit form: kind, title, date, position, quote,
+// url, note. SAVE replaces the whole source; CLEAR removes it; CANCEL
+// re-renders the row. A rejected value comes back as 422 and app.js shows
+// the message at the top of this form (X-Error).
+templ SourceForm(d SourceData) {
+	<div id="task-source" class="t-src t-src-edit">
+		<form
+			class="t-src-form"
+			hx-post={ "/tasks/" + d.TaskID + "/source" }
+			hx-target="#task-source"
+			hx-swap="outerHTML"
+		>
+			<label class="t-src-fl t-src-fl-kind"><span>kind</span>
+				<select name="kind" class="t-in" aria-label="Source kind">
+					for _, k := range model.SourceKinds {
+						<option value={ k } selected?={ k == d.Kind || (d.Kind == "" && k == model.SourceKindOther) }>{ k }</option>
+					}
+				</select>
+			</label>
+			<label class="t-src-fl t-src-fl-title"><span>title</span>
+				<input type="text" name="title" value={ d.Title } maxlength="200" placeholder="e.g. Backstage sync" class="t-in"/>
+			</label>
+			<label class="t-src-fl t-src-fl-short"><span>date</span>
+				<input type="text" name="at" value={ d.At } maxlength="40" placeholder="2026-11-26" class="t-in"/>
+			</label>
+			<label class="t-src-fl t-src-fl-short"><span>position</span>
+				<input type="text" name="offset" value={ d.Offset } maxlength="20" placeholder="01:13:15" class="t-in"/>
+			</label>
+			<label class="t-src-fl t-src-fl-wide"><span>url</span>
+				<input type="text" name="url" value={ d.URL } maxlength="2000" inputmode="url" placeholder="https:// or obsidian://" class="t-in"/>
+			</label>
+			<label class="t-src-fl t-src-fl-wide"><span>quote</span>
+				<textarea name="quote" rows="2" maxlength="1000" placeholder="what was said" class="t-in">{ d.Quote }</textarea>
+			</label>
+			<label class="t-src-fl t-src-fl-wide"><span>note</span>
+				<input type="text" name="note" value={ d.Note } maxlength="500" placeholder="optional" class="t-in"/>
+			</label>
+			<div class="t-src-actions">
+				@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit", Class: "disabled:opacity-50", Attrs: templ.Attributes{"hx-disabled-elt": "this"}}) {
+					SAVE
+				}
+				@components.Button(components.ButtonProps{Attrs: templ.Attributes{"hx-get": "/tasks/" + d.TaskID + "/source", "hx-target": "#task-source", "hx-swap": "outerHTML"}}) {
+					CANCEL
+				}
+				if d.Set {
+					@components.Button(components.ButtonProps{Kind: components.KindDanger, Class: "ml-auto", Attrs: templ.Attributes{"hx-delete": "/tasks/" + d.TaskID + "/source", "hx-target": "#task-source", "hx-swap": "outerHTML", "hx-confirm": "Clear the source of this task?"}}) {
+						CLEAR
+					}
+				}
+			</div>
+		</form>
+	</div>
+}

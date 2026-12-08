@@ -1,0 +1,16 @@
+package layouts
+
+import "iamhero.dev/pkg/demomode"
+
+// DemoBanner is the thin bar on every page of a demo session (HERO-259): the
+// account is shared and public, so say so, say when the data is rebuilt, and
+// offer the way out. Not rendered for any other session.
+templ DemoBanner() {
+	if demomode.Active(ctx) {
+		<aside class="t-demo" aria-label="Demo session" data-testid="demo-banner">
+			<span class="t-chip t-s-amber">DEMO</span>
+			<span class="t-demo-text">Shared demo · resets every hour · next reset <span class="whitespace-nowrap">{ demoResetClock() }</span></span>
+			<a href="/login" hx-boost="false" class="t-chip t-s-out ml-auto">Sign in</a>
+		</aside>
+	}
+}

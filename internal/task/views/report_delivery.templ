@@ -1,0 +1,30 @@
+package views
+
+import (
+	"fmt"
+
+	deliverymodel "iamhero.dev/internal/delivery/model"
+)
+
+// deliveryEvidence is the delivery of the task as machine evidence beside
+// the scenarios (HERO-254): what GitHub and the deploy marker saw, not what
+// the agent said. Nothing renders without a merged or deployed record. PR
+// titles and URLs come from GitHub events: templ escapes them and the link
+// goes through httpsURL.
+templ deliveryEvidence(v *DeliveryView) {
+	if lines := deliveryLines(v); len(lines) > 0 {
+		<div class="t-blk t-blk-delivery">
+			<h3>delivery</h3>
+			<div class="t-ans-machine px-0 py-1 pr-2.5">
+				for _, l := range lines {
+					<span class="t-chip t-s-out">{ l }</span>
+				}
+				for _, p := range v.PRs {
+					if p.State == deliverymodel.PRMerged && prLinkable(p.URL) {
+						<a class="t-ans-link" href={ httpsURL(p.URL) } target="_blank" rel="noopener noreferrer" hx-boost="false" title={ p.Title }>{ fmt.Sprintf("PR #%d on GitHub", p.Number) }</a>
+					}
+				}
+			</div>
+		</div>
+	}
+}

@@ -1,0 +1,22 @@
+package views
+
+import "iamhero.dev/pkg/utc"
+
+// TaskDates is the one compact dates field of the task card (HERO-107):
+// "created 2026-11-26 21:28" while the task was never changed, otherwise
+// "updated 21:55" (date added when not today). Hover shows both in full;
+// a click toggles absolute time and "N min ago" (static/js/app.js,
+// data-when-toggle).
+templ TaskDates(t TaskItem) {
+	{{ d := newDatesView(t.CreatedAt, t.UpdatedAt, utc.Now()) }}
+	<button
+		type="button"
+		class="tabular-nums text-left hover:text-foreground"
+		data-when-toggle
+		data-ts={ d.ISO }
+		data-abs={ d.Text }
+		data-prefix={ d.Prefix }
+		title={ d.Title + " · click: absolute / relative" }
+		aria-pressed="false"
+	>{ d.Text }</button>
+}

@@ -1,0 +1,109 @@
+package views
+
+import (
+	"iamhero.dev/internal/shared/views/components"
+	"fmt"
+
+	"iamhero.dev/internal/attachment"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+)
+
+// TaskCreatePage: new task as a label/field grid, with defer/due/flag so
+// a task can be scheduled when it is created.
+templ TaskCreatePage(projectID string) {
+	@layouts.Dashboard("New task") {
+		@taskFormShell("New task", fmt.Sprintf("/tasks?projectID=%s", projectID), "tasks") {
+			@taskForm("/tasks", "POST", projectID, fmt.Sprintf("/tasks?projectID=%s", projectID), TaskItem{}, "Create task")
+		}
+	}
+}
+
+// TaskEditPage edits title, description, type and priority; dates, tags
+// and the rest live in the side sheet on the task page.
+templ TaskEditPage(t TaskItem) {
+	@layouts.Dashboard("Edit " + t.Key) {
+		@taskFormShell("Edit "+t.Key, fmt.Sprintf("/tasks/%s", t.ID), t.Key) {
+			@taskForm(fmt.Sprintf("/tasks/%s", t.ID), "PUT", "", fmt.Sprintf("/tasks/%s", t.ID), t, "Save")
+		}
+	}
+}
+
+templ taskFormShell(title, backHref, backLabel string) {
+	<section class="t-panel" aria-labelledby="task-form-h">
+		<!-- The header is the breadcrumb, same as on the task page. -->
+		<nav class="t-h t-crumbs" aria-label="Breadcrumb">
+			<a href={ templ.SafeURL(backHref) } class="tabular-nums">{ backLabel }</a>
+			<span aria-hidden="true" class="text-muted-foreground">›</span>
+			<h1 id="task-form-h" class="t-inv" aria-current="page">{ title }</h1>
+			<span class="flex-1"></span>
+			<span class="hidden sm:inline text-muted-foreground">⌘↵ to save</span>
+		</nav>
+		{ children... }
+	</section>
+}
+
+templ taskForm(action, method, projectID, cancelHref string, t TaskItem, submitLabel string) {
+	<form
+		if method == "POST" {
+			hx-post={ action }
+			hx-encoding="multipart/form-data"
+		} else {
+			hx-put={ action }
+		}
+		onkeydown="if((event.metaKey||event.ctrlKey)&&event.key==='Enter'){event.preventDefault();this.querySelector('[type=submit]').click()}"
+	>
+		if projectID != "" {
+			<input type="hidden" name="projectID" value={ projectID }/>
+		}
+		<div class="t-kv">
+			<label for="title">title</label>
+			<input type="text" id="title" name="title" value={ t.Title } required maxlength="200" autofocus placeholder="what needs to be done?" aria-required="true"/>
+		</div>
+		<label for="description" class="t-field-l">about <small>markdown · task keys like HERO-12 link automatically</small></label>
+		<textarea id="description" name="description" rows="12" class="t-editor border-b border-[color:var(--t-line)]" placeholder="details, markdown (optional)">{ t.Description }</textarea>
+		if method == "POST" {
+			<!-- HERO-98: on a phone the picker offers the photo library and the
+			     camera; a screenshot pasted anywhere in the form lands here. -->
+			<div class="t-kv">
+				<span class="t-kv-l">files</span>
+				<span class="flex flex-wrap items-center gap-2 py-1">
+					<label class="relative t-chip t-s-out t-att-add cursor-pointer hover:text-foreground focus-within:outline focus-within:outline-2 focus-within:outline-[color:var(--t-orange)]" title="Add files">
+						+ FILE
+						<input type="file" id="task-files" name="file" multiple accept={ attachment.Accept } class="sr-only" data-paste-files aria-describedby="task-files-hint"/>
+					</label>
+					<button type="button" class="t-chip t-s-out cursor-pointer hover:text-foreground" data-paste-clipboard="task-files" title="Paste an image from the clipboard">⎘ PASTE</button>
+					<small id="task-files-hint" class="text-muted-foreground min-w-0" role="status" aria-live="polite">photos, screenshots, docs · or paste a screenshot · max 5 MB each</small>
+				</span>
+			</div>
+		}
+		<div class="t-kv">
+			<label for="type">type</label>
+			<select id="type" name="type">
+				for _, o := range []string{"chore", "feature", "bug", "refactor", "research", "docs"} {
+					<option value={ o } selected?={ t.Type == o || (t.Type == "" && o == "chore") }>{ o }</option>
+				}
+			</select>
+			<label for="priority">priority</label>
+			<select id="priority" name="priority">
+				for _, o := range []string{"low", "medium", "high", "critical"} {
+					<option value={ o } selected?={ t.Priority == o || (t.Priority == "" && o == "medium") }>{ o }</option>
+				}
+			</select>
+			if method == "POST" {
+				<label for="deferUntil">defer</label>
+				<input type="date" id="deferUntil" name="deferUntil"/>
+				<label for="dueAt">due</label>
+				<input type="date" id="dueAt" name="dueAt"/>
+				<span class="t-kv-l">flag</span>
+				<span><label for="flagged" class="flex items-center gap-2 min-h-8 cursor-pointer"><input type="checkbox" id="flagged" name="flagged" class="h-4 w-4 accent-primary"/> ⚑ flagged</label></span>
+			}
+		</div>
+		<div class="t-actions">
+			<a href={ templ.SafeURL(cancelHref) } class="t-btn">Cancel</a>
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+				{ submitLabel }
+			}
+		</div>
+	</form>
+}

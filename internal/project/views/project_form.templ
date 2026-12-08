@@ -1,0 +1,97 @@
+package views
+
+import (
+	"iamhero.dev/internal/shared/views/components"
+	"fmt"
+	"strconv"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/project/model"
+)
+
+templ ProjectCreatePage() {
+	@layouts.Dashboard("New project") {
+		@formShell("New project", "/projects", "projects") {
+			@projectForm("/projects", "POST", "", "", "Create project", nil)
+		}
+	}
+}
+
+templ ProjectEditPage(p *model.Project) {
+	@layouts.Dashboard("Edit " + p.Name) {
+		@formShell("Edit "+p.Key, fmt.Sprintf("/projects/%s", p.ID.Hex()), p.Key) {
+			@projectForm(fmt.Sprintf("/projects/%s", p.ID.Hex()), "PUT", p.Name, p.Description, "Save", p)
+		}
+	}
+}
+
+// formShell is the breadcrumb + panel around a project form.
+templ formShell(title, backHref, backLabel string) {
+	<nav aria-label="Breadcrumb" class="mb-2 text-muted-foreground">
+		<a href={ templ.SafeURL(backHref) } class="inline-block py-1 hover:text-foreground">{ backLabel }</a>
+		<span aria-hidden="true">›</span>
+		<span aria-current="page" class="text-foreground">{ title }</span>
+	</nav>
+	<section class="t-panel max-w-[640px]" aria-labelledby="form-h">
+		<div class="t-h"><h1 id="form-h">{ title }</h1></div>
+		{ children... }
+	</section>
+}
+
+// projectForm: label/field grid; GTD fields only when editing (a new
+// project starts parallel + active, like the API).
+templ projectForm(action, method, name, description, submitLabel string, gtdOf *model.Project) {
+	<form
+		if method == "POST" {
+			hx-post={ action }
+		} else {
+			hx-put={ action }
+		}
+	>
+		<div class="t-kv">
+			<label for="name">name</label>
+			<input type="text" id="name" name="name" value={ name } required maxlength="100" placeholder="Move house" aria-required="true"/>
+			<label for="description">about</label>
+			<textarea id="description" name="description" rows="12" class="t-editor" placeholder="what does done look like? markdown">{ description }</textarea>
+			if gtdOf != nil {
+				<label for="overview">overview</label>
+				<textarea id="overview" name="overview" rows="6" class="t-editor t-editor-sm" placeholder="current state: what is being done, problems. markdown">{ gtdOf.Overview }</textarea>
+				@projectGTDFields(gtdOf)
+			}
+		</div>
+		<div class="flex justify-end px-3 py-2">
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+				{ submitLabel }
+			}
+		</div>
+	</form>
+}
+
+// projectGTDFields edits how the project behaves in GTD views (rows of
+// the surrounding t-kv grid).
+templ projectGTDFields(p *model.Project) {
+	<label for="type">type</label>
+	<select id="type" name="type">
+		<option value="parallel" selected?={ p.EffectiveType() == "parallel" }>parallel</option>
+		<option value="sequential" selected?={ p.EffectiveType() == "sequential" }>sequential (one next action at a time)</option>
+		<option value="single_action" selected?={ p.EffectiveType() == "single_action" }>single actions (unrelated tasks)</option>
+	</select>
+	<label for="status">status</label>
+	<select id="status" name="status">
+		<option value="active" selected?={ p.EffectiveStatus() == "active" }>active</option>
+		<option value="on_hold" selected?={ p.EffectiveStatus() == "on_hold" }>on hold (someday / maybe)</option>
+		<option value="done" selected?={ p.EffectiveStatus() == "done" }>done</option>
+		<option value="dropped" selected?={ p.EffectiveStatus() == "dropped" }>dropped</option>
+	</select>
+	<label for="area">area</label>
+	<input id="area" name="area" value={ p.Area } maxlength="60" placeholder="work, home…"/>
+	<label for="reviewEveryDays">review</label>
+	<span class="gap-2"><input id="reviewEveryDays" name="reviewEveryDays" type="number" min="1" max="365" value={ reviewEvery(p) } class="w-20"/><span class="text-muted-foreground whitespace-nowrap">days between reviews</span></span>
+}
+
+func reviewEvery(p *model.Project) string {
+	if p.ReviewEveryDays <= 0 {
+		return strconv.Itoa(model.DefaultReviewEveryDays)
+	}
+	return strconv.Itoa(p.ReviewEveryDays)
+}

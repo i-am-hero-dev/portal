@@ -1,0 +1,260 @@
+package views
+
+import (
+	"fmt"
+
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// scenarioSheet is the right sheet of the Scenarios page: everything about
+// the selected scenario that does not belong in the list - the check
+// exchange, its history and its spec - behind three tabs (c / h / s,
+// switched client-side by static/js/app.js from the data-* attributes).
+// It steps back like every side column (.t-sheet).
+templ scenarioSheet(d ScenarioPageData, s *ScenarioSheet) {
+	<aside id="sheet" class="t-sheet t-panel t-sp-sheet" aria-labelledby="sheet-h" data-scen-sheet data-scen-id={ s.ID } data-scen-tab={ s.Tab }>
+		<div class="t-h">
+			<h2 id="sheet-h" class="tabular-nums">{ s.ID }</h2>
+			<span class="t-sp-hname">{ "· " + s.Name }</span>
+			<span class="flex-1"></span>
+			@components.FreshDot("scen-sheet", "#scen-live")
+		</div>
+		<nav class="t-stabs" role="tablist" aria-label="Scenario details">
+			@scenarioTab(s, "check", "c")
+			@scenarioTab(s, "history", "h")
+			@scenarioTab(s, "spec", "s")
+		</nav>
+		<div id="spane-check" class="t-sp-pane" role="tabpanel" aria-labelledby="stab-check" data-sheet-pane="check" hidden?={ s.Tab != "check" }>
+			if s.Prod {
+				if s.Check == nil {
+					<p class="t-empty px-3 py-2">{ "not checked yet · run the @prod checks" }</p>
+				} else {
+					@checkPane(s.Check)
+				}
+			} else if s.Tag == "ci" {
+				@ciPane(s)
+			} else {
+				@answerPane(s)
+			}
+		</div>
+		<div id="spane-history" class="t-sp-pane" role="tabpanel" aria-labelledby="stab-history" data-sheet-pane="history" hidden?={ s.Tab != "history" }>
+			@historyPane(s)
+		</div>
+		<div id="spane-spec" class="t-sp-pane" role="tabpanel" aria-labelledby="stab-spec" data-sheet-pane="spec" hidden?={ s.Tab != "spec" }>
+			@gherkinGutter(s.Lines)
+			<p class="t-sp-note px-3">{ fmt.Sprintf("%s · %s · the agent holding the claim cannot change it", s.Author, s.Updated.Short) }</p>
+			<details class="t-scen-edit px-3 pb-2" open?={ s.EditOpen }>
+				<summary class="t-scen-edit-s">edit</summary>
+				<form class="t-scen-form" hx-post={ scenarioPath(d.TaskID, s.ID) + pageQuery(s.ID) } hx-target="#scen-split" hx-swap="outerHTML show:none">
+					<textarea name="text" required maxlength="2000" rows="6" class="t-in t-scen-text" aria-label={ "Edit scenario " + s.ID }>{ s.Text }</textarea>
+					@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit", Class: "disabled:opacity-50", Attrs: templ.Attributes{"hx-disabled-elt": "this"}}) {
+						Save
+					}
+					@components.Button(components.ButtonProps{Type: "button", Attrs: templ.Attributes{"data-cancel": true}}) {
+						Cancel
+					}
+				</form>
+			</details>
+		</div>
+	</aside>
+}
+
+templ scenarioTab(s *ScenarioSheet, name, key string) {
+	<button type="button" role="tab" id={ "stab-" + name } aria-controls={ "spane-" + name } aria-selected={ fmt.Sprint(s.Tab == name) } data-sheet-tab={ name } class={ templ.KV("t-stab-on", s.Tab == name) }>{ name } <kbd class="t-kbd">{ key }</kbd></button>
+}
+
+// checkPane shows the machine check of a @prod scenario as the HTTP
+// exchange iamhero made: request, response and the stored body excerpt.
+// The URL, reason and body come from the scenario text and a remote
+// server, so they are only ever printed by templ (escaped). Size, time and
+// content type show when stored (checks since HERO-239), then the strip of
+// the last 24 runs.
+templ checkPane(c *CheckView) {
+	<div class="t-kv t-sp-kv tabular-nums">
+		<span class="t-kv-l">result</span>
+		<span>
+			if c.Pass {
+				<span class="t-chip t-s-green">PASS</span>
+			} else {
+				<span class="t-chip t-s-red">FAIL</span>
+			}
+			{ c.StatusLabel }
+		</span>
+		<span class="t-kv-l">url</span>
+		<span class="t-sp-url">{ c.URL }</span>
+		<span class="t-kv-l">ran</span>
+		<span><time datetime={ c.Ran.ISO }>{ c.Ran.Full }</time></span>
+		<span class="t-kv-l">by</span>
+		<span>iamhero · safe GET</span>
+	</div>
+	if c.Reason != "" {
+		<p class="t-sp-reason t-sp-rbox">{ c.Reason }</p>
+	}
+	<div class="t-sp-xch" role="group" aria-label="HTTP exchange of the check">
+		<div class="t-sp-xl"><span>request</span><span class="t-sp-dim">safe GET · no cookies · no auth</span></div>
+		<div class="t-sp-xr"><span class="t-chip t-s-ink">GET</span><span class="t-sp-url t-sp-b">{ c.URL }</span></div>
+		<div class="t-sp-xl"><span>response</span><time class="tabular-nums" datetime={ c.Ran.ISO } title={ c.Ran.Full }>{ c.Ran.Clock }</time></div>
+		<div class="t-sp-xr tabular-nums">
+			<span class={ c.StatusClass }>{ c.StatusLabel }</span>
+			if c.Meta != "" {
+				<span class="t-sp-dim">{ c.Meta }</span>
+			}
+			if c.Expect != "" {
+				<span class="t-sp-dim">{ "expect " + c.Expect }</span>
+				if c.Pass {
+					<span class="t-sp-ok">✓ met</span>
+				} else {
+					<span class="t-sp-miss">✗ missed</span>
+				}
+			}
+		</div>
+		<div class="t-sp-xl">
+			if c.Body.Chars == 0 {
+				<span>body · empty</span>
+			} else if c.Body.Truncated {
+				<span>{ fmt.Sprintf("body · first %d chars", c.Body.Chars) }</span>
+			} else {
+				<span>{ fmt.Sprintf("body · %d chars", c.Body.Chars) }</span>
+			}
+		</div>
+		if len(c.Body.Pairs) > 0 {
+			<ol class="t-sp-xb tabular-nums">
+				for _, p := range c.Body.Pairs {
+					<li><span class="t-sp-dim">{ p.Key }</span><span>{ p.Value }</span></li>
+				}
+			</ol>
+		} else if c.Body.Chars > 0 {
+			<pre class="t-sp-xt">{ c.Body.Text }</pre>
+		}
+	</div>
+	if len(c.Runs) > 0 {
+		<div class="t-sp-xl"><span>{ "last " + plural(len(c.Runs), "run") }</span><span class="t-sp-dim">oldest → newest</span></div>
+		<div class="t-hb" role="img" aria-label={ runsLabel(c.Runs) }>
+			for _, r := range c.Runs {
+				<i class={ r.Class } title={ r.Title }></i>
+			}
+		</div>
+	}
+}
+
+// ciPane is the CHECK tab of a @ci scenario: the GitHub check run that
+// answers it. Name and conclusion are GitHub's (escaped by templ); the link
+// shows only for https://github.com/ (CIRunURL).
+templ ciPane(s *ScenarioSheet) {
+	if s.CI == nil {
+		<p class="t-empty px-3 py-2">no GitHub check run seen yet</p>
+	} else {
+		<div class="t-kv t-sp-kv tabular-nums">
+			<span class="t-kv-l">result</span>
+			<span>
+				if s.CI.Pass {
+					<span class="t-chip t-s-green">PASS</span>
+				} else {
+					<span class="t-chip t-s-red">FAIL</span>
+				}
+				{ s.CI.Conclusion }
+			</span>
+			<span class="t-kv-l">check</span>
+			<span class="t-sp-url">{ s.CI.Name }</span>
+			if s.CI.SHA != "" {
+				<span class="t-kv-l">commit</span>
+				<span>{ s.CI.SHA }</span>
+			}
+			<span class="t-kv-l">ran</span>
+			<span><time datetime={ s.CI.Ran.ISO }>{ s.CI.Ran.Full }</time></span>
+			if s.CI.URL != "" {
+				<span class="t-kv-l">run</span>
+				<span><a class="t-ans-link" href={ templ.SafeURL(s.CI.URL) } target="_blank" rel="noopener noreferrer" hx-boost="false">run on GitHub ›</a></span>
+			}
+		</div>
+	}
+}
+
+// answerPane is the CHECK tab of a scenario iamhero cannot run itself: the
+// agent's answer with its evidence (agent text: escaped, pre-wrap).
+templ answerPane(s *ScenarioSheet) {
+	if !s.Answer.Reported {
+		<p class="t-empty px-3 py-2">no answer in the latest report</p>
+	} else {
+		<div class="t-kv t-sp-kv tabular-nums">
+			<span class="t-kv-l">result</span>
+			<span><span class={ answerChip(&s.Answer) }>{ answerLabel(&s.Answer) }</span></span>
+			<span class="t-kv-l">evidence</span>
+			<span>{ fmt.Sprintf("%s · %d%% sure", s.Answer.Kind, s.Answer.Confidence) }</span>
+			if s.Answer.Link != "" {
+				<span class="t-kv-l">link</span>
+				<span><a class="t-ans-link" href={ httpsURL(s.Answer.Link) } target="_blank" rel="noopener noreferrer" hx-boost="false">{ s.Answer.Link }</a></span>
+			}
+		</div>
+		if s.Answer.Evidence != "" {
+			<div class="t-sp-agentev" tabindex="0" role="region" aria-label={ "evidence for " + s.ID }>{ s.Answer.Evidence }</div>
+		}
+		if s.Answer.Note != "" {
+			<p class="t-ans-note px-3">{ s.Answer.Note }</p>
+		}
+		if len(s.Answer.Images) > 0 {
+			<div class="t-ans-imgs px-3 pb-2">
+				for _, id := range s.Answer.Images {
+					<a href={ templ.SafeURL("/attachments/" + id) } target="_blank" rel="noopener noreferrer" hx-boost="false" class="t-att-img" aria-label={ "screenshot for " + s.ID + " (opens in new tab)" }>
+						<img src={ "/attachments/" + id } alt={ "screenshot for " + s.ID } loading="lazy"/>
+					</a>
+				}
+			</div>
+		}
+	}
+}
+
+// historyPane is the scenario's stream, newest first: edits and verdicts
+// from the log and the machine check. Entries written by an agent are cyan
+// with the agent mark.
+templ historyPane(s *ScenarioSheet) {
+	if len(s.History) == 0 {
+		<p class="t-empty px-3 py-2">no history yet</p>
+	} else {
+		<ol class="t-ev-list">
+			for _, r := range s.History {
+				<li class="t-ev">
+					<time class="t-ev-ts tabular-nums" datetime={ r.At.ISO } title={ r.At.Full }>{ r.At.Short }</time>
+					<span class={ "min-w-0 break-words", templ.KV("t-sp-ag", r.Agent) }>
+						switch r.Kind {
+							case "machine":
+								machine
+								if r.Pass {
+									<b class="t-sp-ok">pass</b>
+								} else {
+									<b class="t-sp-miss">fail</b>
+								}
+								{ r.Note }
+							case "accepted":
+								<span class="t-chip t-c-green">✓ accepted</span>
+								{ r.By }
+								if r.Note != "" {
+									<span class="t-sp-quote">{ r.Note }</span>
+								}
+							case "rejected":
+								<span class="t-chip t-s-red">✗ rejected</span>
+								{ r.By }
+								if r.Note != "" {
+									<span class="t-sp-quote">{ r.Note }</span>
+								}
+							default:
+								if r.Agent {
+									{ "◆" }
+								}
+								{ r.Kind + " · " + r.By }
+								if r.Before != "" && r.After != "" {
+									<details>
+										<summary class="t-scen-edit-s">before / after</summary>
+										<span class="t-scen-lbl">before</span>
+										<pre class="t-scen-pre">{ r.Before }</pre>
+										<span class="t-scen-lbl">after</span>
+										<pre class="t-scen-pre">{ r.After }</pre>
+									</details>
+								}
+						}
+					</span>
+				</li>
+			}
+		</ol>
+	}
+}

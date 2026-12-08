@@ -1,0 +1,157 @@
+package web
+
+import (
+	"iamhero.dev/internal/shared/views/components"
+	"fmt"
+	"net/url"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+	taskviews "iamhero.dev/internal/task/views"
+)
+
+// TaskRowItem renders one task as a table row (terminal style): checkbox,
+// key, title, context chips, status, due and flag. Complete and flag swap
+// the row in place and fire gtd-changed so the sidebar counts refresh.
+// Subtasks get a "└" marker and a dimmed key.
+templ TaskRowItem(r TaskRow) {
+	<tr id={ "row-" + r.ID } class={ templ.KV("t-row-done", r.Done), templ.KV("t-sub-row", r.Subtask) } data-href={ "/tasks/" + r.ID } data-peek={ "/tasks/" + r.ID + "/peek" }>
+		<td class="c-chk">
+			<button
+				type="button"
+				hx-post={ fmt.Sprintf("/tasks/%s/checkoff?done=%t", r.ID, !r.Done) }
+				hx-target={ "#row-" + r.ID }
+				hx-swap="outerHTML"
+				data-row-action="check"
+				class="t-row-check"
+				aria-label={ checkLabel(r) }
+				aria-pressed={ fmt.Sprintf("%t", r.Done) }
+			>
+				<span class={ "t-box", templ.KV("t-box-done", r.Done) } aria-hidden="true"></span>
+			</button>
+		</td>
+		<td class={ "c-key tabular-nums", templ.KV("text-muted-foreground", r.Subtask) }><a href={ templ.SafeURL("/tasks/" + r.ID) } class="t-row-key-link hover:text-primary" tabindex="-1">{ r.Key }</a></td>
+		<td class="c-title">
+			if r.Subtask && r.Orphan && r.ParentKey != "" {
+				<a href={ templ.SafeURL("/t/" + url.PathEscape(r.ParentKey)) } class="t-block" title={ "Subtask of " + r.ParentKey } aria-label={ "Subtask of " + r.ParentKey }>↳ { r.ParentKey }</a>
+			} else if r.Subtask {
+				<span class="text-muted-foreground" aria-hidden="true">└─ </span>
+			}
+			@taskviews.TypeMark(r.Type)
+			<a href={ templ.SafeURL("/tasks/" + r.ID) } class="t-row-title hover:text-primary">{ r.Title }</a>
+			if r.SubTotal > 0 {
+				@progressSeg(r.SubDone, r.SubTotal, "", true)
+			}
+			if r.Repeats {
+				<span class="text-muted-foreground" title="Repeats">↻</span>
+			}
+			for _, k := range r.Blockers {
+				<a href={ templ.SafeURL("/t/" + url.PathEscape(k)) } class="t-block" title={ "Waiting for " + k } aria-label={ "Waiting for " + k }>{ "\u26D3\uFE0E" } { k }</a>
+			}
+			if r.Defer != nil {
+				<span class="text-muted-foreground">· from { r.Defer.Format("Jan 2") }</span>
+			}
+			if r.Score != nil {
+				<span class={ taskviews.ScoreChipClass(r.Score) } title={ taskviews.ScoreTitle(r.Score) } aria-label={ taskviews.ScoreTitle(r.Score) }>{ taskviews.ScoreLabel(r.Score) }</span>
+				if l := taskviews.RejectedLabel(r.Score); l != "" {
+					<span class="t-chip t-s-red">{ l }</span>
+				}
+			}
+			if r.Delivery != nil {
+				@taskviews.DeliveryBadge(*r.Delivery)
+			}
+			if r.Agent != "" {
+				<span class="t-agent" title="Claimed by an agent">◆ { r.Agent }</span>
+			}
+			if r.ConfirmClose != "" {
+				<span class="t-confirm-close" role="alert">
+					<span class="text-[color:var(--t-amber)]">{ r.ConfirmClose }</span>
+					@components.Button(components.ButtonProps{Attrs: templ.Attributes{"hx-post": fmt.Sprintf("/tasks/%s/checkoff?done=true&confirm=1", r.ID), "hx-target": "#row-" + r.ID, "hx-swap": "outerHTML", "data-row-action": "check"}}) {
+						Close anyway
+					}
+				</span>
+			}
+		</td>
+		<td class="c-tags">
+			for i, t := range r.Tags {
+				if i < maxRowTags {
+					<a href={ templ.SafeURL("/next?tag=" + url.QueryEscape(tagLabel(t))) } class={ "t-chip", "t-chip-tag", layouts.TagClass(t.Key) } title={ tagLabel(t) }>
+						{ tagLabel(t) }
+					</a>
+				}
+			}
+			if len(r.Tags) > maxRowTags {
+				<span class="t-chip t-s-out" title={ tagsOverflowTitle(r.Tags) }>+{ fmt.Sprint(len(r.Tags) - maxRowTags) }</span>
+			}
+		</td>
+		<td class="c-st"><span class={ "t-dot", r.StatusDot } aria-hidden="true"></span>{ r.StatusLabel }
+			if r.Live != nil {
+				@taskviews.LiveMark(*r.Live)
+			}
+		</td>
+		<td class="c-due tabular-nums">
+			if r.Overdue {
+				<span class="t-chip t-s-red" title={ "Due " + r.Due.Format("Jan 2") }>OVERDUE</span>
+			} else if r.DueToday {
+				<span class="t-chip t-s-amber">TODAY</span>
+			} else if r.Due != nil {
+				{ r.Due.Format("Jan 2") }
+			}
+		</td>
+		<td class="c-flag">
+			<button
+				type="button"
+				hx-post={ fmt.Sprintf("/tasks/%s/flag?on=%t", r.ID, !r.Flagged) }
+				hx-target={ "#row-" + r.ID }
+				hx-swap="outerHTML"
+				data-row-action="flag"
+				class={ "t-row-flag", templ.KV("text-primary", r.Flagged), templ.KV("text-muted-foreground", !r.Flagged) }
+				aria-label={ flagLabel(r) }
+				aria-pressed={ fmt.Sprintf("%t", r.Flagged) }
+			>
+				if r.Flagged {
+					⚑
+				} else {
+					⚐
+				}
+			</button>
+		</td>
+	</tr>
+}
+
+// progressSeg is the mockup's segmented bar, plus a dim "done/total" when
+// numbers is set (a group header already says "step 2 of 5" in words). The
+// bar has one segment per item up to segMax; longer lists keep the numbers
+// only, so a 40-subtask parent does not push the row apart. tone "t-orange"
+// is the orange variant used for sequential project steps.
+templ progressSeg(done, total int, tone string, numbers bool) {
+	<span class="t-prog">
+		if total <= segMax {
+			<span class={ "t-seg", tone } aria-hidden="true">
+				for i := 0; i < total; i++ {
+					<i class={ templ.KV("on", i < done) }></i>
+				}
+			</span>
+		}
+		if numbers || total > segMax {
+			<span class="text-muted-foreground tabular-nums" title={ fmt.Sprintf("%d of %d done", done, total) }>{ fmt.Sprintf("%d/%d", done, total) }</span>
+			<span class="sr-only">subtasks done</span>
+		}
+	</span>
+}
+
+// segMax is the most segments a progress bar draws.
+const segMax = 12
+
+func checkLabel(r TaskRow) string {
+	if r.Done {
+		return "Reopen " + r.Key
+	}
+	return "Complete " + r.Key
+}
+
+func flagLabel(r TaskRow) string {
+	if r.Flagged {
+		return "Unflag " + r.Key
+	}
+	return "Flag " + r.Key
+}

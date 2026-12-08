@@ -1,0 +1,107 @@
+// Package model holds the documents of the agentevent domain: raw Claude
+// Code hook events and the per-session binding to an iamhero task.
+package model
+
+import (
+	"time"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+
+	"iamhero.dev/pkg/areascope"
+)
+
+// RawRetention is how long an event that is not linked to a task is kept.
+// Events of a session bound to a task have no expireAt and live forever.
+const RawRetention = 30 * 24 * time.Hour
+
+// Event is one hook call received from a Claude Code session.
+type Event struct {
+	ID       bson.ObjectID `bson:"_id,omitempty"`
+	TenantID string        `bson:"tenantID"`
+	// ActorID is the API token that sent the event.
+	ActorID        string `bson:"actorID,omitempty"`
+	SessionID      string `bson:"sessionID"`
+	HookEvent      string `bson:"hookEvent"` // hook_event_name, e.g. PostToolUse
+	ToolName       string `bson:"toolName,omitempty"`
+	Cwd            string `bson:"cwd,omitempty"`
+	TranscriptPath string `bson:"transcriptPath,omitempty"`
+	Machine        string `bson:"machine,omitempty"`
+	// TaskID/TaskKey are set when the session was bound to a task at the
+	// time of the event.
+	TaskID  *bson.ObjectID `bson:"taskID,omitempty"`
+	TaskKey string         `bson:"taskKey,omitempty"`
+	// ProjectID/ProjectKey are set when a routing rule assigned the event
+	// to a project (global hook mode). Such an event still expires unless
+	// it is also linked to a task.
+	ProjectID  *bson.ObjectID `bson:"projectID,omitempty"`
+	ProjectKey string         `bson:"projectKey,omitempty"`
+	// Scoped is true when the sending token is limited to areas; ScopeAreas
+	// are those areas. A routing rule may assign the event only to a
+	// project inside them (a Work-laptop token never feeds a Home project),
+	// including later, in a back-fill that runs without the token.
+	Scoped     bool     `bson:"scoped,omitempty"`
+	ScopeAreas []string `bson:"scopeAreas,omitempty"`
+	// ReceivedAt is server time (utc.Now), not the time of the hook.
+	ReceivedAt time.Time `bson:"receivedAt"`
+	// ExpireAt drives the TTL index. Nil for events linked to a task: a
+	// document without the field is never removed by the TTL monitor.
+	ExpireAt *time.Time `bson:"expireAt,omitempty"`
+	// Payload is the whole hook JSON body, stored as received.
+	Payload bson.M `bson:"payload"`
+}
+
+// Session is the state of one Claude Code session and its task binding.
+type Session struct {
+	ID          bson.ObjectID  `bson:"_id,omitempty"`
+	TenantID    string         `bson:"tenantID"`
+	SessionID   string         `bson:"sessionID"`
+	TaskID      *bson.ObjectID `bson:"taskID,omitempty"`
+	TaskKey     string         `bson:"taskKey,omitempty"`
+	Machine     string         `bson:"machine,omitempty"`
+	Cwd         string         `bson:"cwd,omitempty"`
+	GitRemote   string         `bson:"gitRemote,omitempty"`
+	GitBranch   string         `bson:"gitBranch,omitempty"`
+	LastEventAt time.Time      `bson:"lastEventAt"`
+	LastTool    string         `bson:"lastTool,omitempty"`
+	EndedAt     *time.Time     `bson:"endedAt,omitempty"`
+	// Closed is set by SessionEnd: the session is over, not just waiting
+	// for the next prompt (a Stop only sets EndedAt).
+	Closed    bool      `bson:"closed,omitempty"`
+	CreatedAt time.Time `bson:"createdAt"`
+}
+
+// Bound reports whether the session currently works on a task.
+func (s *Session) Bound() bool { return s != nil && s.TaskID != nil }
+
+// SessionUpdate is what one event changes in its session. It is applied as
+// one upsert, so the session document exists after the first event even
+// when it is not bound to any task.
+type SessionUpdate struct {
+	SessionID string
+	Machine   string
+	Cwd       string
+	GitRemote string
+	GitBranch string
+	LastTool  string // empty keeps the previous value
+	At        time.Time
+	// Bind sets the binding; Unbind removes it. Both false keeps it.
+	Bind    *Binding
+	Unbind  bool
+	EndedAt *time.Time // set by Stop/SessionEnd
+	// Closed marks a SessionEnd (with EndedAt); Stop leaves it false.
+	Closed bool
+	// Reopen clears endedAt: any other event after a Stop revives the session.
+	Reopen bool
+}
+
+// Binding is the task a session works on.
+type Binding struct {
+	TaskID  bson.ObjectID
+	TaskKey string
+}
+
+// AllowsArea reports whether the token that sent the event may see area.
+// Events of unlimited tokens (the owner's) allow every area.
+func (e *Event) AllowsArea(area string) bool {
+	return !e.Scoped || areascope.Contains(e.ScopeAreas, area)
+}

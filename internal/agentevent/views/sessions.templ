@@ -1,0 +1,38 @@
+package views
+
+import "strconv"
+
+// Sessions lists the Claude Code sessions whose events the project's routing
+// rules caught (last 30 days): which sessions worked in this project's repos.
+// Not rendered at all when there are none (Empty states rule).
+templ Sessions(v SessionsView) {
+	if len(v.Sessions) == 0 {
+		<div id="agent-sessions" hidden></div>
+	} else {
+		<section id="agent-sessions" class="t-panel mt-3 max-w-[880px]" aria-labelledby="asess-h">
+			<div class="t-h">
+				<h2 id="asess-h" title="Sessions in this project's repos (routing rules), last 30 days; work on a task is linked by claim_task">Agent sessions</h2>
+				<span class="text-muted-foreground tabular-nums">{ strconv.Itoa(len(v.Sessions)) }</span>
+			</div>
+			<ul class="t-asess-list">
+				for _, s := range v.Sessions {
+					<li class="t-asess">
+						<span class="t-asess-meta">
+							<b class="tabular-nums" title={ s.SessionID }>{ shortSession(s.SessionID) }</b>
+							if s.Machine != "" {
+								<span>{ s.Machine }</span>
+							}
+							if s.Branch != "" {
+								<span class="t-chip t-c-gray truncate max-w-[16em]" title={ s.Branch }>{ s.Branch }</span>
+							}
+							<span class="text-muted-foreground tabular-nums">{ span(s.First, s.Last) } · { strconv.Itoa(s.Events) } events</span>
+						</span>
+						if s.TaskKey != "" {
+							<a href={ templ.SafeURL("/t/" + s.TaskKey) } class="t-key-link">{ s.TaskKey }</a>
+						}
+					</li>
+				}
+			</ul>
+		</section>
+	}
+}

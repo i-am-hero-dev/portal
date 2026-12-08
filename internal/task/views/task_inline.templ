@@ -1,0 +1,280 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+import "fmt"
+
+// TaskTitleDisplay renders the task title in view mode with click-to-edit.
+templ TaskTitleDisplay(t TaskItem) {
+	<div
+		id="task-title"
+		hx-get={ fmt.Sprintf("/tasks/%s/inline/title/edit", t.ID) }
+		hx-swap="outerHTML"
+		class="cursor-pointer px-1 -mx-1 hover:bg-[var(--t-sel)]"
+		title="Click to edit"
+	>
+		<h1 class="text-[15px] font-bold leading-snug text-foreground">{ t.Title }</h1>
+	</div>
+}
+
+// TaskTitleEdit renders an inline input for editing the task title.
+// Save: blur or Enter. Cancel: Escape.
+// Escape marks the input done before swapping it out: the swap blurs the
+// input, and onblur would otherwise submit the old title as a plain form
+// (a page navigation to ?title=...).
+templ TaskTitleEdit(t TaskItem) {
+	<form
+		id="task-title"
+		hx-put={ fmt.Sprintf("/tasks/%s/inline/title", t.ID) }
+		hx-swap="outerHTML"
+		class="flex items-center gap-2"
+	>
+		<input
+			type="text"
+			name="title"
+			value={ t.Title }
+			required
+			maxlength="200"
+			autofocus
+			class="t-in min-w-0 flex-1 text-[15px] font-bold border-[color:var(--t-orange)]"
+			onblur="if(!this.dataset.done){this.dataset.done='1';this.form.requestSubmit()}"
+			data-cancel-url={ fmt.Sprintf("/tasks/%s/inline/title", t.ID) }
+			hx-on:keydown="if(event.key==='Enter'){event.preventDefault();this.dataset.done='1';this.form.requestSubmit()}if(event.key==='Escape'){event.preventDefault();this.dataset.done='1';htmx.ajax('GET',this.dataset.cancelUrl,{target:'#task-title',swap:'outerHTML'})}"
+		/>
+		@components.Button(components.ButtonProps{Type: "button", Attrs: cancelAttrs(fmt.Sprintf("/tasks/%s/inline/title", t.ID), "#task-title")}) {
+			Cancel
+		}
+	</form>
+}
+
+// TaskDescDisplay renders the task description in view mode. Only the
+// pencil button (in the "description" label row, task_detail.templ) opens
+// the editor: the description holds links, and a click
+// on a link must follow it, not open an editor that saves on blur.
+templ TaskDescDisplay(t TaskItem) {
+	<div id="task-desc">
+		if t.Description != "" {
+			<div class="message-content border-l-[3px] border-foreground pl-2.5" data-hl-task={ t.ID } data-hl-target="description">
+				@templ.Raw(descHTML(t.Description))
+			</div>
+		} else {
+			<button
+				type="button"
+				hx-get={ fmt.Sprintf("/tasks/%s/inline/desc/edit", t.ID) }
+				hx-target="#task-desc"
+				hx-swap="outerHTML"
+				class="text-muted-foreground hover:text-foreground"
+			>✎ add a description…</button>
+		}
+	</div>
+}
+
+// TaskTypeDisplay renders the task type badge in view mode with click-to-edit.
+templ TaskTypeDisplay(t TaskItem) {
+	<div
+		id="task-type"
+		hx-get={ fmt.Sprintf("/tasks/%s/inline/type/edit", t.ID) }
+		hx-swap="outerHTML"
+		class="cursor-pointer"
+		title="Click to edit type"
+	>
+		@TypeBadge(t.Type)
+	</div>
+}
+
+// TaskTypeEdit renders an inline select dropdown for editing the task type.
+templ TaskTypeEdit(t TaskItem) {
+	<form
+		id="task-type"
+		hx-put={ fmt.Sprintf("/tasks/%s/inline/type", t.ID) }
+		hx-swap="outerHTML"
+		class="flex flex-wrap items-center gap-2"
+	>
+		<select
+			name="type"
+			autofocus
+			class="t-in border-[color:var(--t-orange)]"
+			onchange="this.form.requestSubmit()"
+			data-cancel-url={ fmt.Sprintf("/tasks/%s/inline/type", t.ID) }
+			hx-on:keydown="if(event.key==='Escape'){event.preventDefault();htmx.ajax('GET',this.dataset.cancelUrl,{target:'#task-type',swap:'outerHTML'})}"
+		>
+			<option value="chore" selected?={ t.Type == "" || t.Type == "chore" }>Chore</option>
+			<option value="feature" selected?={ t.Type == "feature" }>Feature</option>
+			<option value="bug" selected?={ t.Type == "bug" }>Bug</option>
+			<option value="refactor" selected?={ t.Type == "refactor" }>Refactor</option>
+			<option value="research" selected?={ t.Type == "research" }>Research</option>
+			<option value="docs" selected?={ t.Type == "docs" }>Docs</option>
+		</select>
+		@components.Button(components.ButtonProps{Type: "button", Attrs: cancelAttrs(fmt.Sprintf("/tasks/%s/inline/type", t.ID), "#task-type")}) {
+			Cancel
+		}
+	</form>
+}
+
+// TaskPriorityDisplay renders the task priority badge in view mode with click-to-edit.
+templ TaskPriorityDisplay(t TaskItem) {
+	<div
+		id="task-priority"
+		hx-get={ fmt.Sprintf("/tasks/%s/inline/priority/edit", t.ID) }
+		hx-swap="outerHTML"
+		class="cursor-pointer"
+		title="Click to edit priority"
+	>
+		@PriorityBadge(t.Priority)
+	</div>
+}
+
+// TaskPriorityEdit renders an inline select dropdown for editing the task priority.
+templ TaskPriorityEdit(t TaskItem) {
+	<form
+		id="task-priority"
+		hx-put={ fmt.Sprintf("/tasks/%s/inline/priority", t.ID) }
+		hx-swap="outerHTML"
+		class="flex flex-wrap items-center gap-2"
+	>
+		<select
+			name="priority"
+			autofocus
+			class="t-in border-[color:var(--t-orange)]"
+			onchange="this.form.requestSubmit()"
+			data-cancel-url={ fmt.Sprintf("/tasks/%s/inline/priority", t.ID) }
+			hx-on:keydown="if(event.key==='Escape'){event.preventDefault();htmx.ajax('GET',this.dataset.cancelUrl,{target:'#task-priority',swap:'outerHTML'})}"
+		>
+			<option value="low" selected?={ t.Priority == "low" }>Low</option>
+			<option value="medium" selected?={ t.Priority == "" || t.Priority == "medium" }>Medium</option>
+			<option value="high" selected?={ t.Priority == "high" }>High</option>
+			<option value="critical" selected?={ t.Priority == "critical" }>Critical</option>
+		</select>
+		@components.Button(components.ButtonProps{Type: "button", Attrs: cancelAttrs(fmt.Sprintf("/tasks/%s/inline/priority", t.ID), "#task-priority")}) {
+			Cancel
+		}
+	</form>
+}
+
+// TaskStatusDisplay renders the task status badge in view mode with click-to-edit.
+templ TaskStatusDisplay(t TaskItem) {
+	<div
+		id="task-status"
+		hx-get={ fmt.Sprintf("/tasks/%s/inline/status/edit", t.ID) }
+		hx-swap="outerHTML"
+		class="cursor-pointer"
+		title="Click to change status"
+	>
+		@StatusBadge(t.Status)
+		if t.CancelReason != "" {
+			<span class="t-dim ml-1 break-words" title={ t.CancelReason }>· { t.CancelReason }</span>
+		}
+	</div>
+}
+
+// TaskStatusEdit renders an inline select dropdown for editing the task status.
+// Only valid transition targets are shown as options, plus "cancelled",
+// which needs the reason typed in the field next to the select: picking it
+// shows and focuses that field (hidden until then), and Enter submits.
+// "Done…" is offered from any status when done is not a normal next step:
+// it shows the same field for an optional note (why closed so quickly).
+templ TaskStatusEdit(t TaskItem, allowedStatuses []string) {
+	<form
+		id="task-status"
+		hx-put={ fmt.Sprintf("/tasks/%s/inline/status", t.ID) }
+		hx-swap="outerHTML"
+		class="flex flex-wrap items-center gap-2"
+		data-cancel-url={ fmt.Sprintf("/tasks/%s/inline/status", t.ID) }
+		hx-on:keydown="if(event.key==='Escape'){event.preventDefault();htmx.ajax('GET',this.dataset.cancelUrl,{target:'#task-status',swap:'outerHTML'})}"
+	>
+		<select
+			name="status"
+			autofocus
+			aria-label="Status"
+			class="t-in border-[color:var(--t-orange)]"
+			onchange="var r=this.form.elements.reason,o=this.selectedOptions[0];if(r&&o.dataset.note){r.placeholder=o.dataset.note;r.required=o.dataset.req==='1';r.hidden=false;r.focus()}else{this.form.requestSubmit()}"
+		>
+			<option value={ t.Status } disabled selected>{ statusLabel(t.Status) }</option>
+			for _, s := range allowedStatuses {
+				<option value={ s }>{ statusLabel(s) }</option>
+			}
+			if offerDone(t.Status, allowedStatuses) {
+				<option value="done" data-note="why done without review? (min 10 chars) ↵" data-req="1">Done…</option>
+			}
+			if t.Status != "cancelled" {
+				<option value="cancelled" data-note="reason, to cancel ↵" data-req="1">Cancelled…</option>
+			}
+			if offerSomeday(t.Status) {
+				if somedayNeedsReason(t.Status) {
+					<option value="someday" data-note="why park started work? ↵" data-req="1">Someday…</option>
+				} else {
+					<option value="someday">Someday</option>
+				}
+			}
+		</select>
+		if t.Status != "cancelled" {
+			<input
+				type="text"
+				name="reason"
+				hidden
+				maxlength="500"
+				aria-label="Reason"
+				placeholder="reason"
+				class="t-in t-reason min-w-0 flex-1"
+			/>
+		}
+		@components.Button(components.ButtonProps{Type: "button", Attrs: cancelAttrs(fmt.Sprintf("/tasks/%s/inline/status", t.ID), "#task-status")}) {
+			Cancel
+		}
+	</form>
+}
+
+// TaskStatusConfirm asks before closing a task whose subtasks are still
+// open (HERO-131): the message names them; "Close anyway" resends the
+// chosen status (and note) with confirm=1, "Keep open" restores the status.
+templ TaskStatusConfirm(t TaskItem, status, reason, msg, yes, no string) {
+	<form
+		id="task-status"
+		hx-put={ fmt.Sprintf("/tasks/%s/inline/status", t.ID) }
+		hx-swap="outerHTML"
+		class="flex flex-wrap items-center gap-2"
+		role="alertdialog"
+		aria-label={ msg }
+	>
+		<input type="hidden" name="status" value={ status }/>
+		<input type="hidden" name="reason" value={ reason }/>
+		<input type="hidden" name="confirm" value="1"/>
+		<span class="t-confirm-msg">{ msg }</span>
+		@components.Button(components.ButtonProps{Type: "submit", Attrs: templ.Attributes{"autofocus": true}}) {
+			{ yes }
+		}
+		@components.Button(components.ButtonProps{Attrs: templ.Attributes{"hx-get": fmt.Sprintf("/tasks/%s/inline/status", t.ID), "hx-target": "#task-status", "hx-swap": "outerHTML"}}) {
+			{ no }
+		}
+	</form>
+}
+
+// TaskDescEdit renders an inline textarea for editing the task description.
+// Save: blur or Cmd+Enter. Cancel: Escape.
+templ TaskDescEdit(t TaskItem) {
+	<form
+		id="task-desc"
+		hx-put={ fmt.Sprintf("/tasks/%s/inline/desc", t.ID) }
+		hx-swap="outerHTML"
+	>
+		<!-- The text the editor opened with; the server refuses the save if
+		     the stored description changed meanwhile (task_inline_handler.go). -->
+		<input type="hidden" name="original" value={ t.Description }/>
+		<textarea
+			name="description"
+			rows="12"
+			autofocus
+			aria-label="Description (markdown)"
+			class="t-in t-editor border-[color:var(--t-orange)]"
+			onblur="if(!this.dataset.done){this.dataset.done='1';this.form.requestSubmit()}"
+			data-cancel-url={ fmt.Sprintf("/tasks/%s/inline/desc", t.ID) }
+			hx-on:keydown="if(event.key==='Escape'){event.preventDefault();this.dataset.done='1';htmx.ajax('GET',this.dataset.cancelUrl,{target:'#task-desc',swap:'outerHTML'})}if((event.metaKey||event.ctrlKey)&&event.key==='Enter'){event.preventDefault();this.dataset.done='1';this.form.requestSubmit()}"
+		>{ t.Description }</textarea>
+		<div class="flex items-center gap-3 pt-1">
+			@components.Button(components.ButtonProps{Type: "button", Attrs: cancelAttrs(fmt.Sprintf("/tasks/%s/inline/desc", t.ID), "#task-desc")}) {
+			Cancel
+		}
+			<p class="px-1 text-[11px] text-muted-foreground">markdown · ⌘↵ save · Esc cancel · blur saves</p>
+		</div>
+	</form>
+}

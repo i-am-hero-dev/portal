@@ -1,0 +1,161 @@
+package webhook
+
+import (
+	"iamhero.dev/internal/shared/views/components"
+	"fmt"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+)
+
+// Page is the webhooks settings page.
+templ Page(d PageData) {
+	@layouts.Dashboard("Webhooks") {
+		<div class="max-w-[880px]">
+			<div id="webhooks-panel">
+				@Panel(d)
+			</div>
+		</div>
+	}
+}
+
+// Panel is the swappable body of the page: two terminal panels.
+templ Panel(d PageData) {
+	if d.Error != "" {
+		<p class="t-panel mb-3 px-3 py-1 text-destructive" role="alert"><span class="t-chip t-s-red">ERROR</span> { d.Error }</p>
+	}
+	if d.Notice != "" {
+		<p class="t-panel mb-3 px-3 py-1" role="status"><span class="t-chip t-s-green">OK</span> { d.Notice }</p>
+	}
+	if d.NewSecret != "" {
+		@secretBox("Signing secret for "+d.NewSecretFor, d.NewSecret, "new-secret") {
+			verify each delivery: header <code>X-Iamhero-Signature</code> = <code>sha256=</code> + hex HMAC-SHA256(secret, raw body)
+		}
+	}
+	if d.NewHookURL != "" {
+		@secretBox("Inbox URL for "+d.NewSecretFor, d.NewHookURL, "new-hook-url") {
+			POST text, or JSON with <code>content</code>, <code>text</code>, <code>message</code> or <code>title</code>+<code>body</code>
+		}
+		@secretBox("Signing secret for "+d.NewSecretFor, d.NewHookSecret, "new-hook-secret") {
+			sign each post: send <code>X-Iamhero-Timestamp</code> = unix seconds, and <code>X-Iamhero-Signature</code> = <code>sha256=</code> + hex HMAC-SHA256(secret, timestamp + "." + raw body); a timestamp more than 5 minutes off, or an unsigned post, gets 401 (the old body-only signature is accepted until 2026-12-09)
+		}
+	}
+	<section class="t-panel" aria-labelledby="out-h">
+		<div class="t-h">
+			<h1 id="out-h">Outgoing webhooks</h1>
+			<span class="text-muted-foreground tabular-nums">{ fmt.Sprint(len(d.Subs)) }</span>
+			<span class="hidden sm:inline text-muted-foreground truncate">· tell other tools and agents when tasks change</span>
+		</div>
+		if len(d.Subs) == 0 {
+			<p class="px-3 py-2 text-muted-foreground border-b border-border">no outgoing webhooks</p>
+		} else {
+			<ul class="t-list border-b border-border">
+				for _, s := range d.Subs {
+					<li class="t-wh">
+						<div class="min-w-0">
+							<p class="font-bold">{ s.Name }</p>
+							<p class="text-muted-foreground break-all">{ s.URL }</p>
+							<p class="flex flex-wrap gap-1 mt-0.5">
+								for _, e := range s.Events {
+									<span class="t-chip t-c-gray">{ e }</span>
+								}
+								if s.LastStatus != "" {
+									<span class="text-muted-foreground">· last: { s.LastStatus }</span>
+								}
+							</p>
+						</div>
+						<div class="t-wh-act">
+							@components.Button(components.ButtonProps{Attrs: templ.Attributes{"hx-post": "/settings/webhooks/out/" + s.ID.Hex() + "/test", "hx-target": "#webhooks-panel", "hx-swap": "innerHTML"}}) {
+								Send test
+							}
+							@components.Button(components.ButtonProps{Kind: components.KindDanger, Attrs: templ.Attributes{"hx-delete": "/settings/webhooks/out/" + s.ID.Hex(), "hx-target": "#webhooks-panel", "hx-swap": "innerHTML", "hx-confirm": "Delete this webhook?", "aria-label": "Delete webhook " + s.Name}}) {
+								Delete
+							}
+						</div>
+					</li>
+				}
+			</ul>
+		}
+		<form hx-post="/settings/webhooks/out" hx-target="#webhooks-panel" hx-swap="innerHTML">
+			<div class="t-kv">
+				<label for="wh-name">name</label>
+				<input id="wh-name" name="name" required maxlength="100" placeholder="My agent"/>
+				<label for="wh-url">url</label>
+				<input id="wh-url" name="url" type="url" required placeholder="https://example.com/hook"/>
+			</div>
+			<fieldset class="px-3 py-2 border-b border-border">
+				<legend class="t-label float-left mb-1 w-full">events</legend>
+				<div class="flex flex-wrap gap-x-4 clear-both">
+					for _, e := range d.Events {
+						<label class="flex items-center gap-2 min-h-8"><input type="checkbox" name="events" value={ e } checked?={ e == "task.created" || e == "task.completed" } class="h-4 w-4 accent-primary"/> { e }</label>
+					}
+				</div>
+			</fieldset>
+			<div class="flex justify-end px-3 py-2">
+				@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+					Add webhook
+				}
+			</div>
+		</form>
+	</section>
+	<section class="t-panel mt-3" aria-labelledby="in-h">
+		<div class="t-h">
+			<h2 id="in-h">Incoming → inbox</h2>
+			<span class="text-muted-foreground tabular-nums">{ fmt.Sprint(len(d.Hooks)) }</span>
+			<span class="hidden sm:inline text-muted-foreground truncate">· anything posted to a secret URL lands in the inbox</span>
+		</div>
+		if len(d.Hooks) == 0 {
+			<p class="px-3 py-2 text-muted-foreground border-b border-border">no incoming webhooks</p>
+		} else {
+			<ul class="t-list border-b border-border">
+				for _, h := range d.Hooks {
+					<li class="t-wh">
+						<span class="min-w-0">
+							<span class="font-bold">{ h.Name }</span>
+							if h.SecretEnc == "" {
+								<span class="t-chip t-c-red">no secret · rejects posts · recreate it</span>
+							}
+						</span>
+						<div class="t-wh-act">
+							<span class="text-muted-foreground tabular-nums">
+								if h.LastUsedAt != nil {
+									used { h.LastUsedAt.Format("2006-01-02 15:04") }
+								} else {
+									never used
+								}
+							</span>
+							@components.Button(components.ButtonProps{Kind: components.KindDanger, Attrs: templ.Attributes{"hx-delete": "/settings/webhooks/in/" + h.ID.Hex(), "hx-target": "#webhooks-panel", "hx-swap": "innerHTML", "hx-confirm": "Delete this inbox URL? Anything posting to it will fail.", "aria-label": "Delete inbox URL " + h.Name}}) {
+								Delete
+							}
+						</div>
+					</li>
+				}
+			</ul>
+		}
+		<form hx-post="/settings/webhooks/in" hx-target="#webhooks-panel" hx-swap="innerHTML" class="flex">
+			<div class="t-kv flex-1 [&>*]:border-b-0">
+				<label for="hk-name">name</label>
+				<input id="hk-name" name="name" required maxlength="100" placeholder="Email forwarder"/>
+			</div>
+			<div class="flex items-center px-3 py-1">
+				@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+					Create URL
+				}
+			</div>
+		</form>
+	</section>
+}
+
+// secretBox shows a one-time secret with an orange edge, select-all code
+// and a short how-to (children).
+templ secretBox(title, value, testID string) {
+	<div class="t-panel t-process mb-3" role="status">
+		<div class="t-h">
+			<b>{ title }</b>
+			<span class="t-chip t-s-amber">SHOWN ONCE</span>
+		</div>
+		<code class="t-raw block select-all text-[12px]" data-testid={ testID }>{ value }</code>
+		<p class="px-3 pb-2 text-muted-foreground">
+			{ children... }
+		</p>
+	</div>
+}

@@ -1,0 +1,150 @@
+package views
+
+import (
+	"iamhero.dev/internal/shared/views/components"
+	"fmt"
+	"strings"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+	taskmodel "iamhero.dev/internal/task/model"
+)
+
+// statusLabel converts snake_case status names to Title Case for display.
+// Duplicated from task/views/task_badges.templ because templ packages cannot share unexported helpers.
+func statusLabel(status string) string {
+	words := strings.Split(status, "_")
+	for i, w := range words {
+		if len(w) > 0 {
+			words[i] = strings.ToUpper(w[:1]) + w[1:]
+		}
+	}
+	return strings.Join(words, " ")
+}
+
+// WorkflowSettingsPage renders the full page with layout and workflow form.
+templ WorkflowSettingsPage(projectID string, projectName string, wf *taskmodel.StatusWorkflow, errMsg string) {
+	@layouts.Dashboard(projectName + " - Workflow Settings") {
+		<nav aria-label="Breadcrumb" class="mb-2 text-muted-foreground">
+			<a href="/projects" class="inline-block py-1 hover:text-foreground">projects</a>
+			<span aria-hidden="true">›</span>
+			<a href={ templ.SafeURL(fmt.Sprintf("/projects/%s", projectID)) } class="inline-block py-1 hover:text-foreground">{ projectName }</a>
+			<span aria-hidden="true">›</span>
+			<span aria-current="page" class="text-foreground">workflow</span>
+		</nav>
+		@WorkflowForm(projectID, wf, errMsg)
+	}
+}
+
+// WorkflowForm is the form partial returned by HTMX endpoints (add/remove/reset/save error).
+// All interactions are server-side rendered — no client-side JavaScript needed.
+// The form is itself the terminal panel, so swapping it (outerHTML) keeps the layout.
+templ WorkflowForm(projectID string, wf *taskmodel.StatusWorkflow, errMsg string) {
+	<form id="workflow-form" hx-target="#workflow-form" hx-swap="outerHTML" class="t-panel max-w-[880px]" aria-labelledby="workflow-h">
+		<div class="t-h">
+			<h1 id="workflow-h">Status workflow</h1>
+			<span class="flex-1"></span>
+			<button
+				type="button"
+				hx-post={ fmt.Sprintf("/projects/%s/settings/workflow/reset", projectID) }
+				hx-confirm="Reset workflow to default (Todo → In Progress → Review → Done)?"
+				class="t-chip t-s-out hover:text-foreground"
+			>RESET TO DEFAULT</button>
+		</div>
+		<p class="px-3 py-2 border-b border-border text-muted-foreground">
+			Which statuses a task can have and which moves between them are allowed.
+		</p>
+		if errMsg != "" {
+			<p class="t-form-error" role="alert">{ errMsg }</p>
+		}
+		<!-- Hidden inputs encode the status list for form submission -->
+		<input type="hidden" name="status-count" value={ fmt.Sprintf("%d", len(wf.Statuses)) }/>
+		for i, s := range wf.Statuses {
+			<input type="hidden" name={ fmt.Sprintf("status-%d", i) } value={ s }/>
+		}
+		<!-- Current statuses -->
+		<div class="t-sec">
+			<h2 class="t-label">statuses</h2>
+			<div class="flex flex-wrap gap-2 mb-2">
+				for _, s := range wf.Statuses {
+					<span class="t-chip t-c-gray t-wf-chip">
+						{ statusLabel(s) }
+						<button
+							type="button"
+							hx-post={ fmt.Sprintf("/projects/%s/settings/workflow/remove-status", projectID) }
+							hx-confirm={ fmt.Sprintf("Remove status \"%s\"? Tasks with this status may be affected.", s) }
+							name="remove_status"
+							value={ s }
+							class="hover:text-destructive"
+							title="Remove status"
+							aria-label={ "Remove status " + statusLabel(s) }
+						>
+							&times;
+						</button>
+					</span>
+				}
+			</div>
+			<div class="flex gap-2">
+				<input
+					name="new_status"
+					type="text"
+					placeholder="add status (snake_case)"
+					aria-label="New status name"
+					hx-post={ fmt.Sprintf("/projects/%s/settings/workflow/add-status", projectID) }
+					hx-trigger="keydown[key=='Enter']"
+					hx-on:keydown="if(event.key==='Enter')event.preventDefault()"
+					class="t-in flex-1 min-w-0 sm:max-w-xs"
+				/>
+				@components.Button(components.ButtonProps{Attrs: templ.Attributes{"hx-post": fmt.Sprintf("/projects/%s/settings/workflow/add-status", projectID)}}) {
+					Add
+				}
+			</div>
+		</div>
+		<!-- Transition matrix -->
+		<div class="t-sec">
+			<h2 class="t-label">allowed transitions</h2>
+			<div class="overflow-x-auto">
+				<table class="t-matrix">
+					<thead>
+						<tr>
+							<th scope="col" class="t-matrix-from">from \ to</th>
+							for _, s := range wf.Statuses {
+								<th scope="col">{ statusLabel(s) }</th>
+							}
+						</tr>
+					</thead>
+					<tbody>
+						for fi, from := range wf.Statuses {
+							<tr>
+								<th scope="row" class="t-matrix-from">{ statusLabel(from) }</th>
+								for ti, to := range wf.Statuses {
+									<td>
+										if fi == ti {
+											<span class="text-muted-foreground" aria-hidden="true">—</span>
+										} else {
+											<input
+												type="checkbox"
+												name={ fmt.Sprintf("t-%d-%d", fi, ti) }
+												value="1"
+												class="h-4 w-4 accent-primary"
+												aria-label={ statusLabel(from) + " to " + statusLabel(to) }
+												if wf.IsValidTransition(from, to) {
+													checked
+												}
+											/>
+										}
+									</td>
+								}
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		</div>
+		<!-- Save button -->
+		<div class="flex justify-end px-3 py-2">
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Attrs: templ.Attributes{"hx-put": fmt.Sprintf("/projects/%s/settings/workflow", projectID)}}) {
+				Save workflow
+			}
+		</div>
+	</form>
+}

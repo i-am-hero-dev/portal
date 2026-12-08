@@ -1,0 +1,56 @@
+// Package push sends Web Push notifications to the owner's browsers (HERO-235).
+//
+// One event only: "an agent is waiting for you" (a hands-on run went to the
+// waiting state). A browser opts in on the profile page; the subscription is
+// stored per user and device, and the waiter sends the push from a Temporal
+// activity (see internal/runner/temporal). The payload carries a title, the
+// task key and a truncated task title, and a /t/KEY link, never the task
+// description or any secret.
+package push
+
+import (
+	"context"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+
+	"iamhero.dev/internal/push/model"
+	"iamhero.dev/pkg/errx"
+)
+
+// Domain errors.
+var (
+	ErrDisabled        = errx.Validation("push notifications are not configured on this server")
+	ErrBadSubscription = errx.Validation("invalid push subscription: need an https push endpoint on a public host and the p256dh and auth keys")
+	ErrTooManyDevices  = errx.Validation("too many devices: remove one before adding another")
+	ErrNotFound        = errx.NotFound("push subscription not found")
+	// ErrEndpointTaken: the endpoint is registered by another account. It is
+	// never moved to the caller: that would let anyone who learns an endpoint
+	// URL take over (or silence) another tenant's device (HERO-264).
+	ErrEndpointTaken = errx.Conflict("this device is already registered to another account")
+	ErrNoDevices     = errx.Validation("no device is subscribed: enable notifications on this device first")
+)
+
+// MaxDevices is how many subscriptions one user may keep.
+const MaxDevices = 10
+
+// Storage persists subscriptions in "push_subscriptions". Hub methods use the
+// session tenant; ListByTenant is for the waiter's activity and returns an
+// error (never panics) when the context has no tenant.
+type Storage interface {
+	// Upsert stores a subscription by (tenant, endpoint) and returns
+	// ErrEndpointTaken when another tenant already holds the endpoint.
+	Upsert(ctx context.Context, s *model.Subscription) error
+	ListByUser(ctx context.Context, userID string) ([]*model.Subscription, error)
+	ListByTenant(ctx context.Context) ([]*model.Subscription, error)
+	DeleteByEndpoint(ctx context.Context, userID, endpoint string) error
+	DeleteByID(ctx context.Context, userID string, id bson.ObjectID) error
+	// Forget removes a subscription the push service reported as gone.
+	Forget(ctx context.Context, id bson.ObjectID) error
+	EnsureIndexes(ctx context.Context) error
+}
+
+// Sender delivers one encrypted payload to one subscription and returns the
+// push service's HTTP status (0 when the request did not get that far).
+type Sender interface {
+	Send(ctx context.Context, sub *model.Subscription, payload []byte) (int, error)
+}

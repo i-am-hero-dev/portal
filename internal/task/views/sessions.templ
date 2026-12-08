@@ -1,0 +1,91 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+// sessionsPane is the Sessions tab: one folded row per session that worked
+// on the task; opening a row loads its transcript.
+templ sessionsPane(d SheetData) {
+	<div class="t-h">
+		<h3>Sessions</h3>
+		<span class="flex-1"></span>
+		<span class="text-muted-foreground">{ plural(len(d.Sessions), "session") }</span>
+		@components.FreshDot("sessions", "#task-sheet")
+	</div>
+	for _, s := range d.Sessions {
+		<details class="t-sess" id={ sessDomID(s.TaskID, s.SessionID) }>
+			<summary class="t-sess-h">
+				<span class={ "t-live", "t-live-" + s.State } title={ s.StateText } aria-label={ s.StateText } role="img">{ s.Glyph }</span>
+				if s.SubKey != "" {
+					<a href={ templ.SafeURL("/tasks/" + s.TaskID) } hx-boost="false" class="t-chip t-s-out tabular-nums" title="Worked on this subtask">{ s.SubKey }</a>
+				}
+				<span class="t-sess-m">{ s.Machine }</span>
+				<time class="tabular-nums text-muted-foreground" datetime={ s.ISO }>{ s.Started }</time>
+				<span class="tabular-nums text-muted-foreground">{ s.Duration }</span>
+				<span class="tabular-nums text-muted-foreground">{ s.Turns }</span>
+			</summary>
+			<div id={ "body-" + sessDomID(s.TaskID, s.SessionID) } hx-get={ sessionTurnsURL(s.TaskID, s.SessionID) } hx-trigger="intersect once" hx-swap="innerHTML">
+				<p class="t-empty">loading…</p>
+			</div>
+		</details>
+	}
+}
+
+// TurnList is the transcript fragment of one session (first page or a
+// "more" page). Prompts and answers are sanitized markdown; tool calls are
+// one folded line each, with their parameters inside.
+templ TurnList(v TurnsView) {
+	if v.First {
+		<div class="t-h t-h-form">
+			<span class="text-muted-foreground tabular-nums">{ plural(v.Total, "turn") }</span>
+			<span class="flex-1"></span>
+			<button type="button" class="t-chip t-s-out hover:text-foreground" hx-get={ v.ToggleURL } hx-target={ "#body-" + sessDomID(v.TaskID, v.SessionID) } hx-swap="innerHTML">{ v.ToggleLabel }</button>
+		</div>
+	}
+	if len(v.Rows) == 0 && v.First {
+		<p class="t-empty">no turns in this task's interval - try "show whole session"</p>
+	}
+	<ol class="t-tr">
+		for _, r := range v.Rows {
+			<li class={ "t-tr-" + r.Role, templ.KV("t-tr-side", r.Sidechain) }>
+				<time class="t-tr-ts tabular-nums" datetime={ r.ISO }>{ r.Clock }</time>
+				if r.Role == "tool" {
+					<details class="t-tr-tool min-w-0">
+						<summary title={ r.Tool + " " + r.Summary }>
+							<span class={ "text-[var(--t-cyan)]", templ.KV("text-destructive", r.Error) }>{ r.Tool }</span>
+							if r.Summary != "" {
+								{ " " + r.Summary }
+							}
+						</summary>
+						<pre class="t-raw">{ r.Input }</pre>
+					</details>
+				} else {
+					<div class="min-w-0">
+						<span class={ "t-tr-who", templ.KV("text-[var(--t-cyan)]", r.Role == "assistant") }>
+							if r.Role == "user" && r.Sidechain {
+								{ "task for subagent" }
+							} else if r.Role == "user" {
+								you
+							} else if r.Sidechain {
+								{ "subagent" }
+							} else {
+								agent
+							}
+						</span>
+						if r.HTML != "" {
+							<div class="message-content">
+								@templ.Raw(r.HTML)
+							</div>
+						} else {
+							<div class="message-content"><p>{ r.Text }</p></div>
+						}
+					</div>
+				}
+			</li>
+		}
+	</ol>
+	if v.NextURL != "" {
+		@components.Button(components.ButtonProps{Class: "m-2.5", Attrs: templ.Attributes{"hx-get": v.NextURL, "hx-swap": "outerHTML"}}) {
+			Load more
+		}
+	}
+}

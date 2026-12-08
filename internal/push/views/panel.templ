@@ -1,0 +1,70 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+// Panel is the profile page's push settings. The buttons are driven by
+// static/js/push.js (permission prompt, service worker, subscribe); the device
+// list is server-rendered and swaps itself after every change.
+templ Panel(d PanelData) {
+	<section class="t-panel" id="push-panel" aria-labelledby="push-h" data-push data-push-key={ d.PublicKey }>
+		<div class="t-h">
+			<h2 id="push-h" tabindex="-1">Push notifications</h2>
+			<span class="hidden sm:inline text-muted-foreground truncate">· only when an agent is waiting for you</span>
+		</div>
+		if !d.Enabled {
+			<p class="t-empty" data-testid="push-off">push is not set up on this server</p>
+		} else {
+			<div class="flex flex-wrap items-center gap-2 px-3 py-2">
+				<span class="t-chip t-c-gray" data-push-state>CHECKING</span>
+				<span data-push-on hidden>
+					@components.Button(components.ButtonProps{Kind: components.KindPrimary, Attrs: templ.Attributes{"data-push-action": "on"}}) {
+						Enable on this device
+					}
+				</span>
+				<span data-push-off hidden>
+					@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-push-action": "off"}}) {
+						Disable on this device
+					}
+				</span>
+				<span data-push-test hidden>
+					@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-push-action": "test"}}) {
+						Send test
+					}
+				</span>
+			</div>
+			<p class="px-3 text-muted-foreground" data-push-msg role="status" aria-live="polite"></p>
+			<p class="t-empty" data-push-unsupported hidden>this browser cannot receive push (on iPhone, add iamhero to the Home Screen first)</p>
+			if len(d.Devices) == 0 {
+				<p class="t-empty" data-push-nodev>no device yet: enable it on this one</p>
+			} else {
+				<ul class="t-list">
+					for _, r := range d.Devices {
+						<li class="t-wh" data-testid="push-device" data-push-hash={ r.Hash }>
+							<div class="min-w-0">
+								<p class="break-words"><b>{ r.Label }</b> <span class="t-chip t-s-green" data-push-here hidden>THIS DEVICE</span></p>
+								<p class="text-muted-foreground tabular-nums">added { r.Added } UTC</p>
+							</div>
+							<div class="t-wh-act">
+								@components.Button(components.ButtonProps{Kind: components.KindDanger, Attrs: templ.Attributes{"hx-delete": "/push/subscriptions/" + r.ID, "hx-target": "#push-panel", "hx-swap": "outerHTML", "hx-confirm": "Stop pushes to " + r.Label + "?", "aria-label": "Remove " + r.Label}}) {
+									Remove
+								}
+							</div>
+						</li>
+					}
+				</ul>
+			}
+			<script src={ components.StaticURL("/static/js/push.js") }></script>
+		}
+	</section>
+}
+
+// PanelLoader is the placeholder the profile page renders; it fetches the
+// panel itself, so the profile handler needs no push dependency. It is a panel
+// with the final heading, so the swap does not jump and a failed load shows
+// its error inside the panel.
+templ PanelLoader() {
+	<section class="t-panel" id="push-panel" aria-labelledby="push-h" hx-get="/push/panel" hx-trigger="load" hx-swap="outerHTML">
+		<div class="t-h"><h2 id="push-h">Push notifications</h2></div>
+		<p class="t-empty">loading…</p>
+	</section>
+}

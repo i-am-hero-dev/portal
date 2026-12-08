@@ -1,0 +1,17 @@
+.git/
+_bmad-output/
+_bmad/
+log_files/
+ansible/
+bin/
+data/
+temporal-data/
+node_modules/
+*.md
+.env
+.env.local
+.env.*.local
+.github/
+.vscode/
+.idea/
+.DS_Store

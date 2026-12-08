@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Card micro-animations</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet">
+<!--
+  The micro-animations the app uses (internal/apps/assets/css/terminal.css):
+  - card hover (corner ticks grow 7px -> 20px orange);
+  - list row hover (orange left edge + 3px nudge);
+  - live card freshness dot (.t-fresh soft radial glow);
+  - long-press button (45° slanted hatch wedge + 2px 45° blade + 9px inset corner triangle).
+  Every animation uses only transform/opacity/clip-path/background (no layout),
+  and is off under prefers-reduced-motion.
+-->
+<style>
+:root {
+  --paper: #f2efe6; --panel: #faf8f2; --ink: #141414; --dim: #6f6d65; --line: #cfcabb;
+  --grid: rgba(20,20,20,.045); --orange: #e8730c; --green: #2f9d55; --red: #d23b2a; --cyan: #128ea3; --sel: #ffe6cf;
+  --green-t: #1d6b3a; --red-t: #9b2416; --orange-t: #9a4700; --cyan-t: #0b6f80;
+  --hold: 400ms;
+}
+:root[data-theme="dark"] {
+  --paper: #0b0b0b; --panel: #0f0f0f; --ink: #e9e7e1; --dim: #8a877e; --line: #2b2a27;
+  --grid: rgba(255,255,255,.025); --orange: #f08a24; --green: #3ddc84; --red: #ff5b4a; --cyan: #4fd1e0; --sel: #1f1408;
+  --green-t: #66e39b; --red-t: #ff8a7d; --orange-t: #f5a64b; --cyan-t: #5fe0ea;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 24px 16px; font: 12.5px/1.5 "JetBrains Mono", ui-monospace, monospace; font-variant-ligatures: none;
+  color: var(--ink); background-color: var(--paper);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; max-width: 1100px; margin: 0 auto 18px; }
+header h1 { font-size: 13px; letter-spacing: .18em; margin: 0; }
+header p { margin: 0; color: var(--dim); flex: 1; }
+button.bt { font: inherit; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; background: var(--panel); color: var(--ink); border: 1px solid var(--line); padding: 3px 8px; cursor: pointer; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; max-width: 1100px; margin: 0 auto; }
+
+/* the card: same corner ticks as terminal.html */
+.panel {
+  position: relative; background-color: var(--panel); border: 1px solid var(--line);
+  --t: var(--ink); --s: 7px;
+  background-image:
+    linear-gradient(var(--t),var(--t)), linear-gradient(var(--t),var(--t)),
+    linear-gradient(var(--t),var(--t)), linear-gradient(var(--t),var(--t)),
+    linear-gradient(var(--t),var(--t)), linear-gradient(var(--t),var(--t)),
+    linear-gradient(var(--t),var(--t)), linear-gradient(var(--t),var(--t));
+  background-repeat: no-repeat;
+  background-size: var(--s) 1px, 1px var(--s), var(--s) 1px, 1px var(--s), var(--s) 1px, 1px var(--s), var(--s) 1px, 1px var(--s);
+  background-position: 0 0, 0 0, 100% 0, 100% 0, 0 100%, 0 100%, 100% 100%, 100% 100%;
+}
+.h { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border-bottom: 1px solid var(--line); position: relative; }
+.h::before { content: ""; width: 3px; height: 14px; background: var(--orange); flex: none; }
+.h b { font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: 11.5px; }
+.h .sp { flex: 1; }
+.num { color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; }
+.row { display: flex; gap: 10px; height: 26px; align-items: center; padding: 0 10px; border-bottom: 1px dashed var(--line); }
+.row:last-child { border-bottom: 0; }
+.row .k { color: var(--dim); width: 86px; flex: none; }
+.note { color: var(--dim); font-size: 11px; padding: 8px 10px; border-top: 1px solid var(--line); }
+.note b { color: var(--ink); }
+
+/* card hover: the corner ticks grow along the edges and turn orange at once */
+.combo { transition: background-size .12s ease-out; }
+@media (hover: hover) and (pointer: fine) { .combo:hover { --s: 20px; --t: var(--orange); } }
+
+/* list row hover: orange edge grows, key and title nudge 3px */
+.rows .row { position: relative; transition: background-color .15s; }
+.rows .row::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--orange); transform: scaleY(0); transition: transform .15s ease-out; }
+.rows .row > * { transition: transform .15s ease-out; }
+.rows .row:hover { background: var(--sel); }
+.rows .row:hover::before { transform: scaleY(1); }
+.rows .row:hover > * { transform: translateX(3px); }
+
+/* live card: click the dot = new data arrived. Soft round glow */
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); position: relative; }
+.dot::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px;
+  border-radius: 50%; pointer-events: none; opacity: 0; transform: scale(.25);
+  background: radial-gradient(circle, color-mix(in srgb, var(--green) 55%, transparent) 0, color-mix(in srgb, var(--green) 18%, transparent) 45%, transparent 70%);
+}
+.dot.ping::after { animation: glow 1.1s cubic-bezier(.2,.7,.3,1) 1; }
+.dot.ping { animation: brighten 1.1s ease-out 1; }
+@keyframes glow { 0% { opacity: 0; transform: scale(.25); } 25% { opacity: 1; } 100% { opacity: 0; transform: scale(1); } }
+@keyframes brighten { 0%, 100% { filter: none; } 20% { filter: brightness(1.35) saturate(1.2); } }
+
+/* ---------- long-press button: 45° slanted hatch wedge ---------- */
+.dur { display: inline-flex; border: 1px solid var(--line); }
+.dur button { font: inherit; font-size: 10.5px; padding: 1px 6px; background: var(--panel); color: var(--dim); border: 0; border-right: 1px solid var(--line); cursor: pointer; }
+.dur button:last-child { border-right: 0; }
+.dur button.on { background: var(--ink); color: var(--paper); font-weight: 700; }
+
+.hwrap { padding: 12px 10px; display: grid; gap: 8px; }
+.hrow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hlog { font-size: 11px; color: var(--dim); min-height: 18px; display: flex; align-items: center; gap: 6px; }
+.hlog b { color: var(--ink); }
+.hlog.fired b { color: var(--orange); }
+
+.hbtn {
+  --acc: var(--green); --acc-t: var(--green-t); --h: 44px;
+  position: relative; height: 44px; width: 100%; padding: 0 18px 0 12px;
+  border: 1px solid var(--ink); background: transparent; color: var(--ink);   /* rest = untinted (buttons.html); --acc lives in the triangle, sweep and flash */
+  font: inherit; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; overflow: hidden;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-y;
+  transition: transform .08s ease-out, background-color .12s, box-shadow .12s;
+}
+.hbtn.rej { --acc: var(--red); --acc-t: var(--red-t); }
+.hbtn.org { --acc: var(--orange); --acc-t: var(--orange-t); }
+.hbtn.cyn { --acc: var(--cyan); --acc-t: var(--cyan-t); }
+.hbtn > .lbl { position: relative; z-index: 2; pointer-events: none; transition: transform .12s ease-out; }
+.hbtn:focus-visible { outline: 2px solid var(--orange); outline-offset: 1px; }
+/* hover = edge in the accent only; a hold button never fills (the fill would hide the sweep) — buttons.html */
+@media (hover: hover) and (pointer: fine) {
+  .hbtn:hover { border-color: var(--acc); }
+}
+/* long-press affordance: 9x9px 45deg corner triangle, inset 4px from bottom & right edges */
+.hbtn > .tri {
+  position: absolute; right: 4px; bottom: 4px; width: 9px; height: 9px; z-index: 4; pointer-events: none;
+  background: var(--acc); opacity: .65; clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  transform-origin: bottom right; transition: opacity .12s, transform .12s ease-out;
+}
+/* 45deg slanted wedge polygon reveals unstretched 45deg diagonal hatch; crisp spring-back on early release */
+.hbtn::before {
+  content: ""; position: absolute; inset: 0; z-index: 1;
+  background:
+    linear-gradient(color-mix(in srgb, var(--acc) 14%, transparent), color-mix(in srgb, var(--acc) 14%, transparent)),
+    repeating-linear-gradient(-45deg, color-mix(in srgb, var(--acc) 30%, transparent) 0 4px, transparent 4px 9px);
+  clip-path: polygon(0 0, 0 0, calc(-1 * var(--h)) 100%, 0 100%);
+  transition: clip-path .14s ease-out;
+}
+/* matching 2px 45deg leading blade */
+.hbtn::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; z-index: 2;
+  background: var(--acc); opacity: 0;
+  transform: translateX(calc(var(--h) * -.5)) skewX(-45deg);
+  transition: transform .14s ease-out, opacity .1s;
+}
+.hbtn.holding { transform: translateY(1px); border-color: var(--acc); }
+.hbtn.holding > .tri { opacity: 1; transform: scale(1.12); }
+.hbtn.holding::before {
+  clip-path: polygon(0 0, calc(100% + var(--h)) 0, 100% 100%, 0 100%);
+  transition: clip-path var(--hold) cubic-bezier(.15, 0, .85, 1);
+}
+.hbtn.holding::after {
+  opacity: 1;
+  transform: translateX(calc(var(--w, 140px) + var(--h) * .5)) skewX(-45deg);
+  transition: transform var(--hold) cubic-bezier(.15, 0, .85, 1), opacity .05s;
+}
+/* instant snap on 100% fire (no slow rewind) */
+.hbtn.flash { border-color: var(--acc); background: var(--acc); color: var(--paper); transform: none; }
+.hbtn.flash::before, .hbtn.flash::after { transition: none !important; opacity: 0; }
+.hbtn.flash > .tri { background: var(--paper); opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>IAMHERO</h1>
+  <p>micro-animations in the app · hover / click / hold · reduced motion turns all off</p>
+  <button class="bt" type="button" id="theme">theme: light</button>
+</header>
+
+<main class="grid">
+  <section class="panel combo">
+    <div class="h"><b>card hover</b><span class="sp"></span><span class="num">hover</span></div>
+    <div class="row"><span class="k">due</span><span>2026-11-27</span></div>
+    <div class="row"><span class="k">flag</span><span>⚑ flagged</span></div>
+    <div class="row"><span class="k">contexts</span><span>computer</span></div>
+    <div class="note"><b>Corner ticks grow along the edges and turn orange</b> at once.</div>
+  </section>
+
+  <section class="panel rows">
+    <div class="h"><b>list row hover</b><span class="sp"></span><span class="num">hover a row</span></div>
+    <div class="row"><span class="k">HERO-111</span><span>webhook errors return 500</span></div>
+    <div class="row"><span class="k">HERO-112</span><span>merge commit recorded</span></div>
+    <div class="row"><span class="k">HERO-113</span><span>only prod counts as live</span></div>
+    <div class="note"><b>Rows: orange edge grows, key and title nudge 3px.</b></div>
+  </section>
+
+  <section class="panel" id="live">
+    <div class="h"><b>live card</b><span class="sp"></span><span class="dot" id="dot" title="click to refresh" style="cursor:pointer"></span></div>
+    <div id="feed">
+      <div class="row"><span class="k">10:31</span><span>claude commented</span></div>
+      <div class="row"><span class="k">10:26</span><span>github push → HERO-116</span></div>
+    </div>
+    <div class="note"><b>Click the dot:</b> a soft round glow breathes out and fades.</div>
+  </section>
+
+  <section class="panel" id="hold-demo">
+    <div class="h">
+      <b>long-press button (45°)</b>
+      <span class="sp"></span>
+      <div class="dur" role="group" aria-label="Hold duration">
+        <button type="button" data-ms="500" class="on">500</button>
+        <button type="button" data-ms="600">600</button>
+        <button type="button" data-ms="750">750</button>
+      </div>
+    </div>
+    <div class="hwrap">
+      <div class="hrow">
+        <button type="button" class="hbtn" data-act="accept"><span class="lbl">✓ accept</span><i class="tri" aria-hidden="true"></i></button>
+        <button type="button" class="hbtn rej" data-act="reject"><span class="lbl">! reject</span><i class="tri" aria-hidden="true"></i></button>
+      </div>
+      <div class="hrow">
+        <button type="button" class="hbtn org" data-act="defer"><span class="lbl">⚑ defer</span><i class="tri" aria-hidden="true"></i></button>
+        <button type="button" class="hbtn cyn" data-act="nudge"><span class="lbl">◆ nudge</span><i class="tri" aria-hidden="true"></i></button>
+      </div>
+      <div class="hlog"><span>ready · tap = instant · hold = dialog</span></div>
+    </div>
+    <div class="note"><b>45° slanted hatch wedge + 2px 45° blade</b> sweeps across on hold, springs back on early release; <code>9px</code> inset corner triangle marks long-press.</div>
+  </section>
+</main>
+
+<script>
+(function () {
+  var root = document.documentElement, btn = document.getElementById('theme');
+  btn.addEventListener('click', function () {
+    var t = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    root.dataset.theme = t; btn.textContent = 'theme: ' + t;
+  });
+  var dot = document.getElementById('dot');
+  dot.addEventListener('click', function () {
+    dot.classList.remove('ping'); void dot.offsetWidth; dot.classList.add('ping');
+  });
+
+  var DELAY = 100;
+  var holdMs = 500;
+  function syncHoldVar() {
+    root.style.setProperty('--hold', Math.max(100, holdMs - DELAY) + 'ms');
+  }
+  syncHoldVar();
+  document.querySelectorAll('.dur button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      holdMs = Number(b.dataset.ms);
+      syncHoldVar();
+      document.querySelectorAll('.dur button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    });
+  });
+
+  document.querySelectorAll('.hbtn').forEach(function (b) {
+    var log = b.closest('.panel').querySelector('.hlog');
+    var delayT = null, fireT = null, sx = 0, sy = 0, active = false, cancelled = false, fired = false;
+
+    function clearAll() {
+      clearTimeout(delayT); clearTimeout(fireT);
+      delayT = fireT = null;
+      b.classList.remove('holding');
+    }
+    function report(msg, isDialog) {
+      log.classList.toggle('fired', !!isDialog);
+      log.innerHTML = '';
+      var strong = document.createElement('b');
+      strong.textContent = msg;
+      log.appendChild(strong);
+    }
+
+    b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    b.addEventListener('pointerdown', function (e) {
+      if (e.button && e.button !== 0) return;
+      active = true; cancelled = false; fired = false;
+      sx = e.clientX; sy = e.clientY;
+      b.style.setProperty('--w', b.offsetWidth + 'px');
+      b.style.setProperty('--h', b.offsetHeight + 'px');
+      if (b.setPointerCapture) b.setPointerCapture(e.pointerId);
+      delayT = setTimeout(function () {
+        if (!cancelled) {
+          b.classList.add('holding');
+          report('holding ' + b.dataset.act + '…', false);
+        }
+      }, DELAY);
+      fireT = setTimeout(function () {
+        if (cancelled) return;
+        fired = true; active = false;
+        clearAll();
+        b.classList.add('flash');
+        setTimeout(function () { b.classList.remove('flash'); }, 180);
+        if (navigator.vibrate) navigator.vibrate(15);
+        report('HOLD ' + holdMs + 'ms → open ' + b.dataset.act.toUpperCase() + ' dialog', true);
+      }, holdMs);
+    });
+    b.addEventListener('pointermove', function (e) {
+      if (!active) return;
+      if (Math.hypot(e.clientX - sx, e.clientY - sy) > 10) {
+        cancelled = true; active = false; clearAll();
+        report('cancelled (scroll)', false);
+      }
+    });
+    function end(e) {
+      if (!active) { clearAll(); return; }
+      active = false;
+      var skip = cancelled || fired;
+      clearAll();
+      if (!skip && e.type === 'pointerup') {
+        report('TAP → instant ' + b.dataset.act, false);
+      }
+    }
+    b.addEventListener('pointerup', end);
+    b.addEventListener('pointercancel', function () { cancelled = true; active = false; clearAll(); });
+  });
+})();
+</script>
+</body>
+</html>

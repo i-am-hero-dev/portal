@@ -1,0 +1,48 @@
+// Package model provides project domain data structures.
+package model
+
+import (
+	"time"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+
+	taskmodel "iamhero.dev/internal/task/model"
+)
+
+// Project represents a user's project.
+type Project struct {
+	ID       bson.ObjectID `bson:"_id,omitempty"       json:"id"`
+	TenantID string        `bson:"tenantID"            json:"tenantID"`
+	Name     string        `bson:"name"                json:"name"`
+	// Key is the short uppercase prefix used for JIRA-like task keys (e.g., "HERO").
+	// Generated from the project name on creation. Must be unique per tenant.
+	Key         string `bson:"key"                 json:"key"`
+	Description string `bson:"description"         json:"description"`
+	// Overview is the project's current state (what is being done, problems),
+	// markdown. Unlike Description (goals, stable) it changes often and is
+	// written by people, agents or automation.
+	Overview string `bson:"overview,omitempty" json:"overview,omitempty"`
+	// OverviewUpdatedAt is when Overview last changed; nil while empty.
+	OverviewUpdatedAt *time.Time `bson:"overviewUpdatedAt,omitempty" json:"overviewUpdatedAt,omitempty"`
+	Settings          Settings   `bson:"settings"            json:"settings"`
+	// Type is parallel (default), sequential or single_action; see gtd.go.
+	Type string `bson:"type,omitempty" json:"type,omitempty"`
+	// Status is active (default), on_hold (someday/maybe), dropped or done.
+	Status string `bson:"status,omitempty" json:"status,omitempty"`
+	// Area groups projects into areas of responsibility ("Work", "Home").
+	Area string `bson:"area,omitempty" json:"area,omitempty"`
+	// ReviewEveryDays is the review cadence; 0 means the default (7).
+	ReviewEveryDays int `bson:"reviewEveryDays,omitempty" json:"reviewEveryDays,omitempty"`
+	// LastReviewedAt is when the user last marked the project reviewed.
+	LastReviewedAt *time.Time `bson:"lastReviewedAt,omitempty" json:"lastReviewedAt,omitempty"`
+	CreatedAt      time.Time  `bson:"createdAt"           json:"createdAt"`
+	UpdatedAt      time.Time  `bson:"updatedAt"           json:"updatedAt"`
+	DeletedAt      *time.Time `bson:"deletedAt,omitempty" json:"deletedAt,omitempty"`
+}
+
+// Settings holds project-specific settings.
+type Settings struct {
+	// StatusWorkflow defines the allowed task statuses and transitions for this project.
+	// Nil means the project uses the default workflow (todo -> in_progress -> review -> done).
+	StatusWorkflow *taskmodel.StatusWorkflow `bson:"statusWorkflow,omitempty" json:"statusWorkflow,omitempty"`
+}

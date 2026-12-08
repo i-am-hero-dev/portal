@@ -1,0 +1,169 @@
+// Package testutil provides an in-memory apitoken.Storage for tests.
+package testutil
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+
+	"iamhero.dev/internal/apitoken"
+	"iamhero.dev/internal/apitoken/model"
+	"iamhero.dev/pkg/tenant"
+)
+
+var _ apitoken.Storage = (*MemStore)(nil)
+
+// MemStore keeps tokens in a map; tenant filtering mirrors the Mongo storage.
+type MemStore struct {
+	mu     sync.Mutex
+	Tokens map[bson.ObjectID]*model.Token
+}
+
+// NewMemStore creates an empty store.
+func NewMemStore() *MemStore { return &MemStore{Tokens: map[bson.ObjectID]*model.Token{}} }
+
+// Create stores a token.
+func (m *MemStore) Create(_ context.Context, t *model.Token) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t.ID = bson.NewObjectID()
+	m.Tokens[t.ID] = t
+	return nil
+}
+
+// FindByTenant lists the context tenant's tokens.
+func (m *MemStore) FindByTenant(ctx context.Context) ([]*model.Token, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []*model.Token{}
+	for _, t := range m.Tokens {
+		if t.TenantID == tenant.MustGet(ctx) {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
+// FindActive lists the context tenant's non-revoked tokens.
+func (m *MemStore) FindActive(ctx context.Context) ([]*model.Token, error) {
+	return m.filter(ctx, func(t *model.Token) bool { return t.RevokedAt == nil })
+}
+
+// FindRevoked lists revoked tokens, minus run and assistant tokens (as Mongo).
+func (m *MemStore) FindRevoked(ctx context.Context) ([]*model.Token, error) {
+	return m.filter(ctx, revoked)
+}
+
+// CountRevoked counts what FindRevoked lists.
+func (m *MemStore) CountRevoked(ctx context.Context) (int, error) {
+	l, err := m.filter(ctx, revoked)
+	return len(l), err
+}
+
+func revoked(t *model.Token) bool {
+	return t.RevokedAt != nil && !t.IsRun() && t.Name != "Assistant"
+}
+
+func (m *MemStore) filter(ctx context.Context, keep func(*model.Token) bool) ([]*model.Token, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []*model.Token{}
+	for _, t := range m.Tokens {
+		if t.TenantID == tenant.MustGet(ctx) && keep(t) {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
+// FindActiveByHash finds a non-revoked token by hash.
+func (m *MemStore) FindActiveByHash(_ context.Context, hash string) (*model.Token, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, t := range m.Tokens {
+		if t.Hash == hash && t.RevokedAt == nil {
+			cp := *t
+			return &cp, nil
+		}
+	}
+	return nil, apitoken.ErrTokenNotFound
+}
+
+// Revoke revokes a token of the context tenant.
+func (m *MemStore) Revoke(ctx context.Context, id bson.ObjectID, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t, ok := m.Tokens[id]
+	if !ok || t.TenantID != tenant.MustGet(ctx) || t.RevokedAt != nil {
+		return apitoken.ErrTokenNotFound
+	}
+	t.RevokedAt = &at
+	return nil
+}
+
+// TouchLastUsed records usage.
+func (m *MemStore) TouchLastUsed(_ context.Context, id bson.ObjectID, at time.Time, ip string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if t, ok := m.Tokens[id]; ok {
+		t.LastUsedAt = &at
+		if ip != "" {
+			t.LastUsedIP = ip
+		}
+	}
+	return nil
+}
+
+// RevokeStale revokes the tenant's open non-run tokens unused since before.
+func (m *MemStore) RevokeStale(ctx context.Context, before, at time.Time) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	tid, n := tenant.MustGet(ctx), 0
+	for _, t := range m.Tokens {
+		if t.TenantID != tid || t.RevokedAt != nil || t.RunID != "" {
+			continue
+		}
+		last := t.CreatedAt
+		if t.LastUsedAt != nil {
+			last = *t.LastUsedAt
+		}
+		if last.Before(before) {
+			t.RevokedAt = &at
+			n++
+		}
+	}
+	return n, nil
+}
+
+// EnsureIndexes is a no-op.
+func (m *MemStore) EnsureIndexes(_ context.Context) error { return nil }
+
+// RevokeRun revokes the run's tokens of tenantID.
+func (m *MemStore) RevokeRun(_ context.Context, tenantID, runID string, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, t := range m.Tokens {
+		if t.TenantID == tenantID && t.RunID == runID && t.RevokedAt == nil && !t.CreatedAt.After(at) {
+			t.RevokedAt = &at
+		}
+	}
+	return nil
+}
+
+// Rotate swaps an OAuth token's values (see MongoStorage.Rotate).
+func (m *MemStore) Rotate(_ context.Context, r *apitoken.Rotation) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, t := range m.Tokens {
+		if t.RefreshHash == r.OldRefreshHash && t.OAuthClientID == r.ClientID && t.RevokedAt == nil &&
+			t.ExpiresAt != nil && t.ExpiresAt.After(r.Now) {
+			t.Hash, t.RefreshHash, t.Prefix = r.Hash, r.RefreshHash, r.Prefix
+			ae, re := r.AccessExpires, r.RefreshExpires
+			t.AccessExpiresAt, t.ExpiresAt = &ae, &re
+			return nil
+		}
+	}
+	return apitoken.ErrTokenNotFound
+}

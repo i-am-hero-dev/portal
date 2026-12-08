@@ -1,0 +1,32 @@
+[
+  {
+    "title": "Implement error recovery in WebSocket handler",
+    "description": "The WebSocket handler in ws_handler.go panics on malformed messages instead of returning an error response. Add recover() middleware and proper error serialization.",
+    "priority": "critical",
+    "rationale": "ws_handler.go:87 has no panic recovery — a single malformed client message crashes the goroutine serving that connection, and connected users see a silent disconnect",
+    "sourceRefs": [
+      {"nodeType": "code", "nodeID": "ws_handler_87", "uri": "code:internal/ws/ws_handler.go#HandleMessage", "label": "HandleMessage() — no panic recovery"},
+      {"nodeType": "pm", "nodeID": "HERO-67", "uri": "pm:HERO-67", "label": "HERO-67: WebSocket stability (open, high)"}
+    ]
+  },
+  {
+    "title": "Add integration tests for payment webhook",
+    "description": "The Stripe webhook handler processes payment_intent.succeeded events but has zero test coverage. Add dockertest integration tests with webhook signature verification.",
+    "priority": "high",
+    "rationale": "payment_webhook.go handles real money operations with 0% test coverage; discovered 2 TODO comments about missing validation",
+    "sourceRefs": [
+      {"nodeType": "code", "nodeID": "pay_webhook_1", "uri": "code:internal/billing/handlers/payment_webhook.go", "label": "payment_webhook.go — 0% coverage"},
+      {"nodeType": "code", "nodeID": "pay_webhook_todo", "uri": "code:internal/billing/handlers/payment_webhook.go#L45", "label": "TODO: validate webhook signature"}
+    ]
+  },
+  {
+    "title": "Unblock HERO-34 by completing its dependency",
+    "description": "Task HERO-34 (API rate limiting) has been blocked for 8 days waiting on HERO-31 (Redis session store). HERO-31 is 80% done — prioritize completing it.",
+    "priority": "high",
+    "rationale": "HERO-34 is the most-blocked task (8 days); its sole dependency HERO-31 needs only the session cleanup cron",
+    "sourceRefs": [
+      {"nodeType": "pm", "nodeID": "HERO-34", "uri": "pm:HERO-34", "label": "HERO-34: API rate limiting (blocked 8d)"},
+      {"nodeType": "pm", "nodeID": "HERO-31", "uri": "pm:HERO-31", "label": "HERO-31: Redis session store (in-progress)"}
+    ]
+  }
+]

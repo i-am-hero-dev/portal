@@ -1,0 +1,200 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+import "fmt"
+import "iamhero.dev/internal/apps/assets/layouts"
+import "iamhero.dev/internal/runner/model"
+
+// RunnersPage is Settings → Runners: approve a pairing code, list machines.
+templ RunnersPage(data PageData) {
+	@layouts.Dashboard("Runners") {
+		<h1 class="sr-only">Runners</h1>
+		<div class="max-w-[880px]" id="runners-panel" aria-live="polite">
+			@RunnersPanel(data)
+		</div>
+	}
+}
+
+// RunnersPanel is the swappable part of the page.
+templ RunnersPanel(data PageData) {
+	if data.Notice != "" {
+		<p class="t-panel px-3 py-2 mb-3" role="status">{ data.Notice }</p>
+	}
+	if data.Pending != nil {
+		@pendingPanel(data)
+	} else {
+		@codePanel(data)
+	}
+	@endpointsPanel(data)
+	@defaultsPanel(data)
+	@removePoll(data)
+	<section class="t-panel mt-3" aria-labelledby="runners-h">
+		<div class="t-h">
+			<h2 id="runners-h">Runners</h2>
+			<span class="text-muted-foreground tabular-nums">{ fmt.Sprint(len(data.Runners)) } paired</span>
+			if data.ShowRevoked && data.RevokedCount > 0 {
+				<a href="/settings/runners" class="underline text-muted-foreground inline-flex items-center min-h-11 md:min-h-0">hide revoked</a>
+			} else if data.RevokedCount > 0 {
+				<a href="/settings/runners?revoked=1" class="underline text-muted-foreground inline-flex items-center min-h-11 md:min-h-0">revoked ({ fmt.Sprint(data.RevokedCount) })</a>
+			}
+			<span class="hidden sm:inline text-muted-foreground truncate">· your machines that run tasks with an agent</span>
+		</div>
+		if len(data.Runners) == 0 && len(data.Revoked) == 0 {
+			<p class="t-empty">no runners yet · on the machine run <code>iamhero runner connect</code></p>
+		} else {
+			<ul class="t-list">
+				for _, r := range data.Runners {
+					@runnerRow(r, data)
+				}
+				for _, r := range data.Revoked {
+					@runnerRow(r, data)
+				}
+			</ul>
+		}
+	</section>
+}
+
+// codePanel takes the code the machine printed.
+templ codePanel(data PageData) {
+	<section class="t-panel" aria-labelledby="pair-h">
+		<div class="t-h">
+			<h2 id="pair-h">Pair a machine</h2>
+			<span class="hidden sm:inline text-muted-foreground truncate">· enter the code <code>iamhero runner connect</code> shows</span>
+		</div>
+		if data.Error != "" {
+			<p class="t-form-error" role="alert">{ data.Error }</p>
+		}
+		<form hx-get="/settings/runners/code" hx-target="#runners-panel" hx-swap="innerHTML" class="flex flex-wrap gap-2 items-center px-3 py-2">
+			<label for="runner-code" class="text-muted-foreground">code</label>
+			<input id="runner-code" name="code" type="text" required maxlength="12" autocomplete="off" autocapitalize="characters" value={ data.Code } placeholder="XXXX-XXXX" class="t-in font-mono uppercase" style="letter-spacing:.12em;width:11em"/>
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+				Check
+			}
+		</form>
+	</section>
+}
+
+// pendingPanel shows what asks to pair, so the owner compares it with the
+// machine's screen before approving.
+templ pendingPanel(data PageData) {
+	<section class="t-panel" aria-labelledby="pending-h">
+		<div class="t-h">
+			<h2 id="pending-h">Pair this machine?</h2>
+			<span class="t-chip t-s-amber">{ data.PendingCode }</span>
+		</div>
+		<div class="t-kv">
+			<span class="t-kv-l">name</span><b>{ data.Pending.Name }</b>
+			<span class="t-kv-l">host</span><span>{ data.Pending.Host }</span>
+			<span class="t-kv-l">address</span><span class="tabular-nums">{ pendingIP(data.Pending) }</span>
+			<span class="t-kv-l">asked</span><span class="tabular-nums" title={ data.Pending.CreatedAt.UTC().Format("2006-01-02 15:04:05 UTC") }>{ pendingAge(data.Pending) }</span>
+		</div>
+		<p class="px-3 py-2 border-t border-border text-muted-foreground">Approve only if the machine shows the same code. A paired runner can take your tasks marked for an agent.</p>
+		<div class="flex flex-wrap justify-end gap-2 px-3 py-2 border-t border-border">
+			@components.Button(components.ButtonProps{Attrs: templ.Attributes{"hx-post": "/settings/runners/decide", "hx-vals": decideVals(data.PendingCode, false), "hx-target": "#runners-panel", "hx-swap": "innerHTML"}}) {
+				Deny
+			}
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Attrs: templ.Attributes{"hx-post": "/settings/runners/decide", "hx-vals": decideVals(data.PendingCode, true), "hx-target": "#runners-panel", "hx-swap": "innerHTML"}}) {
+				Approve
+			}
+		</div>
+	</section>
+}
+
+templ runnerRow(r *model.Runner, data PageData) {
+	<li class={ "t-wh", templ.KV("opacity-60", r.RevokedAt != nil) }>
+		<div class="min-w-0">
+			<p>
+				<b class={ templ.KV("line-through", r.RevokedAt != nil) }>{ r.Name }</b>
+				<span class="text-muted-foreground"> { r.Host }</span>
+				<code class="text-muted-foreground"> { r.TokenPrefix }…</code>
+			</p>
+			<p class="flex flex-wrap gap-1 items-center" style="margin-top:2px">
+				if r.Online(data.Now) {
+					<span class="t-chip t-c-green">ONLINE</span>
+				} else if r.RevokedAt == nil {
+					<span class="t-chip t-c-gray">OFFLINE</span>
+				}
+				if r.Status.Version != "" {
+					<span class="t-chip t-c-gray">{ r.Status.Version }</span>
+					<span class="text-muted-foreground">{ limits(&r.Status) }</span>
+				}
+				<span class="text-muted-foreground tabular-nums">· seen { lastSeen(r, data.Now) }</span>
+			</p>
+			if len(r.Status.Doctor) > 0 && r.RevokedAt == nil {
+				<ul class="mt-1" aria-label={ "Doctor checks of " + r.Name }>
+					for _, ch := range r.Status.Doctor {
+						<li class="flex flex-wrap gap-1 items-baseline">
+							<span class={ "t-chip", checkChip(ch.Level) }>{ ch.Level }</span>
+							<span>{ ch.Name }</span>
+							<span class="text-muted-foreground">{ ch.Detail }</span>
+							if ch.Fix != "" {
+								<span class="text-muted-foreground">→ { ch.Fix }</span>
+							}
+						</li>
+					}
+				</ul>
+			}
+			@runnerFolders(r)
+		</div>
+		<div class="t-wh-act">
+			if r.RevokedAt != nil {
+				<span class="t-chip t-c-gray">REVOKED</span>
+			} else {
+				@components.Button(components.ButtonProps{Kind: components.KindDanger, Attrs: templ.Attributes{"hx-post": "/settings/runners/" + r.ID.Hex() + "/revoke", "hx-target": "#runners-panel", "hx-swap": "innerHTML", "hx-confirm": "Revoke this runner? It stops taking work at once.", "aria-label": "Revoke runner " + r.Name}}) {
+					Revoke
+				}
+			}
+		</div>
+	</li>
+}
+
+// endpointsPanel: where agent runs of each project reach the model
+// (cerber base URL + client key). The key is write-only: the page shows
+// its last 4 characters.
+templ endpointsPanel(data PageData) {
+	<section class="t-panel mt-3" aria-labelledby="endpoints-h">
+		<div class="t-h">
+			<h2 id="endpoints-h">Model endpoints</h2>
+			<span class="hidden sm:inline text-muted-foreground truncate">· where agent runs of a project reach Claude (else the runner's own)</span>
+		</div>
+		<p class="sm:hidden px-3 pt-1 text-muted-foreground">Where agent runs of a project reach Claude; without one the runner's own is used.</p>
+		if len(data.Endpoints) > 0 {
+			<ul class="t-list">
+				for _, e := range data.Endpoints {
+					<li class="t-wh">
+						<div class="min-w-0">
+							<p><b>{ e.ProjectKey }</b> <span class="text-muted-foreground break-all">{ e.BaseURL }</span> <code class="text-muted-foreground">••••{ e.KeyLast4 }</code></p>
+						</div>
+						<div class="t-wh-act">
+							@components.Button(components.ButtonProps{Kind: components.KindDanger, Attrs: templ.Attributes{"hx-post": "/settings/runners/endpoint/" + e.ProjectKey + "/clear", "hx-target": "#runners-panel", "hx-swap": "innerHTML", "hx-confirm": "Remove this model endpoint? Agent runs of the project then use the runner's own.", "aria-label": "Remove the model endpoint of " + e.ProjectKey}}) {
+								Remove
+							}
+						</div>
+					</li>
+				}
+			</ul>
+		}
+		if data.EndpointErr != "" {
+			<p class="t-form-error" role="alert">{ data.EndpointErr }</p>
+		}
+		<form hx-post="/settings/runners/endpoint" hx-target="#runners-panel" hx-swap="innerHTML" class="t-kv">
+			<label for="ep-project">project</label>
+			<select id="ep-project" name="project" class="t-in" required>
+				for _, k := range data.ProjectKeys {
+					<option value={ k } selected?={ k == data.EndpointProject }>{ k }</option>
+				}
+			</select>
+			<label for="ep-base">base URL</label>
+			<input id="ep-base" name="base" type="url" class="t-in" required placeholder="https://cerber.example.com" autocomplete="off" value={ data.EndpointBase }/>
+			<label for="ep-key">key</label>
+			<input id="ep-key" name="key" type="password" class="t-in" required minlength="8" maxlength="500" autocomplete="off"/>
+			<span></span>
+			<span class="flex justify-end">
+				@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+					Save endpoint
+				}
+			</span>
+		</form>
+	</section>
+}

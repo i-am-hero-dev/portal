@@ -1,0 +1,161 @@
+package web
+
+import (
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/gtd"
+	"iamhero.dev/internal/shared/views/components"
+	"net/url"
+	"strconv"
+)
+
+// ContextsPage has two panels (HERO-318): the contexts — plain tags, where
+// or with what you work, each pausable, with "now" (available) and "open"
+// counts — and the key:value tags — metadata such as repo:… or person:…,
+// whose values are filters and never paused. max-w keeps counts and
+// buttons next to the names on wide screens. Since HERO-319 every context
+// also shows its registry description, with edit, merge and delete.
+templ ContextsPage(ctxs []CtxItem, keys []string, values map[string][]gtd.ValueCount) {
+	@layouts.Dashboard("Contexts") {
+		<h1 class="sr-only">Contexts and tags</h1>
+		<div class="flex flex-col gap-3 max-w-5xl">
+			<section id="contexts" class="t-panel t-panel-main" aria-labelledby="contexts-h" hx-get="/contexts" hx-select="#contexts" hx-swap="outerHTML" hx-trigger={ contextsTrigger }>
+				<div class="t-h">
+					<h2 id="contexts-h" tabindex="-1">Contexts</h2>
+					<span class="text-muted-foreground tabular-nums">{ strconv.Itoa(len(ctxs)) }</span>
+					<span class="hidden sm:inline text-muted-foreground truncate">· where or with what you work · now = can be done now, open = all unfinished · pause hides its actions</span>
+					<span id="contexts-status" class="text-muted-foreground" role="status"></span>
+				</div>
+				if len(ctxs) == 0 {
+					<p class="t-empty">No contexts yet. Add a tag such as "computer" or "errands/hardware" to a task.</p>
+				} else {
+					<ul class="t-list">
+						for _, t := range ctxs {
+							@contextRow(t.ContextRow)
+							@contextDesc(t)
+						}
+					</ul>
+				}
+			</section>
+			if len(keys) > 0 {
+				<section class="t-panel t-panel-main" aria-labelledby="keytags-h">
+					<div class="t-h">
+						<h2 id="keytags-h">Tags with values</h2>
+						<span class="text-muted-foreground tabular-nums">{ strconv.Itoa(len(keys)) }</span>
+						<span class="hidden sm:inline text-muted-foreground truncate">· e.g. repo:iamhero, person:sasha, topic:seo · click a value to list its open tasks · never paused</span>
+					</div>
+					<ul class="t-list">
+						for _, k := range keys {
+							<li class="t-ctx t-ctx-head">
+								<span class="t-ctx-name"><span class={ "t-chip", layouts.TagClass(k) }>{ k }</span></span>
+								<span></span>
+								<span></span>
+								<span></span>
+							</li>
+							for _, v := range values[k] {
+								@valueRow(v)
+							}
+						}
+					</ul>
+				</section>
+			}
+		</div>
+	}
+}
+
+// contextRow is one context: link to its actions, the available ("now")
+// and open counts, and pause/resume. Nested contexts are indented and show
+// only their last level.
+templ contextRow(t gtd.ContextRow) {
+	<li class="t-ctx t-ctx-top" data-href={ "/next?tag=" + url.QueryEscape(t.Key) }>
+		<a href={ templ.SafeURL("/next?tag=" + url.QueryEscape(t.Key)) } class="t-ctx-name" style={ contextIndent(t.Depth) } title={ t.Key }>
+			if t.Depth > 0 {
+				<span class="text-muted-foreground" aria-hidden="true">└─</span>
+				<span class="sr-only">{ contextParent(t.Key) }, </span>
+			}
+			<span class={ "t-chip", layouts.TagClass(t.Key), templ.KV("line-through", t.OnHold || t.ParentHeld) }>{ contextLabel(t.Key) }</span>
+		</a>
+		<span class="t-ctx-count tabular-nums">
+			if t.ParentHeld {
+				<span class="t-chip t-s-amber">ON HOLD ↑</span>
+			} else if t.OnHold {
+				<span class="t-chip t-s-amber">ON HOLD</span>
+			} else {
+				<span title="tasks you can do now">{ strconv.Itoa(t.Available) } now</span>
+			}
+		</span>
+		<span class="t-ctx-count tabular-nums" title="all unfinished tasks">{ strconv.Itoa(t.Open) } open</span>
+		<span class="t-ctx-act">
+			if !t.ParentHeld {
+				<form hx-post="/contexts/hold" hx-target="#contexts" hx-select="#contexts" hx-swap="outerHTML" hx-disabled-elt="find button">
+					<input type="hidden" name="key" value={ t.Key }/>
+					if t.OnHold {
+						<input type="hidden" name="hold" value="0"/>
+						<button id={ holdID(t.Key) } type="submit" class="t-chip t-s-ink" aria-label={ "Resume " + t.Key }>RESUME</button>
+					} else {
+						<input type="hidden" name="hold" value="1"/>
+						<button id={ holdID(t.Key) } type="submit" class="t-chip t-s-out" aria-label={ "Pause " + t.Key }>PAUSE</button>
+					}
+				</form>
+			}
+		</span>
+	</li>
+}
+
+// contextDesc is the second line of a context: its registry description
+// (agent-written text, printed by templ only), the marks, and the owner's
+// edit, merge and delete behind one "edit" disclosure. A context that is
+// not in the registry shows nothing here.
+templ contextDesc(t CtxItem) {
+	if t.Registered {
+		<li class="t-ctx-desc" style={ contextIndent(t.Depth) }>
+			<p class="t-ctx-text">
+				if t.Description != "" {
+					{ t.Description }
+				} else {
+					<span class="text-muted-foreground">no description yet</span>
+				}
+				if t.NeedsDescription {
+					<span class="t-chip t-s-amber" title="an agent writes it on the next create_context, or write it here">NEEDS DESCRIPTION</span>
+				}
+				if t.Unchecked {
+					<span class="t-chip t-s-out" title="saved while the similarity check was down: not compared with the others">UNCHECKED</span>
+				}
+			</p>
+			<details class="t-ctx-edit" id={ editID(t.Key) }>
+				<summary id={ editID(t.Key) + "-s" } aria-label={ "Edit context " + t.Key }>edit</summary>
+				<div class="t-ctx-forms">
+					<form hx-post="/contexts/describe" hx-target="#contexts" hx-select="#contexts" hx-swap="outerHTML" hx-disabled-elt="find button">
+						<input type="hidden" name="name" value={ t.Key }/>
+						<label for={ editID(t.Key) + "-d" } class="t-ctx-lbl">description · where or with what such tasks are done</label>
+						<textarea id={ editID(t.Key) + "-d" } name="description" class="t-in t-in-area" required minlength="10" maxlength="500" rows="2">{ t.Description }</textarea>
+						@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+							Save
+						}
+					</form>
+					if len(t.Others) > 0 {
+						<form hx-post="/contexts/merge" hx-target="#contexts" hx-select="#contexts" hx-swap="outerHTML" hx-disabled-elt="find button" hx-confirm={ "Move " + usesText(t.Uses) + " tagged " + t.Key + " to the chosen context and delete " + t.Key + "?" }>
+							<input type="hidden" name="from" value={ t.Key }/>
+							<label for={ editID(t.Key) + "-m" } class="t-ctx-lbl">merge into</label>
+							<select id={ editID(t.Key) + "-m" } name="into" class="t-in">
+								for _, o := range t.Others {
+									<option value={ o }>{ o }</option>
+								}
+							</select>
+							@components.Button(components.ButtonProps{Type: "submit"}) {
+								Merge
+							}
+						</form>
+					}
+					if t.Uses == 0 {
+						<form class="t-ctx-del" hx-post="/contexts/delete" hx-target="#contexts" hx-select="#contexts" hx-swap="outerHTML" hx-disabled-elt="find button" hx-confirm={ "Delete context " + t.Key + "?" }>
+							<input type="hidden" name="name" value={ t.Key }/>
+							@components.Button(components.ButtonProps{Kind: components.KindDanger, Type: "submit"}) {
+								Delete
+							}
+						</form>
+					}
+				</div>
+			</details>
+		</li>
+	}
+}

@@ -1,0 +1,165 @@
+package web
+
+import (
+	"iamhero.dev/internal/shared/views/components"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/gtd"
+)
+
+// valueRow is one value of a key:value tag (person:sasha) under its key:
+// a link to every open task with it — "what to discuss with Sasha". Its
+// count sits in the "open" column, the same unit as a context's.
+templ valueRow(v gtd.ValueCount) {
+	<li class="t-ctx" data-href={ "/all?tag=" + url.QueryEscape(v.Ref()) }>
+		<a href={ templ.SafeURL("/all?tag=" + url.QueryEscape(v.Ref())) } class="t-ctx-name" style={ contextIndent(1) } title={ v.Ref() }>
+			<span class="text-muted-foreground" aria-hidden="true">└─</span>
+			<span class="sr-only">{ v.Key }, </span>
+			<span class={ "t-chip", layouts.TagClass(v.Key) }>{ v.Value }</span>
+		</a>
+		<span></span>
+		<span class="t-ctx-count tabular-nums">{ strconv.Itoa(v.Open) } open</span>
+		<span class="t-ctx-act"></span>
+	</li>
+}
+
+// ReviewPage is the weekly review: projects past their review interval,
+// as one terminal panel.
+templ ReviewPage(check []CheckRow, waiting []WaitingRun, rows []ReviewRow, someday []SomedayRow) {
+	@layouts.Dashboard("Review") {
+		<h1 class="sr-only">Review</h1>
+		// max-w keeps actions next to the titles on wide screens (HERO-150).
+		<div class="flex flex-col gap-3 max-w-5xl">
+			@reviewToCheck(check, waiting)
+			<section class="t-panel t-panel-main" aria-labelledby="projects-h">
+				<div class="t-h">
+					<h2 id="projects-h">Projects to review</h2>
+					<span class="text-muted-foreground tabular-nums">{ strconv.Itoa(len(rows)) }</span>
+					if len(rows) == 0 {
+						<span class="text-muted-foreground truncate">· all reviewed</span>
+					} else {
+						<span class="hidden sm:inline text-muted-foreground truncate">· still active? has a next action? on hold? then mark it reviewed</span>
+					}
+				</div>
+				if len(rows) > 0 {
+					<ul class="t-list">
+						for _, r := range rows {
+							<li id={ "review-" + r.ID } class="t-wh" data-href={ "/projects/" + r.ID }>
+								<div class="min-w-0">
+									<p>
+										<span class="t-inv">{ r.Key }</span>
+										<a href={ templ.SafeURL("/projects/" + r.ID) } class="font-bold hover:text-primary">{ r.Name }</a>
+									</p>
+									<p class="text-muted-foreground">
+										{ strings.ReplaceAll(r.Type, "_", " ") } · { strings.ReplaceAll(r.Status, "_", " ") }
+										if r.Area != "" {
+											· { r.Area }
+										}
+										· reviewed { r.LastReviewed }
+									</p>
+								</div>
+								<div class="t-wh-act">
+									if r.Available == 0 {
+										<span class="t-chip t-s-red">NO NEXT ACTION</span>
+									} else {
+										<span class="t-chip t-c-gray tabular-nums">{ strconv.Itoa(r.Available) } available</span>
+									}
+									<a href={ templ.SafeURL("/projects/" + r.ID + "/edit") } class="t-btn">Edit</a>
+									@components.Button(components.ButtonProps{Kind: components.KindPrimary, Attrs: templ.Attributes{"hx-post": "/review/" + r.ID, "hx-target": "#review-" + r.ID, "hx-swap": "outerHTML"}}) {
+										Reviewed
+									}
+								</div>
+							</li>
+						}
+					</ul>
+				}
+			</section>
+			@reviewSomeday(someday)
+		</div>
+	}
+}
+
+// reviewSomeday lists parked ideas (HERO-147): "Do it" moves one to todo,
+// "Drop" cancels it with the typed reason. Not rendered when empty.
+templ reviewSomeday(rows []SomedayRow) {
+	if len(rows) > 0 {
+		<section class="t-panel t-panel-main" aria-labelledby="someday-h">
+			<div class="t-h">
+				<h2 id="someday-h">Someday</h2>
+				<span class="text-muted-foreground tabular-nums">{ strconv.Itoa(len(rows)) }</span>
+				<span class="hidden sm:inline text-muted-foreground truncate">· still worth it? do it, keep it, or drop it</span>
+			</div>
+			<ul class="t-list">
+				for _, r := range rows {
+					<li id={ "someday-" + r.ID } class="t-wh">
+						<p class="min-w-0">
+							<span class="t-inv">{ r.Key }</span>
+							<a href={ templ.SafeURL("/t/" + url.PathEscape(r.Key)) } class="hover:text-primary">{ r.Title }</a>
+						</p>
+						<form class="t-wh-act flex-wrap" hx-post={ "/review/someday/" + r.ID + "/drop" } hx-target={ "#someday-" + r.ID } hx-swap="outerHTML">
+							@components.Button(components.ButtonProps{Kind: components.KindPrimary, Attrs: templ.Attributes{"hx-post": "/review/someday/" + r.ID + "/promote", "hx-target": "#someday-" + r.ID, "hx-swap": "outerHTML", "hx-params": "none"}}) {
+								Do it
+							}
+							<input type="text" name="reason" required maxlength="500" placeholder="why drop" aria-label={ "Why drop " + r.Key } class="t-in flex-1 min-w-[6rem]"/>
+							@components.Button(components.ButtonProps{Type: "submit"}) {
+								Drop
+							}
+						</form>
+					</li>
+				}
+			</ul>
+		</section>
+	}
+}
+
+// reviewToCheck lists tasks handed over for the owner's check (HERO-149):
+// Done accepts the work, Back returns it to in_progress. Not rendered when
+// nothing waits.
+templ reviewToCheck(rows []CheckRow, waiting []WaitingRun) {
+	// The live container is always there, also with nothing to check, so
+	// the first waiting run appears and the last one goes without a reload
+	// (HERO-160 review); display:contents keeps the page gap as before.
+	<div id="check-panel" class="contents" hx-get="/review" hx-select="#check-panel" hx-swap="outerHTML" hx-trigger="run-changed from:body, gtd-changed from:body">
+	if len(rows) + len(waiting) > 0 {
+		<section class="t-panel t-panel-main" aria-labelledby="check-h">
+			<div class="t-h">
+				<h2 id="check-h">To check</h2>
+				<span class="text-muted-foreground tabular-nums">{ strconv.Itoa(len(rows) + len(waiting)) }</span>
+				<span class="hidden sm:inline text-muted-foreground truncate">· handed over or waiting for your answer</span>
+			</div>
+			<ul class="t-list">
+				for _, w := range waiting {
+					<li class="t-wh">
+						<p class="min-w-0">
+							<span class="t-inv">{ w.TaskKey }</span>
+							<a href={ templ.SafeURL("/t/" + url.PathEscape(w.TaskKey)) } class="hover:text-primary">{ w.Title }</a>
+							<span class="t-chip t-s-amber">waiting for you</span>
+						</p>
+						<span class="t-wh-act text-muted-foreground">answer in herdr on { w.Machine }</span>
+					</li>
+				}
+				for _, r := range rows {
+					<li id={ "check-" + r.ID } class="t-wh">
+						<p class="min-w-0">
+							<span class="t-inv">{ r.Key }</span>
+							<a href={ templ.SafeURL("/t/" + url.PathEscape(r.Key)) } class="hover:text-primary">{ r.Title }</a>
+							<span class="text-muted-foreground">· since { r.Since }</span>
+						</p>
+						<form class="t-wh-act flex-wrap" aria-label={ "Check " + r.Key }>
+							@components.Button(components.ButtonProps{Kind: components.KindPrimary, Attrs: templ.Attributes{"hx-post": "/review/check/" + r.ID + "/done", "hx-target": "#check-" + r.ID, "hx-swap": "outerHTML"}}) {
+								Done
+							}
+							@components.Button(components.ButtonProps{Attrs: templ.Attributes{"hx-post": "/review/check/" + r.ID + "/back", "hx-target": "#check-" + r.ID, "hx-swap": "outerHTML"}}) {
+								Back to work
+							}
+						</form>
+					</li>
+				}
+			</ul>
+		</section>
+	}
+	</div>
+}

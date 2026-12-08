@@ -1,0 +1,7 @@
+{
+  "subtasks": [
+    {"order": 1, "title": "Implement feature", "description": "Single subtask plan", "complexity": "low", "dependsOn": [], "fileOwnership": [], "rationale": "Simple task"}
+  ],
+  "totalComplexity": "low",
+  "estimatedEffort": "1 hour"
+}

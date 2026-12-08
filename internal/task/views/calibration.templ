@@ -1,0 +1,88 @@
+package views
+
+import (
+	"fmt"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/task/model"
+)
+
+// CalibrationPage is /settings/calibration: how often the owner accepted what
+// each agent claimed as "pass". Agent names are written by agents, so they
+// only ever reach the page through templ's escaping.
+templ CalibrationPage(d CalibrationData) {
+	@layouts.Dashboard("Calibration") {
+		<div class="max-w-[880px] flex flex-col gap-3">
+			<section class="t-panel" aria-labelledby="cal-h">
+				<div class="t-h">
+					<h1 id="cal-h">Calibration</h1>
+					<span class="text-muted-foreground tabular-nums">{ fmt.Sprint(d.Cal.Judged) }</span>
+				</div>
+				<p class="t-empty">
+					if d.Cal.Judged == 0 {
+						no verdicts on pass claims yet ·
+					} else {
+						"pass" claims you judged ·
+					}
+					a rate needs { fmt.Sprint(model.MinJudged) } judged
+				</p>
+			</section>
+			if d.Cal.Judged > 0 {
+				@calTable("By agent", "Agent", d.Cal.ByAgent)
+				@calTable("By evidence kind", "Evidence", d.Cal.ByKind)
+				@calTable("By confidence", "Confidence", d.Cal.Buckets)
+				if d.Cal.Untracked > 0 {
+					<p class="t-empty">{ untrackedNote(d.Cal.Untracked) }</p>
+				}
+			}
+		</div>
+	}
+}
+
+// calTable is one table: claimed = judged pass claims, with the raw counts
+// of accepted and rejected next to the rate.
+templ calTable(title, label string, rows []model.CalibrationRow) {
+	<section class="t-panel" aria-label={ title }>
+		<div class="t-h"><h2>{ title }</h2></div>
+		<div class="overflow-x-auto">
+			<table class="t-table tabular-nums">
+				<thead>
+					<tr>
+						<th>{ label }</th>
+						<th class="text-right">Judged</th>
+						<th class="text-right">Accepted</th>
+						<th class="text-right">Rejected</th>
+						<th class="text-right">Hit rate</th>
+					</tr>
+				</thead>
+				<tbody>
+					for _, r := range rows {
+						<tr>
+							<td class="overflow-wrap-anywhere min-w-0" style="overflow-wrap:anywhere">{ r.Name }</td>
+							<td class="text-right">{ fmt.Sprint(r.Judged()) }</td>
+							<td class="text-right">{ fmt.Sprint(r.Accepted) }</td>
+							<td class="text-right">{ fmt.Sprint(r.Rejected) }</td>
+							<td class="text-right" title={ calRateTitle(r) }>{ r.Rate() }</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+	</section>
+}
+
+func calRateTitle(r model.CalibrationRow) string {
+	if r.Judged() < model.MinJudged {
+		return fmt.Sprintf("%d judged: not a trend", r.Judged())
+	}
+	return fmt.Sprintf("%d of %d accepted", r.Accepted, r.Judged())
+}
+
+// untrackedNote says how many older verdicts are missing from the confidence
+// table, in the right number ("1 older verdict has", "2 older verdicts have").
+func untrackedNote(n int) string {
+	if n == 1 {
+		return "1 older verdict has no confidence kept and is not in the confidence table"
+	}
+	return fmt.Sprintf("%d older verdicts have no confidence kept and are not in the confidence table", n)
+}

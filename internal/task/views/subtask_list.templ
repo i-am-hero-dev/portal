@@ -1,0 +1,95 @@
+package views
+
+import "fmt"
+
+// SubtaskList renders the list of subtasks for a parent task.
+templ SubtaskList(parentID string, subtasks []TaskItem) {
+	<div id="subtask-list">
+		if len(subtasks) > 0 {
+			<ul class="t-list border-t border-border">
+				for i, st := range subtasks {
+					<li class="t-sub group" data-href={ fmt.Sprintf("/tasks/%s", st.ID) }>
+						<span class="text-muted-foreground tabular-nums whitespace-nowrap">{ st.Key }</span>
+						<a
+							href={ templ.SafeURL(fmt.Sprintf("/tasks/%s", st.ID)) }
+							class="min-w-0 truncate text-foreground hover:text-primary"
+						>
+							@TypeMark(st.Type)
+							{ st.Title }
+						</a>
+						@StatusBadge(st.Status)
+						if st.ClaimedBy != "" {
+							<span class={ "t-chip t-s-out", templ.KV("text-[var(--t-cyan)]", st.ClaimIsAgent) } title={ "Claimed by " + st.ClaimedBy }>
+								if st.ClaimIsAgent {
+									<span aria-hidden="true">◆ </span>
+								}
+								<span class="sr-only">claimed by </span>{ st.ClaimedBy }
+							</span>
+						}
+						if st.Live != nil && st.Live.State != "idle" {
+							@LiveMark(*st.Live)
+						}
+						if st.IsBlocked {
+							<span class="t-chip t-s-red" title="Blocked">BLOCKED</span>
+						}
+						<div class="flex gap-0.5 t-sub-act">
+							if i > 0 {
+								<button
+									hx-put={ fmt.Sprintf("/tasks/%s/reorder", st.ID) }
+									hx-vals={ fmt.Sprintf(`{"order": %d}`, i-1) }
+									hx-target="#subtask-section"
+									hx-swap="outerHTML"
+									class="min-w-7 min-h-7 text-muted-foreground hover:text-foreground"
+									title="Move up"
+									aria-label={ "Move " + st.Key + " up" }
+								>&#9650;</button>
+							}
+							if i < len(subtasks)-1 {
+								<button
+									hx-put={ fmt.Sprintf("/tasks/%s/reorder", st.ID) }
+									hx-vals={ fmt.Sprintf(`{"order": %d}`, i+1) }
+									hx-target="#subtask-section"
+									hx-swap="outerHTML"
+									class="min-w-7 min-h-7 text-muted-foreground hover:text-foreground"
+									title="Move down"
+									aria-label={ "Move " + st.Key + " down" }
+								>&#9660;</button>
+							}
+						</div>
+					</li>
+				}
+			</ul>
+		}
+	</div>
+}
+
+// SubtaskSection: heading, count, progress and the add field in one row;
+// the list appears below only when there are subtasks.
+templ SubtaskSection(parentID string, subtasks []TaskItem) {
+	<section id="subtask-section" class="t-panel mt-3" aria-labelledby="subtasks-h">
+		<div class="t-h t-h-form">
+			<h2 id="subtasks-h">Subtasks</h2>
+			<span class="text-muted-foreground tabular-nums">{ fmt.Sprintf("%d", len(subtasks)) }</span>
+			@subtaskProgress(subtasks)
+			<form hx-post={ fmt.Sprintf("/tasks/%s/subtasks", parentID) } hx-target="#subtask-section" hx-swap="outerHTML" class="t-h-add">
+				<label for={ "sub-" + parentID } class="sr-only">New subtask</label>
+				<input id={ "sub-" + parentID } type="text" name="title" placeholder="+ add a subtask…" required class="t-in" aria-label="New subtask title"/>
+				<button type="submit" class="t-chip t-s-out hover:text-foreground" aria-label="Add subtask">+</button>
+			</form>
+		</div>
+		@SubtaskList(parentID, subtasks)
+	</section>
+}
+
+// subtaskProgress is the segmented bar "done of total" from the mockup.
+templ subtaskProgress(subtasks []TaskItem) {
+	if len(subtasks) > 0 {
+		{{ done := doneCount(subtasks) }}
+		<span class="t-seg" role="img" aria-label={ fmt.Sprintf("%d of %d done", done, len(subtasks)) }>
+			for i := range subtasks {
+				<i class={ templ.KV("on", i < done) }></i>
+			}
+		</span>
+		<span class="text-muted-foreground tabular-nums" aria-hidden="true">{ fmt.Sprintf("%d/%d", done, len(subtasks)) }</span>
+	}
+}

@@ -1,0 +1,162 @@
+package views
+
+import "fmt"
+import "iamhero.dev/internal/shared/views/components"
+
+// RunsFragment is #task-runs on the task page: the live run (state,
+// machine, session, folder, Stop) or a "Run (test)" button, and the last
+// finished run with its reason. While a run is live it refreshes itself
+// when the hub pushes run-changed for the task over the live stream
+// (polling every 30 s only while the stream is down), so the states are
+// seen as they pass. The buttons carry ids:
+// htmx restores focus after an outerHTML swap only for elements with an id,
+// so a keyboard user on Stop is not thrown to <body> by each refresh. The
+// state chip has no role=status: the node is replaced on every change and would
+// be re-announced or never announced, both wrong.
+//
+// A task without the agent context that never ran renders nothing; one
+// that lost the context keeps its history but no Run button (HERO-164).
+templ RunsFragment(d RunsData) {
+	if !d.Empty() {
+		<div
+			id="task-runs"
+			class="t-kv"
+			hx-get={ fmt.Sprintf("/tasks/%s/runs", d.TaskID) }
+			hx-trigger={ fmt.Sprintf("run-changed-%s from:body, run-changed from:body, fresh-refresh, every 30s [window.iamStreamOff]", d.TaskID) }
+			hx-swap="outerHTML"
+		>
+			<span class="t-kv-l inline-flex items-center gap-1">runs @components.FreshDot("runs", "#task-runs")</span>
+			<span class="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+				if r := d.Live(); r != nil {
+					<span class={ "t-chip", runStateChip(r.State) }>{ runStateLabel(r) }</span>
+					<span class="text-muted-foreground" title="run mode">mode: { r.Mode }</span>
+					if r.RunnerName != "" {
+						<span class="text-muted-foreground">on { r.RunnerName }</span>
+					}
+					<span class="text-muted-foreground" title="what the run prepares">{ workspace(r) }</span>
+					if tl := templateLine(r); tl != "" {
+						<span class="text-muted-foreground min-w-0 break-words [overflow-wrap:anywhere]" title="shared = iamhero's, private = yours, project = this project's">{ tl }</span>
+					}
+					if ta := templateAccess(r); ta != "" {
+						<span class="text-muted-foreground min-w-0 break-words [overflow-wrap:anywhere]">{ ta }</span>
+					}
+					if r.Step != "" {
+						<span class="text-muted-foreground" title="where the run is: agent, verify (try and error counts so far)" data-testid="run-step">{ r.Step }</span>
+					}
+					if r.Mode == "hands-on" && r.State != "queued" {
+						<span class="text-muted-foreground">open: herdr space <code class="whitespace-nowrap">{ r.TaskKey }</code></span>
+					}
+					if r.SessionID != "" {
+						<code class="text-muted-foreground min-w-0 break-all" title="session id">{ r.SessionID }</code>
+					}
+					if r.Folder != "" {
+						<code class="text-muted-foreground min-w-0 break-all" title={ r.Folder }>{ r.Folder }</code>
+					}
+					if !r.CancelRequested {
+						@components.Button(components.ButtonProps{Kind: components.KindDanger, Attrs: templ.Attributes{"id": "task-runs-stop", "hx-post": fmt.Sprintf("/tasks/%s/runs/%s/stop", d.TaskID, r.ID.Hex()), "hx-confirm": "Stop this run? The agent stops at the next heartbeat.", "hx-target": "#task-runs", "hx-swap": "outerHTML"}}) {
+							Stop
+						}
+					}
+					if r.TakeOverAfter {
+						<span class="text-muted-foreground" role="status">take-over opens in herdr when the agent stops</span>
+					} else if liveTakeOverable(r) {
+						@components.Button(components.ButtonProps{Attrs: templ.Attributes{"id": "task-runs-takeover", "hx-params": "none", "hx-post": fmt.Sprintf("/tasks/%s/runs/%s/takeover", d.TaskID, r.ID.Hex()), "hx-target": "#task-runs", "hx-swap": "outerHTML", "hx-confirm": "Stop the agent and open its session in herdr on " + r.RunnerName + "? It continues as your own claude (your login, settings and MCP servers).", "title": "Stop the agent, then open its session in herdr on " + r.RunnerName + " and continue by hand"}}) {
+							Stop and take over
+						}
+					}
+				} else if d.ForAgent {
+					if len(d.Machines) <= 1 && d.runnerName(d.DefaultRunner) != "" {
+						<input type="hidden" id="task-runs-runner" name="runner" value={ d.DefaultRunner }/>
+						if n := d.runnerName(d.DefaultRunner); n != "" {
+							<span class="text-muted-foreground">on { n }</span>
+						}
+					}
+					if len(d.Machines) > 1 {
+						<label class="sr-only" for="task-runs-runner">machine</label>
+						<select id="task-runs-runner" name="runner" class="t-in" title="the machine the run goes to">
+							<option value="">any machine</option>
+							for _, m := range d.Machines {
+								<option value={ m.ID } selected?={ m.ID == d.DefaultRunner }>{ m.Label }</option>
+							}
+						</select>
+					}
+					<button
+						id="task-runs-start"
+						hx-include="#task-runs-runner"
+						type="button"
+						class={ d.modeClass("test") }
+						hx-post={ fmt.Sprintf("/tasks/%s/runs/test", d.TaskID) }
+						hx-target="#task-runs"
+						hx-swap="outerHTML"
+						title="A dummy run on one of your machines: sleeps 30 s and exits"
+					>Run (test)</button>
+					if d.Source != "" {
+						<span class="t-chip t-s-amber min-w-0 break-words [overflow-wrap:anywhere]" title="This task came from outside, not from you: the agent will act on someone else's words. Read it first." data-testid="run-source">from: { sourceChip(d.Source) }</span>
+					}
+					<button
+						id="task-runs-auto"
+						hx-include="#task-runs-runner"
+						type="button"
+						class={ d.modeClass("auto") }
+						hx-post={ fmt.Sprintf("/tasks/%s/runs/auto", d.TaskID) }
+						hx-target="#task-runs"
+						hx-swap="outerHTML"
+						hx-confirm={ autoConfirm(d.Source) }
+						title="An agent works on the task in a sandbox on one of your machines and opens a PR"
+					>Run agent</button>
+					<button
+						id="task-runs-hands-on"
+						hx-include="#task-runs-runner"
+						type="button"
+						class={ d.modeClass("hands-on") }
+						hx-post={ fmt.Sprintf("/tasks/%s/runs/hands-on", d.TaskID) }
+						hx-target="#task-runs"
+						hx-swap="outerHTML"
+						title="Claude opens in herdr on your machine; you can type into it"
+					>Hands-on</button>
+					if r := d.Resumable(); r != nil {
+						@components.Button(components.ButtonProps{Attrs: templ.Attributes{"id": "task-runs-resume", "hx-post": fmt.Sprintf("/tasks/%s/runs/%s/resume", d.TaskID, r.ID.Hex()), "hx-target": "#task-runs", "hx-swap": "outerHTML", "title": "Continue session " + r.SessionID + " on " + r.RunnerName}}) {
+							Resume
+						}
+					}
+					if r := d.TakeOverable(); r != nil {
+						@components.Button(components.ButtonProps{Attrs: templ.Attributes{"id": "task-runs-takeover", "hx-post": fmt.Sprintf("/tasks/%s/runs/%s/takeover", d.TaskID, r.ID.Hex()), "hx-target": "#task-runs", "hx-swap": "outerHTML", "hx-confirm": "Open the agent's session in herdr on " + r.RunnerName + "? It continues as your own claude (your login, settings and MCP servers).", "title": "Open the agent's session in herdr on " + r.RunnerName + " and continue by hand, as your own claude (your login, settings and MCP servers)"}}) {
+							Take over
+						}
+						<span class="text-muted-foreground">in herdr on { r.RunnerName }</span>
+					}
+				}
+				if r := d.Last(); r != nil {
+					<span class="text-muted-foreground min-w-0 break-words">
+						last: <span class={ "t-chip", runStateChip(shownState(r)) }>{ shownState(r) }</span>
+						if r.RunnerName != "" {
+							on { r.RunnerName }
+						}
+						{ ago(r.UpdatedAt, d.Now) }
+						if r.Step != "" {
+							· { r.Step }
+						}
+						if r.Reason != "" {
+							· { r.Reason }
+						}
+					</span>
+				}
+				for _, pr := range d.PRLinks() {
+					<a href={ templ.SafeURL(pr.PRURL) } target="_blank" rel="noopener noreferrer" hx-boost="false" class="t-sha" title={ "opened by " + pr.By }>
+						<b>{ fmt.Sprintf("PR #%d", pr.PRNumber) }</b> { pr.Repo }
+					</a>
+				}
+				if r := d.WithFiles(); r != nil {
+					<span class="text-muted-foreground min-w-0 break-words">{ filesText(r) }</span>
+				}
+				for _, fl := range d.Flags() {
+					<span class="t-chip t-s-amber" title="no pull request yet: the branch is not on its way to main">needs PR</span>
+					<span class="text-muted-foreground min-w-0 break-words">{ fl.Repo } { fl.Branch } · { fl.NeedsPR }</span>
+				}
+				if d.Error != "" {
+					<span class="t-form-error" role="alert">{ d.Error }</span>
+				}
+			</span>
+		</div>
+	}
+}

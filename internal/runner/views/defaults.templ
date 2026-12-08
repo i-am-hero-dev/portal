@@ -1,0 +1,98 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+import "iamhero.dev/internal/runner/model"
+
+import "strings"
+
+// defaultsPanel: per project, the run mode the task page offers first and
+// the machine it preselects (HERO-196) and the repo a run of a task without
+// a repo: tag works in (HERO-183). Saving all as "none" clears it.
+templ defaultsPanel(data PageData) {
+	<section id="run-defaults" class="t-panel mt-3" aria-labelledby="defaults-h">
+		<div class="t-h">
+			<h2 id="defaults-h">Run defaults</h2>
+			<span class="hidden sm:inline text-muted-foreground truncate">· the mode, machine and repo a project's tasks start with</span>
+		</div>
+		<p class="sm:hidden px-3 pt-1 text-muted-foreground">The mode, machine and repo a project's tasks start with.</p>
+		if len(data.Defaults) > 0 {
+			<ul class="t-list">
+				for _, df := range data.Defaults {
+					<li class="t-wh">
+						<p class="min-w-0 [overflow-wrap:anywhere]">
+							<b>{ df.ProjectKey }</b>
+							<span class="text-muted-foreground">mode { modeLabel(df.Mode) } · machine { defaultMachine(df, data.Runners) } · repo { defaultRepoLabel(df) }{ autoMergeLabel(df) }</span>
+						</p>
+						<div class="t-wh-act">
+							@components.Button(components.ButtonProps{Kind: components.KindDanger, Attrs: templ.Attributes{"hx-post": "/settings/runners/defaults/" + df.ProjectKey + "/clear", "hx-target": "#runners-panel", "hx-swap": "innerHTML", "hx-confirm": "Remove the run defaults of this project?", "aria-label": "Remove the run defaults of " + df.ProjectKey}}) {
+								Remove
+							}
+						</div>
+					</li>
+				}
+			</ul>
+		}
+		if data.DefaultsErr != "" {
+			<p class="t-form-error" role="alert">{ data.DefaultsErr }</p>
+		}
+		{{ project, cur := formDefault(&data) }}
+		<form hx-post="/settings/runners/defaults" hx-target="#runners-panel" hx-swap="innerHTML" class="t-kv">
+			<label for="df-project">project</label>
+			<!-- Picking a project reloads the panel with its saved values in the form (HERO-276). -->
+			<select id="df-project" name="project" class="t-in" required hx-get="/settings/runners/panel" hx-trigger="change" hx-target="#run-defaults" hx-select="#run-defaults" hx-swap="outerHTML" hx-params="project">
+				for _, k := range data.ProjectKeys {
+					<option value={ k } selected?={ k == project }>{ k }</option>
+				}
+			</select>
+			<label for="df-mode">mode</label>
+			<select id="df-mode" name="mode" class="t-in">
+				<option value="" selected?={ cur.Mode == "" }>agent (no default)</option>
+				<option value={ model.ModeAuto } selected?={ cur.Mode == model.ModeAuto }>agent</option>
+				<option value={ model.ModeHandsOn } selected?={ cur.Mode == model.ModeHandsOn }>hands-on</option>
+				<option value={ model.ModeTest } selected?={ cur.Mode == model.ModeTest }>test</option>
+			</select>
+			<label for="df-runner">machine</label>
+			<select id="df-runner" name="runner" class="t-in">
+				<option value="">any machine</option>
+				for _, r := range data.Runners {
+					if r.RevokedAt == nil {
+						<option value={ r.ID.Hex() } selected?={ runnerIs(cur, r) }>{ r.Name }</option>
+					}
+				}
+			</select>
+			<label for="df-repo">repo</label>
+			<select id="df-repo" name="repo" class="t-in" title="used by agent runs of a task that names no repo: tag">
+				<option value="">none: the only repo, else scratch</option>
+				for _, k := range data.ProjectKeys {
+					if len(data.ProjectRepos[k]) > 0 {
+						<optgroup label={ k }>
+							for _, rp := range data.ProjectRepos[k] {
+								<option value={ rp } selected?={ rp == cur.DefaultRepo }>{ k } · { rp }</option>
+							}
+						</optgroup>
+					}
+				}
+			</select>
+			<label for="df-automerge" class="self-start pt-3">merge</label>
+			<span class="min-w-0 py-1 flex-col !items-stretch">
+				<label class="flex items-center gap-2 min-h-11 md:min-h-6 cursor-pointer">
+					<input id="df-automerge" type="checkbox" name="automerge" checked?={ cur.AutoMerge } class="h-4 w-4 accent-primary shrink-0"/>
+					<span>auto-merge agent PRs</span>
+				</label>
+				<span class="block text-muted-foreground [overflow-wrap:anywhere]">Off by default. When on, the GitHub App squash-merges a PR opened by an agent run of this project once all its checks pass (never one that touches .github/, .iamhero/, .claude/ or CODEOWNERS); the task then goes to review for you to accept.</span>
+			</span>
+			<label for="df-checks" class="self-start pt-3">checks</label>
+			<span class="min-w-0 py-1 flex-col !items-stretch">
+				<input id="df-checks" type="text" name="checks" value={ strings.Join(cur.RequiredChecks, ", ") } maxlength="1000" autocomplete="off" placeholder="test, lint" class="t-in w-full" aria-describedby="df-checks-help"/>
+				<span id="df-checks-help" class="block min-w-0 text-muted-foreground [overflow-wrap:anywhere]">Check names auto-merge waits for, comma separated; empty = all checks that ran must pass.</span>
+			</span>
+			<span></span>
+			<span class="flex justify-end">
+				@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit", Attrs: templ.Attributes{"id": "df-save"}}) {
+					Save defaults
+				}
+			</span>
+		</form>
+	</section>
+}

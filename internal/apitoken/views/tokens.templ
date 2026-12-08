@@ -1,0 +1,157 @@
+package views
+
+import (
+	"iamhero.dev/internal/shared/views/components"
+	"fmt"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/apitoken/model"
+	"iamhero.dev/pkg/utc"
+)
+
+// TokensPage lists the user's API tokens and offers a create form.
+templ TokensPage(data TokensPageData) {
+	@layouts.Dashboard("API tokens") {
+		<div class="max-w-[880px]" id="tokens-panel">
+			@TokensPanel(data)
+		</div>
+	}
+}
+
+// TokensPanel is the swappable part of the page: new-token notice, the
+// token list and the create form.
+templ TokensPanel(data TokensPageData) {
+	if data.NewToken != "" {
+		<div class="t-panel t-process mb-3" role="status">
+			<div class="t-h"><b>New token</b><span class="t-chip t-s-amber">SHOWN ONCE</span></div>
+			<code class="t-raw block select-all text-[12px]" data-testid="new-token">{ data.NewToken }</code>
+			<p class="px-3 pb-2 text-muted-foreground">copy it now — it will not be shown again</p>
+		</div>
+	}
+	<section class="t-panel" aria-labelledby="tokens-h">
+		<!-- Wraps on a phone: title, counts and "Revoke unused" do not fit one 390px line (HERO-266 review). -->
+		<div class="t-h flex-wrap py-1 sm:flex-nowrap sm:py-0">
+			<h1 id="tokens-h">API tokens</h1>
+			<span class="text-muted-foreground tabular-nums">{ fmt.Sprint(len(data.Tokens)) } active</span>
+			if data.ShowRevoked && data.RevokedCount > 0 {
+				<a href="/settings/tokens" class="underline text-muted-foreground inline-flex items-center min-h-11 md:min-h-0">hide revoked</a>
+			} else if data.RevokedCount > 0 {
+				<a href="/settings/tokens?revoked=1" class="underline text-muted-foreground inline-flex items-center min-h-11 md:min-h-0">revoked ({ fmt.Sprint(data.RevokedCount) })</a>
+			}
+			if n := StaleCount(data.Tokens); n > 0 {
+				<form hx-post="/settings/tokens/revoke-stale" hx-target="#tokens-panel" hx-swap="innerHTML" hx-disabled-elt="find button" hx-confirm={ fmt.Sprintf("Revoke %d token(s) nobody used for 30 days? Anything still using them stops working.", n) }>
+					@components.Button(components.ButtonProps{Kind: components.KindDanger, Size: components.SizeSM, Type: "submit"}) {
+						Revoke unused ({ fmt.Sprint(n) })
+					}
+				</form>
+			}
+			<span class="hidden sm:inline text-muted-foreground truncate">· for scripts and agents: /api/v1 and /mcp, header Authorization: Bearer …</span>
+		</div>
+		if data.Notice != "" {
+			<p class="px-3 py-2 border-b border-border" role="status">{ data.Notice }</p>
+		}
+		if len(data.Tokens) == 0 && len(data.Revoked) == 0 {
+			<p class="t-empty"><span title="MCP clients that sign in with OAuth get one automatically">no tokens yet</span></p>
+		} else {
+			<ul class="t-list">
+				for _, t := range data.Tokens {
+					@tokenRow(t)
+				}
+				for _, t := range data.Revoked {
+					@tokenRow(t)
+				}
+			</ul>
+		}
+	</section>
+	<!-- Creating a token is its own panel, so the list above reads as "what
+	     exists" and this one as "make a new one". -->
+	<section class="t-panel mt-3" aria-labelledby="new-token-h">
+		<div class="t-h">
+			<h2 id="new-token-h">Create a token</h2>
+			<span class="hidden sm:inline text-muted-foreground truncate">· the value is shown once, right after you create it</span>
+		</div>
+		if data.Error != "" {
+			<p class="t-form-error" role="alert">{ data.Error }</p>
+		}
+		<form hx-post="/settings/tokens" hx-target="#tokens-panel" hx-swap="innerHTML">
+			<div class="t-kv">
+				<label for="token-name">name</label>
+				<input id="token-name" name="name" type="text" required maxlength="100" placeholder="e.g. backup script"/>
+				<span class="t-kv-l" id="scopes-l">access</span>
+				<span class="gap-4 flex-wrap" role="group" aria-labelledby="scopes-l">
+					<label class="flex items-center gap-2 min-h-8"><input type="checkbox" name="scopes" value="tasks:read" checked class="h-4 w-4 accent-primary"/> read</label>
+					<label class="flex items-center gap-2 min-h-8"><input type="checkbox" name="scopes" value="tasks:write" checked class="h-4 w-4 accent-primary"/> change</label>
+				</span>
+				<span class="t-kv-l" id="actor-l">used by</span>
+				<span class="gap-4 flex-wrap" role="radiogroup" aria-labelledby="actor-l">
+					<label class="flex items-center gap-2 min-h-8"><input type="radio" name="actorType" value="agent" checked class="h-4 w-4 accent-primary"/> an AI agent</label>
+					<label class="flex items-center gap-2 min-h-8"><input type="radio" name="actorType" value="user" class="h-4 w-4 accent-primary"/> me (script)</label>
+				</span>
+				if len(data.Areas) > 0 {
+					<span class="t-kv-l" id="areas-l">areas</span>
+					<span class="t-area-pick flex gap-x-4 flex-wrap" role="group" aria-labelledby="areas-l">
+						<label class="flex items-center gap-2 min-h-8"><input type="radio" name="areaMode" value="all" checked class="h-4 w-4 accent-primary"/> all</label>
+						<label class="flex items-center gap-2 min-h-8"><input type="radio" name="areaMode" value="only" class="h-4 w-4 accent-primary"/> only:</label>
+						for _, a := range data.Areas {
+							<label class="flex items-center gap-2 min-h-8"><input type="checkbox" name="areas" value={ a } class="h-4 w-4 accent-primary"/> { a }</label>
+						}
+					</span>
+				}
+			</div>
+			if len(data.Areas) > 0 {
+				<p class="px-3 py-2 border-t border-border text-muted-foreground">A token limited to areas sees and changes only projects in those areas. It can add to the inbox but not read it.</p>
+			}
+			<div class="flex justify-end px-3 py-2 border-t border-border">
+				@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+					Create token
+				}
+			</div>
+		</form>
+	</section>
+}
+
+templ tokenRow(t *model.Token) {
+	<li class={ "t-wh", templ.KV("opacity-60", t.RevokedAt != nil) }>
+		<div class="min-w-0">
+			<p>
+				<b class={ templ.KV("line-through", t.RevokedAt != nil) }>{ t.Name }</b>
+				<code class="text-muted-foreground"> { t.Prefix }…</code>
+			</p>
+			<p class="flex flex-wrap gap-1 items-center mt-0.5">
+				for _, sc := range t.Scopes {
+					<span class="t-chip t-c-gray">{ sc }</span>
+				}
+				<span class={ "t-chip", templ.KV("t-c-teal", t.ActorType == "agent"), templ.KV("t-s-out", t.ActorType != "agent") }>{ t.ActorType }</span>
+				for _, ar := range t.Areas {
+					<span class="t-chip t-c-blue" title="limited to this area">{ ar }</span>
+				}
+				if IsStale(t, utc.Now()) {
+					<span class="t-chip t-s-amber" title="not used for 30 days">STALE</span>
+				}
+				<span class="text-muted-foreground tabular-nums">
+					· created { Age(t.CreatedAt) } · last used
+					if t.LastUsedAt != nil {
+						{ t.LastUsedAt.UTC().Format("2006-01-02 15:04") }
+						if t.LastUsedIP != "" {
+							from { t.LastUsedIP }
+						}
+					} else {
+						never
+					}
+					if e := Expiry(t); e != "" {
+						· { e }
+					}
+				</span>
+			</p>
+		</div>
+		<div class="t-wh-act">
+			if t.RevokedAt != nil {
+				<span class="t-chip t-c-gray">REVOKED</span>
+			} else {
+				@components.Button(components.ButtonProps{Kind: components.KindDanger, Attrs: templ.Attributes{"hx-delete": "/settings/tokens/" + t.ID.Hex(), "hx-target": "#tokens-panel", "hx-swap": "innerHTML", "hx-confirm": "Revoke this token? Anything using it stops working.", "aria-label": "Revoke token " + t.Name}}) {
+					Revoke
+				}
+			}
+		</div>
+	</li>
+}

@@ -1,0 +1,106 @@
+package feedback
+
+import (
+	"iamhero.dev/internal/shared/views/components"
+	"fmt"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+)
+
+// Page lists agent reports about iamhero with the developers' replies.
+templ Page(d PageData) {
+	@layouts.Dashboard("Feedback") {
+		<section class="t-panel max-w-[880px]" id="feedback-list" aria-labelledby="feedback-h" hx-get="/settings/feedback" hx-select="#feedback-list" hx-swap="outerHTML" hx-trigger={ liveTrigger }>
+			<div class="t-h">
+				<h1 id="feedback-h">Feedback</h1>
+				<span class="text-muted-foreground tabular-nums" role="status">{ fmt.Sprint(openCount(d.Items)) } open</span>
+				if d.Developer {
+					<span class="t-chip t-s-ink">DEVELOPER · ALL ACCOUNTS</span>
+				} else {
+					<span class="hidden sm:inline text-muted-foreground truncate">· what your agents reported about iamhero, and our answers</span>
+				}
+				<span class="flex-1"></span>
+				@components.FreshDot("feedback", "#feedback-list")
+			</div>
+			if len(d.Items) == 0 {
+				<p class="t-empty"><span title="Agents report through the send_feedback MCP tool">No feedback yet.</span></p>
+			} else {
+				<ul class="t-list">
+					for _, it := range d.Items {
+						@feedbackItem(it, d.Developer)
+					}
+				</ul>
+			}
+		</section>
+	}
+}
+
+templ feedbackItem(it *Item, developer bool) {
+	<li id={ "fb-" + it.ID.Hex() } class={ "t-fb", templ.KV("t-fb-done", it.Closed()) }>
+		<div class="min-w-0">
+			<p class="flex flex-wrap items-center gap-2">
+				<span class={ "t-chip", statusClass(it.State()) }><span class="sr-only">status: </span>{ it.State() }</span>
+				<span class={ "t-chip", kindClass(it.Kind) }><span class="sr-only">kind: </span>{ it.Kind }</span>
+				<b class="t-fb-title">{ it.Title }</b>
+			</p>
+			if it.Body != "" {
+				<p class="whitespace-pre-wrap break-words mt-1 border-l-[3px] border-border pl-2.5">{ it.Body }</p>
+			}
+			<p class="text-muted-foreground mt-1">
+				<span class="text-[var(--t-cyan)]">◆ { it.Reporter }</span>
+				· <time class="tabular-nums" datetime={ it.CreatedAt.UTC().Format("2006-01-02T15:04:05Z") }>{ it.CreatedAt.UTC().Format("2006-01-02 15:04") }</time>
+				if it.Tool != "" {
+					· tool <code>{ it.Tool }</code>
+				}
+				if it.TaskKey != "" {
+					· task { it.TaskKey }
+				}
+				if it.Page != "" {
+					· from <a href={ templ.SafeURL(it.Page) } class="underline">{ it.Page }</a>
+				}
+				if developer {
+					· account <code>{ it.TenantID }</code>
+				}
+			</p>
+			if len(it.Images) > 0 {
+				<p class="flex flex-wrap gap-2 mt-2">
+					for i, img := range it.Images {
+						<a href={ templ.SafeURL("/feedback/images/" + img.ID.Hex()) } target="_blank" rel="noopener noreferrer" hx-boost="false" title={ fmt.Sprintf("screenshot %d", i+1) }>
+							<img src={ "/feedback/images/" + img.ID.Hex() } alt={ fmt.Sprintf("screenshot %d", i+1) } loading="lazy" class="max-h-40 max-w-[320px] border border-border"/>
+						</a>
+					}
+				</p>
+			}
+			if it.Reply != "" {
+				<div class="t-fb-reply mt-2">
+					<p class="t-label">reply · { it.RepliedBy }
+						if it.RepliedAt != nil {
+							· { it.RepliedAt.UTC().Format("2006-01-02 15:04") }
+						}
+					</p>
+					<p class="whitespace-pre-wrap break-words">{ it.Reply }</p>
+				</div>
+			}
+			if developer {
+				<form hx-post={ "/settings/feedback/" + it.ID.Hex() + "/reply" } hx-target="#feedback-list" hx-select="#feedback-list" hx-swap="outerHTML" class="t-fb-form mt-2">
+					<label class="sr-only" for={ "fs-" + it.ID.Hex() }>Status</label>
+					<select id={ "fs-" + it.ID.Hex() } name="status" class="t-in">
+						for _, st := range statuses {
+							<option value={ st } selected?={ st == it.State() }>{ st }</option>
+						}
+					</select>
+					<label class="sr-only" for={ "fr-" + it.ID.Hex() }>Reply</label>
+					<input id={ "fr-" + it.ID.Hex() } name="reply" value={ it.Reply } placeholder="reply to the reporter…" class="t-in flex-1 min-w-0"/>
+					@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+						Save
+					}
+				</form>
+			}
+		</div>
+	</li>
+}
+
+// SendResult is the line under the web Feedback form after sending.
+templ SendResult(ok bool, msg string) {
+	<p class={ templ.KV("text-[color:var(--t-green)]", ok), templ.KV("t-form-error", !ok) } role={ resultRole(ok) }>{ msg }</p>
+}

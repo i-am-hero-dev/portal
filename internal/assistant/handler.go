@@ -1,0 +1,123 @@
+// Package assistant — handler.go: the Assistant tab of the task side
+// sheet (GET renders the conversation, POST runs a turn and streams it).
+package assistant
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+
+	"github.com/gofiber/fiber/v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
+
+	"iamhero.dev/pkg/errx"
+)
+
+// Handler serves the assistant routes on the protected (session) group.
+type Handler struct{ svc *Service }
+
+// NewHandler creates the handler.
+func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
+
+// RegisterRoutes mounts the routes.
+func (h *Handler) RegisterRoutes(r fiber.Router) {
+	r.Get("/tasks/:id/assistant", h.panel)
+	r.Post("/tasks/:id/assistant", h.turn)
+}
+
+func (h *Handler) panel(c fiber.Ctx) error {
+	oid, err := bson.ObjectIDFromHex(c.Params("id"))
+	if err != nil {
+		return errx.NotFound("task not found")
+	}
+	if _, terr := h.svc.tasks.GetByID(c.Context(), oid.Hex()); terr != nil {
+		return terr
+	}
+	msgs, err := h.svc.Store().List(c.Context(), oid)
+	if err != nil {
+		return err
+	}
+	c.Set("Content-Type", "text/html; charset=utf-8")
+	return Panel(PanelData{TaskID: oid.Hex(), Messages: msgs, Enabled: h.svc.Enabled()}).Render(c.Context(), c)
+}
+
+// readUploads reads the "file" parts of a multipart message; a plain
+// urlencoded message has none. Size and type are checked by the service.
+func readUploads(c fiber.Ctx) ([]Upload, error) {
+	form, err := c.MultipartForm()
+	if err != nil {
+		return nil, nil //nolint:nilerr // urlencoded form: no files
+	}
+	parts := form.File["file"]
+	if len(parts) > MaxFiles {
+		return nil, errx.Validation(fmt.Sprintf("attach at most %d files to one message", MaxFiles))
+	}
+	out := make([]Upload, 0, len(parts))
+	for _, fh := range parts {
+		if fh.Size == 0 {
+			continue // empty part when nothing was picked
+		}
+		if fh.Size > MaxFilesBytes {
+			return nil, errx.Validation("files of one message must be 5 MB or smaller in total")
+		}
+		f, oerr := fh.Open()
+		if oerr != nil {
+			return nil, fmt.Errorf("open upload: %w", oerr)
+		}
+		data, rerr := io.ReadAll(io.LimitReader(f, MaxFilesBytes+1))
+		_ = f.Close() //nolint:errcheck // read-only multipart part
+		if rerr != nil {
+			return nil, fmt.Errorf("read upload: %w", rerr)
+		}
+		out = append(out, Upload{Name: fh.Filename, Data: data})
+	}
+	return out, nil
+}
+
+// line is one streamed message for the browser (rendered with textContent).
+type line struct {
+	Role  string `json:"role"`
+	Text  string `json:"text,omitempty"`
+	Tool  string `json:"tool,omitempty"`
+	Input string `json:"input,omitempty"`
+}
+
+// turn runs one turn and streams NDJSON lines; validation errors that
+// happen before the stream starts are normal 4xx answers.
+func (h *Handler) turn(c fiber.Ctx) error {
+	taskID, text := c.Params("id"), c.FormValue("message")
+	if !h.svc.Enabled() {
+		return ErrOff
+	}
+	ups, err := readUploads(c)
+	if err != nil {
+		return err
+	}
+	ctx := c.Context()
+	c.Set("Content-Type", "application/x-ndjson")
+	c.Set("Cache-Control", "no-store")
+	c.Set("X-Accel-Buffering", "no")
+	return c.SendStreamWriter(func(w *bufio.Writer) {
+		send := func(l line) {
+			b, merr := json.Marshal(l)
+			if merr != nil {
+				return
+			}
+			_, _ = w.Write(append(b, '\n')) //nolint:errcheck // a closed stream ends the turn via ctx
+			_ = w.Flush()                   //nolint:errcheck // same
+		}
+		err = h.svc.Turn(ctx, taskID, text, ups, func(m *Message) {
+			send(line{Role: m.Role, Text: m.Text, Tool: m.Tool, Input: m.Input})
+		})
+		if err != nil {
+			msg := "the assistant failed"
+			var de *errx.Error
+			if errors.As(err, &de) && de.Kind() != errx.KindInternal {
+				msg = de.Error()
+			}
+			send(line{Role: RoleError, Text: msg})
+		}
+	})
+}

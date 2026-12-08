@@ -1,0 +1,26 @@
+package components
+
+import "strconv"
+
+// ErrorPage is the full-page error for browser navigations (404, 500…),
+// in the terminal style. msg is shown as text (templ escapes it).
+templ ErrorPage(code int, title, msg string) {
+	@Layout(LayoutProps{Title: title, BodyClass: "t-grid min-h-screen flex items-start justify-center pt-[12vh] px-4"}) {
+		<main class="w-full max-w-[520px]">
+			<section class="t-panel" aria-labelledby="err-h">
+				<div class="t-h">
+					@Brand()
+					<span class="t-chip t-s-red tabular-nums">{ strconv.Itoa(code) }</span>
+					<h1 id="err-h">{ title }</h1>
+				</div>
+				<p class="px-3 py-3 break-words">{ msg }</p>
+				<p class="flex gap-2 px-3 pb-3">
+					<a href="/today" class="t-btn t-btn-pri">Go to Today</a>
+					@Button(ButtonProps{Attrs: templ.Attributes{"onclick": "if (history.length > 1) { history.back() } else { location.href = '/today' }"}}) {
+						Back
+					}
+				</p>
+			</section>
+		</main>
+	}
+}

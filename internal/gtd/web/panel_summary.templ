@@ -1,0 +1,88 @@
+package web
+
+import (
+	"net/url"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+)
+
+// PanelSummary is the compact, read-only schedule at the top of the side
+// sheet (docs/mockups/task-sheet.html): one label/value row per thing
+// that is set. EDIT swaps in the full panel (PanelTemplate) in place.
+// Tag chips leave the panel: hx-boost="false" so they do not inherit
+// hx-target="#gtd-panel" and load a whole page into it (HERO-151).
+templ PanelSummary(p Panel) {
+	<div hx-get={ "/tasks/" + p.TaskID + "/gtd/summary" } hx-trigger="gtd-changed from:body" hx-target="#gtd-panel" hx-swap="innerHTML">
+		<div class="t-h">
+			<h3>Schedule</h3>
+			<span class="flex-1"></span>
+			<button type="button" id="gtd-toggle" hx-get={ "/tasks/" + p.TaskID + "/gtd" } hx-target="#gtd-panel" hx-swap="innerHTML" class="t-chip t-s-out hover:text-foreground min-w-[44px]" aria-label="Edit schedule">EDIT</button>
+		</div>
+		<div class="t-kv">
+			<span class="t-kv-l">due</span>
+			<span class="gap-2">
+				if p.DueDate == "" {
+					<span class="text-muted-foreground">—</span>
+				} else {
+					if p.Overdue {
+						<span class="t-chip t-s-red">OVERDUE</span>
+					} else if p.DueToday {
+						<span class="t-chip t-s-amber">TODAY</span>
+					}
+					<span class="tabular-nums">{ p.DueDate }</span>
+				}
+			</span>
+			if p.DeferDate != "" {
+				<span class="t-kv-l">defer</span>
+				<span class="tabular-nums">{ p.DeferDate }</span>
+			}
+			if p.Flagged {
+				<span class="t-kv-l">flag</span>
+				<span class="text-[var(--t-orange)]">⚑ flagged</span>
+			}
+			if repeatText(p.Repeat) != "" {
+				<span class="t-kv-l">repeat</span>
+				<span>↻ { repeatText(p.Repeat) }</span>
+			}
+			<span class="t-kv-l">contexts</span>
+			<span class="flex-wrap gap-1 py-1">
+				if len(p.Tags) == 0 {
+					<span class="text-muted-foreground">—</span>
+				}
+				for _, t := range p.Tags {
+					<a href={ templ.SafeURL("/next?tag=" + url.QueryEscape(t.Key)) } hx-boost="false" class={ "t-chip", layouts.TagClass(t.Key) }>
+						{ t.Key }
+						if t.Value != "" {
+							:{ t.Value }
+						}
+					</a>
+				}
+			</span>
+			if len(p.Deps) > 0 {
+				<span class="t-kv-l">waits for</span>
+				<span class="flex-wrap gap-2 py-1">
+					for _, d := range p.Deps {
+						<a href={ templ.SafeURL("/tasks/" + d.ID) } hx-boost="false" class="tabular-nums hover:text-primary" title={ d.Title }>{ d.Key }</a>
+						if d.Done {
+							<span class="t-chip t-s-green">DONE</span>
+						}
+					}
+				</span>
+			}
+			if len(p.Reminders) > 0 {
+				<span class="t-kv-l">remind</span>
+				<span class="flex-col items-start py-1">
+					for _, r := range p.Reminders {
+						<span class="flex items-center gap-2">
+							<code class="tabular-nums">{ r.Cron }</code>
+							<span class="text-muted-foreground">→ { r.Channel }</span>
+							if r.LastStatus != "" {
+								<span class={ "t-chip", reminderStatusClass(r.LastStatus) }>{ r.LastStatus }</span>
+							}
+						</span>
+					}
+				</span>
+			}
+		</div>
+	</div>
+}

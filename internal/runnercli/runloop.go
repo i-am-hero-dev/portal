@@ -1,0 +1,205 @@
+package runnercli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os/exec"
+	"regexp"
+	"sync"
+	"time"
+
+	"go.uber.org/zap"
+
+	"iamhero.dev/internal/runner/model"
+	"iamhero.dev/internal/runner/proto"
+)
+
+// Transport is everything the runner says to the hub (HERO-153: one small
+// interface, HTTPS today; a direct Temporal worker could be another
+// implementation later without touching the loop).
+type Transport interface {
+	Hello(ctx context.Context, st *proto.Hello) (*proto.HelloResponse, error)
+	// Lease returns the next run, or nil when none came within the wait.
+	Lease(ctx context.Context) (*proto.Run, error)
+	// Report sends a heartbeat (same state) or an event; ErrRunGone when
+	// the hub ended the run.
+	Report(ctx context.Context, runID string, rep *proto.Report) (*proto.ReportReply, error)
+	// Deliverer: push tokens, App PRs and delivery records (HERO-170).
+	Deliverer
+}
+
+var _ Transport = (*Client)(nil)
+
+// Loop takes runs within the limits and works them. TestCommand is what a
+// "test" run executes (sleep 30 in production; shorter in tests).
+type Loop struct {
+	Hub         Transport
+	Cfg         *Config
+	Doctor      *Doctor
+	Log         *zap.Logger
+	Beat        time.Duration
+	TestCommand []string
+	// Work makes and keeps run folders (nil: a workspace on Cfg is made).
+	Work *Workspace
+	// Herdr runs hands-on runs (HERO-159); nil = the default herdr session.
+	Herdr *Herdr
+	// HerdrPoll is how often herdr is asked for a hands-on agent's state
+	// (0 = 3 s).
+	HerdrPoll time.Duration
+	// HubURL is the hub the agent's MCP route points at (auto runs).
+	HubURL string
+	// StartAgent starts an auto run's agent (nil = the Apple sandbox; tests
+	// replace it).
+	StartAgent func(ctx context.Context, a *AgentRun) (done <-chan error, stop func(), err error)
+	// Reload re-reads the config file before each run, so `iamhero repo
+	// add` and noGH take effect without restarting serve (nil = never).
+	Reload func() (*Config, error)
+	// VMHost returns the host's address on the container network (nil =
+	// ask Apple container; tests replace it).
+	VMHost func(ctx context.Context) (string, error)
+
+	mu     sync.Mutex
+	active int
+	wg     sync.WaitGroup
+}
+
+// runIDRe is the shape of a run id; it becomes a folder name.
+var runIDRe = regexp.MustCompile(`^[0-9a-f]{24}$`)
+
+// Leases runs until ctx ends, then waits for the runs in progress to wind
+// down (they see ctx cancelled, stop their command and clean up).
+func (l *Loop) Leases(ctx context.Context) error {
+	defer l.wg.Wait()
+	drainLogged := false // say "restart requested" once, not every 2 s
+	for ctx.Err() == nil {
+		if drain, done := l.draining(); done {
+			l.Log.Info("restarting: no run left")
+			return ErrRestart
+		} else if drain {
+			if !drainLogged {
+				l.Log.Info("restart requested: taking no new work until the runs in progress finish")
+				drainLogged = true
+			}
+			sleepCtx(ctx, 2*time.Second)
+			continue
+		}
+		if why := l.full(); why != "" {
+			l.Log.Info("not taking work", zap.String("why", why))
+			sleepCtx(ctx, 3*time.Second) // short: a restart request must be seen soon
+			continue
+		}
+		r, err := l.Hub.Lease(ctx)
+		switch {
+		case errors.Is(err, ErrRevoked):
+			return err
+		case err != nil:
+			if ctx.Err() == nil {
+				l.Log.Warn("lease failed", zap.Error(err))
+				sleepCtx(ctx, 5*time.Second)
+			}
+		case r != nil:
+			l.start(ctx, r)
+		}
+	}
+	return nil
+}
+
+// full says why the runner takes no work now, or "".
+func (l *Loop) full() string {
+	l.mu.Lock()
+	n := l.active
+	l.mu.Unlock()
+	if n >= l.Cfg.MaxRuns {
+		return fmt.Sprintf("%d of %d runs going", n, l.Cfg.MaxRuns)
+	}
+	if fs, err := l.workspace().Reg.List(); err == nil && len(fs) >= l.Cfg.FolderLimit() {
+		return fmt.Sprintf("%d run folders kept, limit %d: remove merged ones (iamhero runner folders)", len(fs), l.Cfg.FolderLimit())
+	}
+	if free, err := l.Doctor.FreeGB(l.Cfg.DataDir); err == nil && free < float64(l.Cfg.MinFreeGB) {
+		return fmt.Sprintf("%.0f GB free, keeping %d GB", free, l.Cfg.MinFreeGB)
+	}
+	return ""
+}
+
+// refresh takes the repo bindings, noGH and herdrSession from the config file; limits
+// and the data dir stay as serve started with them.
+func (l *Loop) refresh() {
+	if l.Reload == nil {
+		return
+	}
+	fresh, err := l.Reload()
+	if err != nil {
+		l.Log.Warn("reload config", zap.Error(err))
+		return
+	}
+	l.mu.Lock()
+	l.Cfg.Repos, l.Cfg.NoGH, l.Cfg.HerdrSession = fresh.Repos, fresh.NoGH, fresh.HerdrSession
+	l.mu.Unlock()
+}
+
+func (l *Loop) start(ctx context.Context, r *proto.Run) {
+	l.refresh()
+	if !runIDRe.MatchString(r.ID) || (r.Mode != model.ModeTest && r.Mode != model.ModeAuto && r.Mode != model.ModeHandsOn) {
+		l.Log.Warn("refusing a run it cannot do", zap.String("run", r.ID), zap.String("mode", r.Mode))
+		return // no report: the hub's deadline fails it
+	}
+	l.mu.Lock()
+	l.active++
+	l.mu.Unlock()
+	l.wg.Add(1)
+	go func() {
+		defer l.wg.Done()
+		defer func() { l.mu.Lock(); l.active--; l.mu.Unlock() }()
+		l.work(ctx, r)
+	}()
+}
+
+func (l *Loop) workspace() *Workspace {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.Work == nil {
+		l.Work = &Workspace{Cfg: l.Cfg, Reg: NewRegistry(l.Cfg.DataDir), Now: time.Now, Tokens: l.mirrorTokens()}
+	}
+	return l.Work
+}
+
+func exitCode(err error) int {
+	var ee *exec.ExitError
+	switch {
+	case err == nil:
+		return 0
+	case errors.As(err, &ee):
+		return ee.ExitCode()
+	}
+	return -1
+}
+
+func sleepCtx(ctx context.Context, d time.Duration) {
+	select {
+	case <-ctx.Done():
+	case <-time.After(d):
+	}
+}
+
+// trimReason keeps a reason within the hub's 300 characters.
+func trimReason(s string) string {
+	if len(s) > 300 {
+		return s[:297] + "..."
+	}
+	return s
+}
+
+// pullTokens is a hub that hands out read-only repo tokens (HERO-213).
+type pullTokens interface {
+	PullToken(ctx context.Context, runID, repo string) (string, error)
+}
+
+// mirrorTokens fetches mirrors with a read-only token when the hub client
+// has one (the real Client does); test hubs fall back to the push token.
+func (l *Loop) mirrorTokens() RepoTokens {
+	if p, ok := l.Hub.(pullTokens); ok {
+		return p.PullToken
+	}
+	return l.Hub.PushToken
+}

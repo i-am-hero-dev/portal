@@ -1,0 +1,156 @@
+package vault
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"strings"
+	"time"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+
+	"iamhero.dev/internal/audit"
+	"iamhero.dev/pkg/errx"
+	"iamhero.dev/pkg/tenant"
+	"iamhero.dev/pkg/utc"
+	"iamhero.dev/pkg/vaultlink"
+)
+
+// Service is the vault use cases: create, enroll, heartbeat, mint, usage.
+type Service struct {
+	store *Store
+	keys  *Keyring // nil: links are off (no signing key configured)
+	audit audit.Service
+	usage usageGuard // rate limit and repeat filter for usage reports
+}
+
+// New builds the service; keys may be nil (feature off), audit must be set.
+func New(store *Store, keys *Keyring, aud audit.Service) *Service {
+	return &Service{store: store, keys: keys, audit: aud}
+}
+
+// Enabled reports whether links can be minted.
+func (s *Service) Enabled() bool { return s.keys != nil }
+
+// List returns the current tenant's vaults.
+func (s *Service) List(ctx context.Context) ([]*Vault, error) { return s.store.List(ctx) }
+
+// Create adds a vault to the current tenant and returns its enroll code.
+func (s *Service) Create(ctx context.Context, name string) (*Vault, string, error) {
+	if !vaultlink.ValidName(name) {
+		return nil, "", errx.Validation("vault name: letters, digits, _ and -, up to 64, e.g. notes")
+	}
+	v := &Vault{ID: bson.NewObjectID(), TenantID: tenant.MustGet(ctx), Name: name, CreatedAt: utc.Now()}
+	if err := s.store.Insert(ctx, v); err != nil {
+		return nil, "", err
+	}
+	code, err := s.NewEnrollCode(ctx, name)
+	return v, code, err
+}
+
+// NewEnrollCode issues a fresh one-time code for an existing vault (machine
+// moved or reinstalled). Enrolling with it replaces the old source token.
+func (s *Service) NewEnrollCode(ctx context.Context, name string) (string, error) {
+	v, err := s.store.ByName(ctx, name)
+	if err != nil {
+		return "", err
+	}
+	code := rand.Text()
+	if err := s.store.SetEnrollCode(ctx, v.ID, hashSecret(code), utc.Now().Add(EnrollTTL)); err != nil {
+		return "", err
+	}
+	return code, nil
+}
+
+// SetDisabled turns a vault off or on.
+func (s *Service) SetDisabled(ctx context.Context, name string, disabled bool) error {
+	v, err := s.store.ByName(ctx, name)
+	if err != nil {
+		return err
+	}
+	return s.store.SetDisabled(ctx, v.ID, disabled)
+}
+
+// Enrolled is what a machine gets for a valid enroll code.
+type Enrolled struct {
+	VaultID string `json:"vault_id"`
+	Name    string `json:"name"`
+	Token   string `json:"token"`
+}
+
+// Enroll spends a code and returns the new source token (shown once).
+func (s *Service) Enroll(ctx context.Context, code string) (*Enrolled, error) {
+	token := "ihv_" + rand.Text() + rand.Text()
+	v, err := s.store.Enroll(ctx, hashSecret(strings.TrimSpace(code)), hashSecret(token), utc.Now())
+	if err != nil {
+		return nil, errx.NotFound("enroll code is invalid, used or expired; create a new one")
+	}
+	return &Enrolled{VaultID: v.ID.Hex(), Name: v.Name, Token: token}, nil
+}
+
+// BeatIn is a heartbeat from a proxy.
+type BeatIn struct {
+	BaseURL   string    `json:"base_url"`
+	Version   string    `json:"version"`
+	StartedAt time.Time `json:"started_at"`
+	Healthy   bool      `json:"healthy"`
+	Files     int       `json:"files"`
+}
+
+// BeatOut tells the proxy who it is and which keys to trust.
+type BeatOut struct {
+	VaultID string            `json:"vault_id"`
+	Name    string            `json:"name"`
+	Keys    map[string]string `json:"keys"`
+}
+
+// Heartbeat records that the machine behind token is alive.
+func (s *Service) Heartbeat(ctx context.Context, token string, in BeatIn) (*BeatOut, error) {
+	v, err := s.byToken(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	base, err := checkBaseURL(in.BaseURL)
+	if err != nil {
+		return nil, err
+	}
+	// The URL is pinned by the first heartbeat after enroll: links are sent
+	// there, so a stolen source token must not be able to move them to
+	// another host. Moving the proxy = a new code in Profile and enroll.
+	if v.BaseURL != "" && v.BaseURL != base {
+		return nil, errx.Conflict("base_url differs from the one this source was enrolled with; issue a new code in Profile → Vaults and run files-proxy enroll again")
+	}
+	hb := Heartbeat{At: utc.Now(), Version: trim(in.Version, 64), StartedAt: in.StartedAt, Healthy: in.Healthy, Files: in.Files}
+	if err := s.store.SaveBeat(ctx, v.ID, base, hb); err != nil {
+		return nil, err
+	}
+	out := &BeatOut{VaultID: v.ID.Hex(), Name: v.Name, Keys: map[string]string{}}
+	if s.keys != nil {
+		out.Keys = s.keys.Public()
+	}
+	return out, nil
+}
+
+func (s *Service) byToken(ctx context.Context, token string) (*Vault, error) {
+	if !strings.HasPrefix(token, "ihv_") {
+		return nil, errx.Unauthorized("vault source token required")
+	}
+	v, err := s.store.ByToken(ctx, hashSecret(token))
+	if err != nil {
+		return nil, errx.Unauthorized("vault source token is unknown or the vault is disabled")
+	}
+	return v, nil
+}
+
+func hashSecret(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
+func trim(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
+}

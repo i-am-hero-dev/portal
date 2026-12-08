@@ -1,0 +1,214 @@
+package views
+
+import (
+	"fmt"
+
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// TaskSheet is the side sheet: Activity (compact schedule from the GTD
+// panel + the activity log), Agent, Debug — switched by tabs. The whole
+// fragment swaps (#task-sheet).
+templ TaskSheet(d SheetData) {
+	<div id="task-sheet" hx-get={ fmt.Sprintf("/tasks/%s/sheet?tab=%s", d.TaskID, d.Tab) } hx-trigger={ sheetTrigger(d.Tab, d.TaskID) } hx-swap="outerHTML">
+		<nav class="t-stabs border-t-0" aria-label="Task details">
+			@sheetTab(d, "activity", "Activity")
+			@sheetTab(d, "agent", "Agent")
+			if len(d.Sessions) > 0 {
+				@sheetTab(d, "sessions", "Sessions")
+			}
+			@sheetTab(d, "assistant", "Assistant")
+			@sheetTab(d, "debug", "Debug")
+		</nav>
+		if d.Tab == "assistant" {
+			<div hx-get={ fmt.Sprintf("/tasks/%s/assistant", d.TaskID) } hx-trigger="load" hx-swap="outerHTML">
+				<p class="t-empty">loading…</p>
+			</div>
+		} else if d.Tab == "agent" {
+			@agentPane(d)
+		} else if d.Tab == "sessions" {
+			@sessionsPane(d)
+		} else if d.Tab == "debug" {
+			<div class="t-kv">
+				for _, r := range d.Debug {
+					<span class="t-kv-l">{ r.Label }</span>
+					<span class="tabular-nums break-all">{ r.Value }</span>
+				}
+			</div>
+			<div class="t-h">
+				<h3>Raw JSON</h3>
+				<span class="flex-1"></span>
+				<button type="button" class="t-chip t-s-out hover:text-foreground" aria-label="Copy raw JSON" onclick="var b=this;navigator.clipboard.writeText(document.getElementById('task-raw').textContent).then(function(){b.textContent='COPIED';b.nextElementSibling.textContent='copied'},function(){b.textContent='FAILED';b.nextElementSibling.textContent='copy failed'}).finally(function(){setTimeout(function(){b.textContent='COPY'},1500)})">COPY</button>
+				<span class="sr-only" aria-live="polite"></span>
+			</div>
+			<pre id="task-raw" class="t-raw">{ d.Raw }</pre>
+		} else {
+			<div id="gtd-panel" hx-get={ fmt.Sprintf("/tasks/%s/gtd/summary", d.TaskID) } hx-trigger="load" hx-swap="innerHTML" aria-live="polite">
+				<p class="px-3 py-2 text-muted-foreground">loading schedule…</p>
+			</div>
+			@ActivityLog(d)
+		}
+	</div>
+}
+
+// ActivityLog is the log part of the Activity tab. It refreshes itself
+// (changes on the page, and server push for agent work done over MCP)
+// without touching the schedule above it, which may be in edit mode.
+templ ActivityLog(d SheetData) {
+	<div id="task-log" hx-get={ fmt.Sprintf("/tasks/%s/sheet?tab=activity&part=log", d.TaskID) } hx-trigger={ "gtd-changed from:body, task-changed from:body, fresh-refresh, " + pushTriggers(d.TaskID) + ", " + offlinePoll } hx-swap="outerHTML">
+		<div class="t-h">
+			<h3>Activity</h3>
+			<span class="flex-1"></span>
+			@components.FreshDot("log", "#task-log")
+		</div>
+		if len(d.Events) == 0 {
+			<p class="t-empty">nothing yet</p>
+		} else {
+			<ol class="t-ev-list" aria-label="Activity, newest first">
+				for _, e := range d.Events {
+					<li class="t-ev">
+						<time class="t-ev-ts tabular-nums" datetime={ e.At.UTC().Format("2006-01-02T15:04:05Z") } title={ e.At.UTC().Format("2006-01-02 15:04:05 UTC") }>{ eventTime(e) }</time>
+						<span class={ "min-w-0", templ.KV("break-words", e.Tip == ""), templ.KV("t-ev-1", e.Tip != "") } title={ e.Tip }>
+							<span class={ "t-ev-src", templ.KV("text-[var(--t-cyan)]", e.Agent), templ.KV("text-muted-foreground", !e.Agent) }>
+								if e.Agent {
+									<span aria-hidden="true">◆ </span>
+								}
+								{ e.Source }
+							</span>
+							{ " " + e.Text }
+						</span>
+					</li>
+				}
+			</ol>
+		}
+	</div>
+}
+
+templ sheetTab(d SheetData, tab, label string) {
+	if d.Tab == tab {
+		<span id={ "stab-" + tab } class="t-stab-on" aria-current="page" tabindex="-1">{ label }</span>
+	} else {
+		<button
+			id={ "stab-" + tab }
+			type="button"
+			hx-get={ fmt.Sprintf("/tasks/%s/sheet?tab=%s", d.TaskID, tab) }
+			hx-target="#task-sheet"
+			hx-swap="outerHTML"
+		>{ label }</button>
+	}
+}
+
+// agentPane is the Agent tab: liveness, lease, what the agent does now,
+// heartbeat strip, the event feed and agent notes. Sections without data are
+// not rendered; a task nobody touched shows one dim line.
+templ agentPane(d SheetData) {
+	{{ a := d.Agent }}
+	<div class="t-h">
+		<h3>Agent</h3>
+		<span class="flex-1"></span>
+		@components.FreshDot("agent", "#task-sheet")
+	</div>
+	if !a.Claimed && a.Live == nil && a.Now == nil {
+		<p class="t-empty" title="Agents claim through MCP claim_task and renew it as a heartbeat">not claimed by an agent</p>
+	}
+	if a.Live != nil {
+		<div class="t-kv">
+			<span class="t-kv-l">agent</span>
+			@LiveLine(*a.Live)
+		</div>
+	}
+	if a.Now != nil {
+		<div class="t-h"><h3>Now</h3></div>
+		<div class="t-kv">
+			<span class="t-kv-l">{ nowLabel(*a.Now) }</span>
+			<span class="min-w-0 flex-1" title={ feedTitle(*a.Now) }><span class="t-clamp2">@feedText(*a.Now) <span class="text-muted-foreground tabular-nums">{ " · " + a.Now.Ago + " ago" }</span></span></span>
+			if a.Prompt != nil {
+				<span class="t-kv-l">prompt</span>
+				<span class="min-w-0 flex-1" title={ a.Prompt.Summary }><span class="t-clamp2">{ a.Prompt.Summary } <span class="text-muted-foreground tabular-nums">{ " · " + a.Prompt.Ago + " ago" }</span></span></span>
+			}
+		</div>
+	}
+	if a.Claimed {
+		<div class="t-h">
+			<h3>Claim</h3>
+			<span class="flex-1"></span>
+			if a.Active {
+				<span class="t-chip t-s-ink">CLAIMED</span>
+			} else {
+				<span class="t-chip t-s-amber">EXPIRED</span>
+			}
+		</div>
+		<div class="t-kv">
+			<span class="t-kv-l">by</span>
+			<span class={ templ.KV("text-[var(--t-cyan)]", a.IsAgent) }>
+				if a.IsAgent {
+					<span aria-hidden="true">◆ </span>
+				}
+				{ a.Who }
+			</span>
+			<span class="t-kv-l">since</span>
+			<span class="tabular-nums">{ a.Since }</span>
+			<span class="t-kv-l">lease</span>
+			<span class="tabular-nums">{ a.Expires }</span>
+			<span class="t-kv-l">last beat</span>
+			<span class="tabular-nums">{ a.LastBeat }</span>
+		</div>
+	} else if a.LastBeat != "" {
+		<div class="t-kv">
+			<span class="t-kv-l">last beat</span>
+			<span class="tabular-nums">{ a.LastBeat }</span>
+		</div>
+	}
+	if a.Slots != nil {
+		<div class="t-h">
+			<h3>Heartbeat</h3>
+			<span class="text-muted-foreground" title="A green cell is a 5-minute slot with an agent event or a claim renewal">events and claim renewals · 5m cells</span>
+		</div>
+		<div class="t-hb" role="img" aria-label={ fmt.Sprintf("%d of %d five-minute slots in the last 2 hours had a heartbeat", countTrue(a.Slots), len(a.Slots)) }>
+			for _, on := range a.Slots {
+				<i class={ templ.KV("on", on) }></i>
+			}
+		</div>
+		<div class="t-hb-axis" aria-hidden="true"><span>2h ago</span><span>1h</span><span>now</span></div>
+	}
+	if a.Claimed {
+		<form hx-post={ fmt.Sprintf("/tasks/%s/sheet/release", d.TaskID) } hx-target="#task-sheet" hx-swap="outerHTML" hx-confirm="Release the claim? Another agent can then take the task." class="px-3 py-2">
+			@components.Button(components.ButtonProps{Type: "submit"}) {
+				Release claim
+			}
+		</form>
+	}
+	if len(a.Feed) > 0 {
+		<div class="t-h"><h3>Events</h3><span class="flex-1"></span><span class="text-muted-foreground">last { fmt.Sprint(len(a.Feed)) }</span></div>
+		<ol class="t-ev-list" aria-label="Agent events, newest first">
+			for _, e := range a.Feed {
+				<li class="t-ev">
+					<time class="t-ev-ts tabular-nums" datetime={ e.ISO }>{ e.Clock }</time>
+					<span class="t-ev-x" title={ feedTitle(e) }>@feedText(e)</span>
+				</li>
+			}
+		</ol>
+	}
+	if len(a.Notes) > 0 {
+		<div class="t-h"><h3>Agent notes</h3></div>
+		<ol class="t-ev-list">
+			for _, e := range a.Notes {
+				<li class="t-ev">
+					<time class="t-ev-ts tabular-nums" datetime={ e.At.UTC().Format("2006-01-02T15:04:05Z") }>{ eventTime(e) }</time>
+					<span class="min-w-0 break-words">
+						<span class={ "t-chip", templ.KV("t-s-red", e.Source == "blocker"), templ.KV("t-c-teal", e.Source != "blocker") }>{ e.Source }</span>
+						{ " " + e.Text }
+					</span>
+				</li>
+			}
+		</ol>
+	}
+}
+
+// feedText is "Bash  go test ./...": the tool in cyan, then its summary.
+templ feedText(r FeedRow) {
+	<span class="text-[var(--t-cyan)]">{ r.Tool }</span>
+	if r.Summary != "" {
+		{ " " + r.Summary }
+	}
+}

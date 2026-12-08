@@ -1,0 +1,111 @@
+package attachment
+
+import (
+	"fmt"
+	"html/template"
+)
+
+
+// Panel lists a task's or project's files: images as thumbnails, text and documents as
+// rows (text opens a preview in place). Pasting an image anywhere on the
+// task page uploads it too (static/js/app.js).
+templ Panel(v PanelView, items []*Attachment) {
+	<section id="task-attachments" class="t-panel mt-3" aria-labelledby="att-h" data-attach-url={ v.BaseURL }>
+		<div class="t-h">
+			<h2 id="att-h" tabindex="-1">{ v.Title }</h2>
+			<span class="text-muted-foreground tabular-nums">{ fmt.Sprint(len(items)) }</span>
+			<span class="hidden sm:inline text-muted-foreground truncate" title="images, .md/.txt/.csv/.json/.yaml, PDF and Office files up to 5 MB; paste works outside text fields">· paste a screenshot (⌘V) or add a file</span>
+			<span class="flex-1"></span>
+			<label class="t-chip t-s-out t-att-add cursor-pointer hover:text-foreground" title="Add files">
+				+ FILE
+				<input
+					type="file"
+					name="file"
+					accept={ Accept }
+					multiple
+					class="sr-only"
+					hx-post={ v.BaseURL }
+					hx-encoding="multipart/form-data"
+					hx-trigger="change"
+					hx-target="#task-attachments"
+					hx-swap="outerHTML"
+					data-att-status="File added"
+				/>
+			</label>
+		</div>
+		if v.ProjectFiles > 0 {
+			<a href={ templ.SafeURL(v.ProjectURL) } class="t-att-proj text-muted-foreground hover:text-foreground">
+				project files: { fmt.Sprint(v.ProjectFiles) } →
+			</a>
+		}
+		if imgs := byKind(items, KindImage); len(imgs) > 0 {
+			<ul class="t-att">
+				for _, a := range imgs {
+					<li>
+						<a href={ templ.SafeURL("/attachments/" + a.ID.Hex()) } target="_blank" rel="noopener" hx-boost="false" class="t-att-img">
+							<img src={ "/attachments/" + a.ID.Hex() } alt="" loading="lazy"/>
+						</a>
+						<p class="t-att-meta">
+							<span class="truncate" title={ a.Name }>{ a.Name }</span>
+							<span class="text-muted-foreground tabular-nums">{ sizeLabel(a.Size) } · { a.Author }</span>
+						</p>
+						@deleteButton(a)
+					</li>
+				}
+			</ul>
+		}
+		if files := notImages(items); len(files) > 0 {
+			<ul class="t-files">
+				for _, a := range files {
+					<li>
+						if a.Kind() == KindText {
+							<details class="t-file">
+								<summary>
+									@fileRow(a)
+								</summary>
+								<div class="t-file-body" hx-get={ "/attachments/" + a.ID.Hex() + "/preview" } hx-trigger="toggle from:closest details once" hx-swap="innerHTML">
+									<p class="t-empty">loading…</p>
+								</div>
+							</details>
+						} else {
+							<div class="t-file">
+								@fileRow(a)
+							</div>
+						}
+					</li>
+				}
+			</ul>
+		}
+	</section>
+}
+
+// fileRow: type badge, name, size and author, download and delete.
+templ fileRow(a *Attachment) {
+	<span class="t-file-row">
+		<span class="t-chip t-c-gray">{ a.Label() }</span>
+		<span class="truncate" title={ a.Name }>{ a.Name }</span>
+		<span class="text-muted-foreground tabular-nums whitespace-nowrap">{ sizeLabel(a.Size) } · { a.Author }</span>
+		<a href={ templ.SafeURL("/attachments/" + a.ID.Hex() + "?download=1") } hx-boost="false" class="t-chip t-s-out" aria-label={ "Download " + a.Name }>↓</a>
+		@deleteButton(a)
+	</span>
+}
+
+templ deleteButton(a *Attachment) {
+	<button type="button" class="t-att-del" hx-delete={ "/attachments/" + a.ID.Hex() } hx-target="#task-attachments" hx-swap="outerHTML" hx-confirm={ "Delete " + a.Name + "?" } data-att-status="File deleted" aria-label={ "Delete " + a.Name }>×</button>
+}
+
+// Preview is a text attachment's content: sanitized Markdown HTML (from
+// pkg/markdown.RenderToHTML only) or escaped plain text. hlTask/hlTarget
+// let static/js/highlight.js mark passages in a task's own file (empty for
+// project files: highlights belong to a task).
+templ Preview(html template.HTML, text, hlTask, hlTarget string) {
+	if html != "" {
+		<div class="message-content" data-hl-task={ hlTask } data-hl-target={ hlTarget }>
+			@templ.Raw(string(html))
+		</div>
+	} else if text != "" {
+		<pre class="t-file-pre" data-hl-task={ hlTask } data-hl-target={ hlTarget }>{ text }</pre>
+	} else {
+		<p class="t-empty">empty file</p>
+	}
+}

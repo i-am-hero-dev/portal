@@ -1,0 +1,97 @@
+package components
+
+// Layout renders the base HTML shell used by every page. It provides the DOCTYPE,
+// <head> with fonts/CSS/scripts, and a themed <body>. Pages inject content via children.
+templ Layout(props LayoutProps) {
+	<!DOCTYPE html>
+	<html lang="en" class="dark">
+		<head>
+			<meta charset="UTF-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+			<title>{ props.Title } - iamhero.dev</title>
+			if props.Description != "" {
+				<meta name="description" content={ props.Description }/>
+				<meta property="og:description" content={ props.Description }/>
+			}
+			if props.OGImage != "" {
+				<meta property="og:image" content={ props.OGImage }/>
+			}
+			<meta property="og:title" content={ props.Title + " - iamhero.dev" }/>
+			<meta property="og:type" content="website"/>
+			<!-- Favicon and app icons -->
+			<link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96"/>
+			<link rel="icon" type="image/svg+xml" href="/favicon.svg"/>
+			<link rel="shortcut icon" href="/favicon.ico"/>
+			<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"/>
+			<meta name="apple-mobile-web-app-title" content="I'm Hero"/>
+			<link rel="manifest" href="/site.webmanifest"/>
+			<!-- JetBrains Mono: the only UI font (terminal style) -->
+			<link rel="preconnect" href="https://fonts.googleapis.com"/>
+			<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+			<link
+				href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&display=swap"
+				rel="stylesheet"
+			/>
+			<!-- Compiled Tailwind CSS with design tokens -->
+			<link rel="stylesheet" href={ assetURL("/static/css/app.css") }/>
+			<!-- Build of this page load; app.js reloads boosted navigation after a deploy. -->
+			<meta name="app-version" content={ appVersion() }/>
+			<!-- Theme before first paint (no flash). The choice lives on the user
+			     profile; the "theme" cookie mirrors it (see auth/handlers/api/theme.go).
+			     system = follow the device, also when it switches at runtime. -->
+			<script>
+				(function() {
+					function saved() {
+						var m = document.cookie.match(/(?:^|; )theme=(system|light|dark)/);
+						if (m) return m[1];
+						try { return localStorage.getItem('theme') || 'system'; } catch (e) { return 'system'; }
+					}
+					var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+					function apply(t) {
+						var dark = t === 'dark' || (t === 'system' && (!mq || mq.matches));
+						document.documentElement.classList.toggle('dark', dark);
+						document.documentElement.dataset.themeChoice = t;
+						var b = document.querySelectorAll('[data-theme-label]');
+						for (var i = 0; i < b.length; i++) b[i].textContent = 'THEME: ' + (t === 'system' ? 'AUTO' : t.toUpperCase());
+					}
+					apply(saved());
+					if (mq && mq.addEventListener) mq.addEventListener('change', function() { if (saved() === 'system') apply('system'); });
+					document.addEventListener('DOMContentLoaded', function() { apply(saved()); });
+					// Boosted page changes swap the body: label the new THEME button too.
+					document.addEventListener('htmx:afterSettle', function() { apply(saved()); });
+					// Set a theme: cookie now (next paint), profile in the background.
+					window.setTheme = function(t) {
+						if (t !== 'system' && t !== 'light' && t !== 'dark') return;
+						document.cookie = 'theme=' + t + '; path=/; max-age=31536000; samesite=lax';
+						try { localStorage.removeItem('theme'); } catch (e) {}
+						apply(t);
+						fetch('/settings/theme', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'theme=' + t }).catch(function () {}); // the cookie already applies; the profile copy retries on the next change
+					};
+					// THEME button: cycle auto → light → dark → auto.
+					window.toggleTheme = function() {
+						window.setTheme({ system: 'light', light: 'dark', dark: 'system' }[saved()] || 'system');
+					};
+				})();
+			</script>
+			<!-- HTMX for hypermedia interactions — served from embedded static assets -->
+			<script src={ assetURL("/static/js/htmx.min.js") }></script>
+			<script src={ assetURL("/static/js/app.js") } defer></script>
+			<script src={ assetURL("/static/js/highlight.js") } defer></script>
+		</head>
+		<body class={ bodyClasses(props.BodyClass) } hx-boost="true">
+			{ children... }
+		</body>
+	</html>
+}
+
+// bodyClasses builds the <body> class string. The base classes apply the design
+// tokens (bg-background, text-foreground), the mono font and the squared-paper
+// background (t-grid). Extra classes from
+// BodyClass prop are appended for page-specific styling (e.g. centering on login).
+func bodyClasses(extra string) string {
+	base := "bg-background text-foreground min-h-screen font-sans antialiased t-grid"
+	if extra != "" {
+		return base + " " + extra
+	}
+	return base
+}

@@ -1,0 +1,80 @@
+package views
+
+import (
+	"fmt"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/project/model"
+)
+
+// ProjectDetailPage shows one project: its GTD settings as a label/value
+// grid, the description, and links to its tasks.
+templ ProjectDetailPage(p *model.Project) {
+	@layouts.Dashboard(p.Name) {
+		<nav aria-label="Breadcrumb" class="mb-2 text-muted-foreground">
+			<a href="/projects" class="inline-block py-1 hover:text-foreground">projects</a>
+			<span aria-hidden="true">›</span>
+			<span aria-current="page" class="text-foreground">{ p.Key }</span>
+		</nav>
+		<section class="t-panel max-w-[880px]" aria-labelledby="project-h">
+			<nav class="t-h t-crumbs" aria-label="Breadcrumb">
+				<a href={ templ.SafeURL("/projects/" + p.ID.Hex()) } class="t-crumb-prj" hx-boost="false" aria-label="Project page" title="Project page"></a>
+				<a href={ templ.SafeURL("/all?project=" + p.ID.Hex()) } class="t-crumb-key hover:text-foreground" aria-label={ "Tasks of project " + p.Key }><b>{ p.Key }</b></a>
+				<span class="flex-1"></span>
+				<a href={ templ.SafeURL(fmt.Sprintf("/projects/%s/settings/workflow", p.ID.Hex())) } class="t-chip t-s-out hover:text-foreground">WORKFLOW</a>
+				<a href={ templ.SafeURL(fmt.Sprintf("/projects/%s/settings/secrets", p.ID.Hex())) } class="t-chip t-s-out hover:text-foreground">RUN SECRETS</a>
+				<a href={ templ.SafeURL(fmt.Sprintf("/projects/%s/edit", p.ID.Hex())) } class="t-chip t-s-out hover:text-foreground">EDIT</a>
+				<button
+					type="button"
+					hx-delete={ fmt.Sprintf("/projects/%s", p.ID.Hex()) }
+					hx-confirm="Delete this project and all its tasks?"
+					class="t-chip t-s-out hover:text-destructive"
+				>DELETE</button>
+			</nav>
+			<div class="px-3 pt-2 pb-1"><h1 id="project-h" class="text-[15px] font-bold leading-snug">{ p.Name }</h1></div>
+			<div class="t-kv t-kv2">
+				<span class="t-kv-l">status</span>
+				<span><span class={ "t-chip", statusClass(p.EffectiveStatus()) }>{ statusText(p.EffectiveStatus()) }</span></span>
+				<span class="t-kv-l">type</span>
+				<span>{ typeLabel(p.EffectiveType()) }</span>
+				<span class="t-kv-l">area</span>
+				<span class={ templ.KV("text-muted-foreground", p.Area == "") }>{ orDash(p.Area) }</span>
+				<span class="t-kv-l">review</span>
+				<span class="tabular-nums">every { reviewEvery(p) }d · last { lastReviewed(p) }</span>
+				<span class="t-kv-l">created</span>
+				<span class="tabular-nums">{ p.CreatedAt.UTC().Format("2006-01-02") }</span>
+				<span class="t-kv-l">workflow</span>
+				<span>{ workflowLabel(p) }</span>
+			</div>
+			if p.Overview != "" {
+				<div class="px-3 py-2 border-b border-border">
+					<h2 class="t-label">overview <span class="text-muted-foreground tabular-nums">{ overviewUpdated(p) }</span></h2>
+					<div class="message-content break-words border-l-[3px] border-foreground pl-2.5">
+						@templ.Raw(descHTML(p.Overview))
+					</div>
+				</div>
+			}
+			<div class="px-3 py-2 border-b border-border">
+				<h2 class="t-label">description</h2>
+				if p.Description != "" {
+					<div class="message-content break-words border-l-[3px] border-foreground pl-2.5">
+						@templ.Raw(descHTML(p.Description))
+					</div>
+				} else {
+					<p class="text-muted-foreground">no description</p>
+				}
+			</div>
+			<div class="flex flex-wrap gap-2 px-3 py-2">
+				<a href={ templ.SafeURL("/next?project=" + p.ID.Hex()) } class="t-btn t-btn-pri">Next actions</a>
+				<a href={ templ.SafeURL("/tasks?projectID=" + p.ID.Hex()) } class="t-btn">All tasks</a>
+				<a href={ templ.SafeURL("/tasks/new?projectID=" + p.ID.Hex()) } class="t-btn">New task</a>
+			</div>
+		</section>
+		<div class="max-w-[880px]">
+			<p id="att-status" class="sr-only" role="status"></p>
+			<div id="task-attachments" hx-get={ fmt.Sprintf("/projects/%s/attachments", p.ID.Hex()) } hx-trigger="load" hx-swap="outerHTML"></div>
+			<div id="agent-sessions" hx-get={ fmt.Sprintf("/projects/%s/agent-sessions", p.ID.Hex()) } hx-trigger="load" hx-swap="outerHTML"></div>
+			<div id="agent-routes" hx-get={ fmt.Sprintf("/projects/%s/agent-routes", p.ID.Hex()) } hx-trigger="load" hx-swap="outerHTML"></div>
+		</div>
+	}
+}

@@ -1,0 +1,19 @@
+# Test databases of one agent run (HERO-163). Started by setup.sh as the
+# compose project $IAMHERO_RUN, so every run has its own containers and
+# volumes; ports are random on $IAMHERO_BIND (127.0.0.1, or for an agent run
+# the host's address on the container network) and written to .env.test.
+services:
+  mongo:
+    image: mongo:7
+    ports: ["${IAMHERO_BIND:-127.0.0.1}::27017"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ping:1})"]
+      interval: 2s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    ports: ["${IAMHERO_BIND:-127.0.0.1}::6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 30

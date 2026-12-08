@@ -1,0 +1,70 @@
+package views
+
+import "fmt"
+
+// TaskHead is the top of the task page: title, status/type/priority/
+// assignee and dates. It re-fetches itself when the task changes (an agent
+// moved it to review over MCP, a claim, a report), so an open page never
+// shows a stale status (HERO-320). The refresh waits while one of its
+// inline editors is open or focus is inside it, so a push cannot drop what
+// is being typed or throw a keyboard user to the top of the page.
+//
+// On the first page load the delivery line loads lazily; the refresh
+// (TaskHeadLive) renders it inline, so it is as fresh as the status and the
+// row never jumps.
+templ TaskHead(t TaskItem) {
+	@taskHead(t, nil, true)
+}
+
+// TaskHeadLive is the head as GET /tasks/:id/head serves it: the delivery
+// line rendered in place (nil: no record, nothing shown).
+templ TaskHeadLive(t TaskItem, d *DeliveryView) {
+	@taskHead(t, d, false)
+}
+
+templ taskHead(t TaskItem, d *DeliveryView, lazy bool) {
+	<div id="task-head" hx-get={ fmt.Sprintf("/tasks/%s/head", t.ID) } hx-trigger={ headTriggers(t.ID, "#task-head form, #task-head :focus") } hx-swap="outerHTML">
+			<div class="px-3 pt-2 pb-1">
+				@TaskTitleDisplay(t)
+			</div>
+			<div class="t-kv t-kv2" id="task-metadata">
+				<span class="t-kv-l">status</span>
+				<span>
+					@TaskStatusDisplay(t)
+					@TaskCloseControl(t)
+				</span>
+				<span class="t-kv-l">type</span>
+				<span>
+					@TaskTypeDisplay(t)
+				</span>
+				<span class="t-kv-l">priority</span>
+				<span>
+					@TaskPriorityDisplay(t)
+				</span>
+				<span class="t-kv-l">assignee</span>
+				<span class={ templ.KV("text-muted-foreground", t.AssigneeID == "") }>
+					if t.AssigneeID != "" {
+						{ t.AssigneeID }
+					} else {
+						unassigned
+					}
+				</span>
+			</div>
+			<!-- DATES | DELIVERY on one row, a vertical divider between them like
+			     STATUS | TYPE (HERO-243). Delivery loads lazily and renders nothing
+			     without a record, then dates takes the whole row. -->
+			<div class="t-when">
+				<div class="t-kv">
+					<span class="t-kv-l">dates</span>
+					<span>
+						@TaskDates(t)
+					</span>
+				</div>
+				if lazy {
+					<div id="task-delivery" hx-get={ fmt.Sprintf("/tasks/%s/delivery", t.ID) } hx-trigger="load" hx-swap="outerHTML"></div>
+				} else {
+					@DeliveryFragment(d)
+				}
+			</div>
+	</div>
+}

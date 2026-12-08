@@ -1,0 +1,116 @@
+package views
+
+import (
+	"iamhero.dev/internal/shared/views/components"
+	"encoding/json"
+	"fmt"
+)
+
+// ReferenceTab renders the full references tab content (list + form).
+templ ReferenceTab(references []ReferenceItem, taskID string) {
+	@ReferenceList(references, taskID)
+	@ReferenceForm(taskID)
+}
+
+// ReferenceList renders the list of external references for a task.
+templ ReferenceList(references []ReferenceItem, taskID string) {
+	<div id="reference-list">
+		if len(references) == 0 {
+			<p class="t-empty px-0">no links yet — add a GitHub, Jira or Slack URL below</p>
+		} else {
+			<ul class="t-list border border-border">
+				for _, r := range references {
+					@referenceEntry(r, taskID)
+				}
+			</ul>
+		}
+	</div>
+}
+
+// referenceEntry renders a single external reference with source badge, label, and URL.
+templ referenceEntry(r ReferenceItem, taskID string) {
+	<li class="t-wh">
+		<div class="min-w-0">
+			<p class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+				@sourceTypeBadge(r.SourceType)
+				if r.ExtractedKey != "" {
+					<b class="tabular-nums">{ r.ExtractedKey }</b>
+				}
+				if r.Label != "" {
+					<span class="text-muted-foreground">&mdash; { r.Label }</span>
+				}
+			</p>
+			<a
+				href={ httpsURL(r.URL) }
+				target="_blank"
+				rel="noopener noreferrer"
+				hx-boost="false"
+				class="block truncate text-[var(--t-cyan-text)] hover:underline"
+			>{ r.URL }</a>
+			<span class="text-muted-foreground block">{ r.TimeAgo }</span>
+		</div>
+		<div class="t-wh-act">
+			@components.Button(components.ButtonProps{Kind: components.KindDanger, Attrs: templ.Attributes{"hx-delete": fmt.Sprintf("/tasks/%s/references", taskID), "hx-vals": referenceDeleteVals(r.URL), "hx-target": "#task-tabs", "hx-swap": "innerHTML", "hx-confirm": "Remove this reference?"}}) {
+				Remove
+			}
+		</div>
+	</li>
+}
+
+// sourceTypeBadge renders a colored chip for the reference source type.
+templ sourceTypeBadge(sourceType string) {
+	switch sourceType {
+		case "jira":
+			<span class="t-chip t-c-violet">JIRA</span>
+		case "github-issue":
+			<span class="t-chip t-c-gray">GH</span>
+		case "slack":
+			<span class="t-chip t-c-green">SLACK</span>
+		default:
+			<span class="t-chip t-s-out">LINK</span>
+	}
+}
+
+// referenceDeleteVals safely JSON-encodes the URL for use in hx-vals,
+// preventing JSON injection if the URL contains special characters.
+func referenceDeleteVals(url string) string {
+	b, err := json.Marshal(map[string]string{"url": url})
+	if err != nil {
+		// Fallback: json.Marshal on map[string]string should never fail,
+		// but return a safe empty object rather than discarding the error.
+		return `{"url":""}`
+	}
+	return string(b)
+}
+
+// ReferenceForm renders the URL + label input form for adding a reference.
+templ ReferenceForm(taskID string) {
+	<form
+		hx-post={ fmt.Sprintf("/tasks/%s/references", taskID) }
+		hx-target="#task-tabs"
+		hx-swap="innerHTML"
+		class="mt-3"
+	>
+		<div class="flex flex-wrap gap-2">
+			<input
+				type="url"
+				name="url"
+				required
+				placeholder="https://..."
+				aria-label="Reference URL"
+				class="t-in flex-[2_1_14rem] min-w-0"
+			/>
+			<input
+				type="text"
+				name="label"
+				maxlength="200"
+				placeholder="label (optional)"
+				aria-label="Reference label"
+				class="t-in flex-[1_1_9rem] min-w-0"
+			/>
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit", Class: "disabled:opacity-50 shrink-0", Attrs: templ.Attributes{"hx-disabled-elt": "this"}}) {
+				Add reference
+			}
+		</div>
+	</form>
+}

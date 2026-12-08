@@ -1,0 +1,68 @@
+package assistant
+
+import "iamhero.dev/internal/shared/views/components"
+
+// Panel is the Assistant tab: the conversation and the message box.
+// Streaming answers are appended by static/js/app.js (textContent only);
+// when a turn ends the panel is re-rendered here with safe markdown.
+templ Panel(d PanelData) {
+	<div id="assistant" class="t-asst" data-assistant-url={ "/tasks/" + d.TaskID + "/assistant" }>
+		<div class="t-h"><h3>Assistant</h3><span class="text-muted-foreground t-trunc">· knows this task, acts through iamhero tools</span></div>
+		if !d.Enabled {
+			<p class="t-empty">the assistant is not configured</p>
+		} else {
+			<ol class="t-asst-log" aria-live="polite" aria-label="Conversation">
+				for _, m := range d.Messages {
+					@messageLine(m)
+				}
+			</ol>
+			<form class="t-asst-ask" data-assistant-form method="post" enctype="multipart/form-data" action={ "/tasks/" + d.TaskID + "/assistant" } hx-boost="false">
+				<label for={ "asst-" + d.TaskID } class="sr-only">Message to the assistant</label>
+				<textarea id={ "asst-" + d.TaskID } name="message" rows="2" maxlength="4000" placeholder="ask or tell…"></textarea>
+				@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+					Send
+				}
+				<div class="t-asst-files">
+					<label class="t-chip t-asst-attach" for={ "asst-files-" + d.TaskID }>+ FILE</label>
+					<input id={ "asst-files-" + d.TaskID } class="sr-only" type="file" name="file" multiple data-paste-files data-max-files="4" data-max-total="5242880" data-hint="screenshots, PDF, text · up to 4 · 5 MB total · ⌘/Ctrl ↵ sends" aria-describedby={ "asst-files-hint-" + d.TaskID } accept="image/*,.pdf,.txt,.md,.csv,.json,.yaml,.yml"/>
+					<button type="button" class="t-chip t-paste-touch" data-paste-clipboard={ "asst-files-" + d.TaskID }>⎘ PASTE</button>
+					<span id={ "asst-files-hint-" + d.TaskID } class="text-muted-foreground" role="status" aria-live="polite">screenshots, PDF, text · up to 4 · 5 MB total · ⌘/Ctrl ↵ sends</span>
+				</div>
+			</form>
+		}
+	</div>
+}
+
+templ messageLine(m *Message) {
+	switch m.Role {
+		case RoleUser:
+			<li class="t-asst-me">
+				if m.Text != "" {
+					<span class="t-asst-txt">{ m.Text }</span>
+				}
+				if len(m.Files) > 0 {
+					<span class="t-asst-att">
+						for _, f := range m.Files {
+							<a href={ templ.SafeURL("/attachments/" + f.ID.Hex()) } target="_blank" rel="noopener noreferrer" hx-boost="false" title={ f.Name }>
+								if f.IsImage() {
+									<img src={ "/attachments/" + f.ID.Hex() } alt={ f.Name }/>
+								} else {
+									▤ { f.Name }
+								}
+							</a>
+						}
+					</span>
+				}
+			</li>
+		case RoleTool:
+			<li class="t-asst-tool"><b>{ m.Tool }</b> { m.Input }</li>
+		case RoleError:
+			<li class="t-asst-err" role="alert">{ m.Text }</li>
+		default:
+			if m.Text != "" {
+				<li class="t-asst-ai message-content">
+					@templ.Raw(renderMD(m.Text))
+				</li>
+			}
+	}
+}

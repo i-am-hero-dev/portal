@@ -1,0 +1,29 @@
+package views
+
+import "fmt"
+
+// PlanApprovalSuccess renders the success panel after plan approval.
+templ PlanApprovalSuccess(parentTaskKey string, createdKeys []string) {
+	<section class="t-panel" aria-labelledby="plan-approved-h" role="status">
+		<div class="t-h">
+			<h1 id="plan-approved-h">Plan approved</h1>
+			<span class="t-chip t-s-green">DONE</span>
+			<span class="flex-1"></span>
+			<span class="text-muted-foreground tabular-nums">{ fmt.Sprintf("%d tasks created for %s", len(createdKeys), parentTaskKey) }</span>
+		</div>
+		if len(createdKeys) > 0 {
+			<ul class="t-list">
+				for _, key := range createdKeys {
+					<li class="t-wh">
+						<a href={ templ.SafeURL(fmt.Sprintf("/tasks/%s", key)) } class="font-bold tabular-nums hover:underline">{ key }</a>
+					</li>
+				}
+			</ul>
+		}
+		<div class="flex flex-wrap gap-2 px-3 py-2 border-t border-border">
+			<a href={ templ.SafeURL(fmt.Sprintf("/tasks/%s", parentTaskKey)) } class="t-btn t-btn-pri">
+				View parent task
+			</a>
+		</div>
+	</section>
+}

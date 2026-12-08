@@ -1,0 +1,72 @@
+# The whole app from source in Docker (HERO-321): databases, Temporal, the
+# hub (web on :3000) and the waiter (background jobs).
+#
+#   docker compose -f docker-compose.selfhost.yml up -d --build
+#   open http://localhost:3000  ("Try the demo", or a magic link: in
+#   development the sign-in link is printed in `docker compose logs hub`)
+#
+# Ports differ from docker-compose.yml (dev services for `make run`), so both
+# can run side by side. APP_ENV=development: for a real server set
+# APP_ENV=production, a 32-byte ENCRYPTION_KEY and APP_BASE_URL (see
+# AGENTS.md, "Deploying your own").
+x-app-env: &app-env
+  APP_ENV: ${APP_ENV:-development}
+  APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY:-change-me-32-byte-key-for-aes256}
+  MONGO_URI: mongodb://mongo:27017
+  MONGO_DATABASE: iamhero
+  REDIS_URI: redis://redis:6379
+  TEMPORAL_HOST: temporal:7233
+
+services:
+  mongo:
+    image: mongo:7
+    volumes: [mongo_data:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ping:1})"]
+      interval: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    volumes: [redis_data:/data]
+
+  # Dev server: workflow history is in memory and lost on restart. For a
+  # real server point TEMPORAL_HOST at a persistent Temporal instead.
+  temporal:
+    image: temporalio/temporal:1.9.1
+    command: ["server", "start-dev", "--ip", "0.0.0.0"]
+    ports: ["127.0.0.1:8091:8233"]   # Temporal UI
+
+  # Migrations and seed data; runs once before the hub starts.
+  seed:
+    build: { context: ., dockerfile: docker/Dockerfile.selfhost }
+    image: iamhero-selfhost
+    command: ["seed"]
+    environment: *app-env
+    depends_on:
+      mongo: { condition: service_healthy }
+
+  hub:
+    image: iamhero-selfhost
+    command: ["hub"]
+    environment: *app-env
+    ports: ["${HUB_PORT:-3000}:3000"]
+    depends_on:
+      seed: { condition: service_completed_successfully }
+      redis: { condition: service_started }
+      temporal: { condition: service_started }
+    restart: unless-stopped
+
+  waiter:
+    image: iamhero-selfhost
+    command: ["waiter"]
+    environment: *app-env
+    depends_on:
+      seed: { condition: service_completed_successfully }
+      temporal: { condition: service_started }
+    restart: unless-stopped
+
+volumes:
+  mongo_data:
+  redis_data:

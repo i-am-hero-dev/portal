@@ -1,0 +1,208 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+import pushviews "iamhero.dev/internal/push/views"
+
+import "iamhero.dev/internal/apps/assets/layouts"
+
+// ProfilePage: account details form, theme, linked sign-in methods and
+// sign-out, as terminal panels.
+templ ProfilePage(data ProfileData) {
+	@layouts.Dashboard("Profile") {
+		<div class="max-w-[640px] grid grid-cols-[minmax(0,1fr)] gap-3">
+			<div id="profile-form-container">
+				@ProfileForm(data)
+			</div>
+			<section class="t-panel" aria-labelledby="theme-h">
+				<div class="t-h"><h2 id="theme-h">Theme</h2><span class="text-muted-foreground truncate">· saved to profile</span><span id="theme-status" class="sr-only" role="status"></span></div>
+				<div class="t-kv">
+					<label for="theme-select">theme</label>
+					<select id="theme-select" onchange="setTheme(this.value); document.getElementById('theme-status').textContent = 'theme saved: ' + this.value">
+						<option value="system" selected?={ data.Theme == "" || data.Theme == "system" }>auto — follow the device</option>
+						<option value="light" selected?={ data.Theme == "light" }>light</option>
+						<option value="dark" selected?={ data.Theme == "dark" }>dark</option>
+					</select>
+				</div>
+			</section>
+			<section class="t-panel" aria-labelledby="accounts-h">
+				<div class="t-h"><h2 id="accounts-h">Sign-in methods</h2></div>
+				<ul class="t-list">
+					for _, p := range data.Providers {
+						<li class="t-wh">
+							<span>{ p.Name }</span>
+							<span class="t-wh-act">
+								if p.Linked {
+									<span class="t-chip t-s-green">CONNECTED</span>
+								} else {
+									<a href={ templ.SafeURL("/auth/" + p.Name) } hx-boost="false" class="t-btn" aria-label={ "Link " + p.Name }>Link</a>
+								}
+							</span>
+						</li>
+					}
+				</ul>
+			</section>
+			@SessionsPanel(data.Sessions)
+			@pushviews.PanelLoader()
+			@VaultsPanel(data.Vaults)
+			<section class="t-panel" aria-labelledby="approve-h">
+				<div class="t-h"><h2 id="approve-h">Approve a sign-in</h2></div>
+				<div class="flex items-center justify-between gap-2 px-3 py-2">
+					<span class="text-muted-foreground">let another browser in: scan its QR code or type its code</span>
+					<a href="/approve" class="t-btn min-h-11" data-testid="approve-link">Approve</a>
+				</div>
+			</section>
+			<section class="t-panel">
+				<form action="/auth/logout" method="POST" hx-boost="false" class="flex items-center justify-between px-3 py-2" aria-label="Sign out">
+					<span class="text-muted-foreground">signed in on this device</span>
+					@components.Button(components.ButtonProps{Type: "submit", Kind: components.KindDanger}) {
+						Sign out
+					}
+				</form>
+			</section>
+		</div>
+	}
+}
+
+// ProfileForm is the editable account form (swapped on save).
+templ ProfileForm(data ProfileData) {
+	<section class="t-panel" aria-labelledby="profile-h">
+		<div class="t-h">
+			<h1 id="profile-h">Profile</h1>
+			<span class="text-muted-foreground truncate">{ data.Email }</span>
+		</div>
+		if data.Saved {
+			<p class="px-3 py-1 border-b border-border" role="status"><span class="t-chip t-s-green">SAVED</span></p>
+		}
+		<form hx-put="/auth/profile" hx-target="#profile-form-container" hx-swap="innerHTML">
+			<div class="t-kv">
+				<label for="displayName">name</label>
+				<input type="text" id="displayName" name="displayName" value={ data.DisplayName } maxlength="100"/>
+				<label for="bio">bio</label>
+				<textarea id="bio" name="bio" maxlength="500" rows="3" class="py-1.5 w-full bg-transparent border-0 outline-none resize-y">{ data.Bio }</textarea>
+				<label for="avatarURL">avatar</label>
+				<input type="url" id="avatarURL" name="avatarURL" value={ data.AvatarURL } placeholder="https://…"/>
+				<span class="t-kv-l">email</span>
+				<span><label for="emailNotifications" class="flex items-center gap-2 min-h-[44px] cursor-pointer"><input type="checkbox" id="emailNotifications" name="emailNotifications" checked?={ data.EmailNotifications } class="h-4 w-4 accent-primary"/> send me notifications</label></span>
+				<label for="digestFrequency">digest</label>
+				<select id="digestFrequency" name="digestFrequency">
+					<option value="none" selected?={ data.DigestFrequency == "none" || data.DigestFrequency == "" }>none</option>
+					<option value="daily" selected?={ data.DigestFrequency == "daily" }>daily</option>
+					<option value="weekly" selected?={ data.DigestFrequency == "weekly" }>weekly</option>
+				</select>
+			</div>
+			<div class="flex justify-end px-3 py-2">
+				@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+					Save
+				}
+			</div>
+		</form>
+	</section>
+}
+
+// ProfileFormSuccess re-renders the form with the "saved" line.
+templ ProfileFormSuccess(data ProfileData) {
+	@ProfileForm(withSaved(&data))
+}
+
+// SessionsPanel lists where the account is signed in. Revoke deletes the
+// session; that browser is signed out on its next request.
+templ SessionsPanel(rows []SessionRow) {
+	if len(rows) > 0 {
+		<section class="t-panel" aria-labelledby="sessions-h" id="sessions">
+			<div class="t-h"><h2 id="sessions-h">Sessions</h2><span class="text-muted-foreground tabular-nums">{ itoa(len(rows)) }</span><span class="hidden sm:inline text-muted-foreground truncate">· browsers signed in to this account</span></div>
+			<ul class="t-list">
+				for _, r := range rows {
+					<li class="t-wh" data-testid="session-row">
+						<div class="min-w-0">
+							<p class="break-words"><b>{ r.Label }</b> <span class="text-muted-foreground">{ r.IP }</span></p>
+							<p class="flex flex-wrap gap-1 items-center mt-0.5">
+								if r.Current {
+									<span class="t-chip t-s-green">THIS DEVICE</span>
+								}
+								<span class="t-chip t-c-gray">{ r.Method }</span>
+								for _, a := range r.Areas {
+									<span class="t-chip t-c-blue" title="limited to this area">{ a } only</span>
+								}
+								<span class="text-muted-foreground tabular-nums">· signed in { r.Created } · last seen { r.LastSeen } · ends { r.Expires } UTC</span>
+							</p>
+						</div>
+						<div class="t-wh-act">
+							@components.Button(components.ButtonProps{Kind: components.KindDanger, Attrs: templ.Attributes{"hx-delete": "/auth/sessions/" + r.ID, "hx-target": "closest li", "hx-swap": "outerHTML", "hx-confirm": revokeConfirm(r.Label, r.Current), "aria-label": "Revoke session " + r.Label}}) {
+								Revoke
+							}
+						</div>
+					</li>
+				}
+			</ul>
+		</section>
+	}
+}
+
+// VaultsPanel lists the user's vaults and the files-proxy machine serving
+// each (HERO-117/125/127). The header row adds one; a new or renewed enroll
+// code is shown once, with a copy button. Errors and the code sit in a
+// live region, so screen readers announce them after the htmx swap.
+templ VaultsPanel(d VaultsData) {
+	<section class="t-panel" aria-labelledby="vaults-h" id="vaults">
+		<div class="t-h t-h-form">
+			<h2 id="vaults-h">Vaults</h2>
+			<span class="text-muted-foreground tabular-nums">{ itoa(len(d.Rows)) }</span>
+			<a href="/help/files-proxy" class="t-chip t-s-out hover:text-foreground" title="How to install files-proxy on a machine with your files">GUIDE</a>
+			<form hx-post="/profile/vaults" hx-target="#vaults" hx-swap="outerHTML" class="t-h-add">
+				<label for="vault-name" class="sr-only">New vault name</label>
+				<input id="vault-name" type="text" name="name" value={ d.Name } placeholder="+ add a vault, e.g. studio" required pattern="[A-Za-z0-9][A-Za-z0-9_-]{0,63}" title="letters, digits, _ and -, up to 64; starts with a letter or digit" class="t-in" aria-label="New vault name"/>
+				<button type="submit" class="t-chip t-s-out hover:text-foreground" aria-label="Add vault">+</button>
+			</form>
+		</div>
+		<div role="status" aria-live="polite">
+			if d.Error != "" {
+				<p class="t-form-error">{ d.Error }</p>
+			}
+			if d.Code != "" {
+				<div class="px-3 py-2" data-testid="vault-enroll">
+					<p>Run this on the machine that holds the <b>{ d.CodeFor }</b> files within 15 min. The code works once and is shown only now:</p>
+					<div class="flex items-start gap-2 mt-1">
+						<code id="vault-enroll-cmd" class="t-raw block select-all text-[12px] break-all flex-1">files-proxy enroll { d.Code } --hub { d.HubURL }</code>
+						@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-copy-from": "vault-enroll-cmd", "aria-label": "Copy the enroll command"}}) {
+							COPY
+						}
+					</div>
+				</div>
+			}
+		</div>
+		if len(d.Rows) == 0 {
+			<p class="t-empty">none: add one above, then follow the <a href="/help/files-proxy">install guide</a></p>
+		} else {
+			<ul class="t-list">
+				for _, r := range d.Rows {
+					<li class="t-wh" data-testid="vault-row">
+						<div class="min-w-0">
+							<p class="break-words"><b>{ r.Name }</b> <span class="text-muted-foreground">{ r.Host }</span></p>
+							<p class="flex flex-wrap gap-1 items-center mt-0.5">
+								<span class={ vaultChip(r.State) }>{ vaultStateLabel(r.State) }</span>
+								if r.Outdated {
+									<a href="/help/files-proxy" class="t-chip t-s-amber" title="this machine runs an older files-proxy; see Update in the guide">UPDATE</a>
+								}
+								<span class="text-muted-foreground tabular-nums">{ r.Detail }</span>
+							</p>
+						</div>
+						<div class="t-wh-act flex gap-1">
+							@components.Button(components.ButtonProps{Attrs: templ.Attributes{"hx-post": "/profile/vaults/" + r.Name + "/code", "hx-target": "#vaults", "hx-swap": "outerHTML", "title": "The machine moved or was reinstalled: a new one-time code; enrolling with it replaces the old machine", "aria-label": "New enroll code for " + r.Name}}) {
+								New code
+							}
+							if r.State == "disabled" {
+								@components.Button(components.ButtonProps{Attrs: templ.Attributes{"hx-post": "/profile/vaults/" + r.Name + "/enable", "hx-target": "#vaults", "hx-swap": "outerHTML", "aria-label": "Enable " + r.Name}}) {
+									Enable
+								}
+							} else {
+								@components.Button(components.ButtonProps{Kind: components.KindDanger, Attrs: templ.Attributes{"hx-post": "/profile/vaults/" + r.Name + "/disable", "hx-target": "#vaults", "hx-swap": "outerHTML", "hx-confirm": "Disable " + r.Name + "? Its links stop opening and the machine is refused until you enable it.", "aria-label": "Disable " + r.Name}}) {
+									Disable
+								}
+							}
+						</div>
+					</li>
+				}
+			</ul>
+		}
+	</section>
+}

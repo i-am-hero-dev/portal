@@ -1,0 +1,48 @@
+# Run recipe of iamhero.dev (HERO-163). Hooks run on the runner's host from
+# a snapshot of this folder on the default branch; a run's own edits to it
+# are never executed. See docs in DEFINITION_OF_DONE.md (HERO-163).
+setup:
+  run: ./setup.sh
+  timeout: 5m
+check:
+  run: grep -q MONGODB_URI "$IAMHERO_FOLDER/.env.test"
+teardown:
+  run: ./teardown.sh
+  timeout: 2m
+# What the runner checks after the agent, before the push (HERO-285). Runs
+# in the verify-go container (no network, the host's module cache
+# read-only). templ runs at the version pinned in go.mod; go.sum is put back
+# because `go run -mod=mod` adds the generator's own sums to it.
+verify:
+  # Check config the agent may not change on its branch.
+  protect:
+    - .golangci.yml
+  generate:
+    - cp go.sum /tmp/go.sum && go run -mod=mod github.com/a-h/templ/cmd/templ generate && cp /tmp/go.sum go.sum
+    # The built stylesheet, with the same pinned tailwind as `make css`
+    # (HERO-282): agents never hand-edit static/css/app.css.
+    - tailwindcss -i internal/apps/assets/css/app.css -o static/css/app.css --minify
+  commands:
+    - go build ./...
+    - go vet ./...
+    # Tests that need MongoDB in Docker skip themselves here (no Docker,
+    # HERO-287); CI and make test run them.
+    - go test -short -count=1 ./...
+    - golangci-lint run ./...
+    # Linux binaries for the browser check below (bin/ is not tracked).
+    - go build -o bin/hub ./cmd/hub && go build -o bin/seed ./cmd/seed
+  image: iamhero/verify-go:2
+  max_tries: 6
+  timeout: 20m
+  # The running app in a browser (HERO-303): docker-compose-ui.yaml (Mongo,
+  # Redis, the hub from bin/) under the runner's override, on an internal
+  # Docker network. It signs in as the seeded demo user first (POST /demo,
+  # HERO-306), so the pages behind sign-in are checked too.
+  browser:
+    compose: docker-compose-ui.yaml
+    service: hub
+    port: 3000
+    ready: /login
+    login:
+      post: /demo
+    pages: [/today, /inbox, /t/HOME-1, /login]

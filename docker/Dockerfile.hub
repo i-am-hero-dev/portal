@@ -1,0 +1,28 @@
+# Stage 1: Dependencies
+FROM golang:1.27-alpine AS deps
+WORKDIR /app
+COPY go.mod go.sum ./
+RUN go mod download
+
+# Stage 2: Build
+FROM deps AS build
+COPY . .
+ARG GIT_BRANCH=unknown
+ARG GIT_COMMIT=unknown
+ARG BUILD_DATE=unknown
+RUN CGO_ENABLED=0 go build \
+    -ldflags "-s -w \
+    -X iamhero.dev/pkg/version.GitBranch=${GIT_BRANCH} \
+    -X iamhero.dev/pkg/version.GitCommit=${GIT_COMMIT} \
+    -X iamhero.dev/pkg/version.BuildDate=${BUILD_DATE}" \
+    -o /hub ./cmd/hub
+
+# Stage 5: Runtime
+FROM alpine:3.20 AS runtime
+RUN apk --no-cache add ca-certificates && \
+    addgroup -S appgroup && adduser -S appuser -G appgroup
+COPY --from=build /hub /usr/local/bin/hub
+USER appuser
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=3s CMD wget --spider -q http://localhost:3000/healthz || exit 1
+ENTRYPOINT ["hub"]

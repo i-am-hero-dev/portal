@@ -1,0 +1,94 @@
+package views
+
+import (
+	"iamhero.dev/internal/shared/views/components"
+	"fmt"
+
+	"iamhero.dev/internal/task/model"
+)
+
+// LinkPanel lists a task's links (where it came from, what to read first).
+// An empty list is only the header row with the add action; the add form
+// opens from the "+ LINK" chip (a native <details>, no script). Everything
+// from the stored links is escaped by templ; an href is emitted only for
+// http(s), obsidian and vault: links, anything else is shown as plain text.
+templ LinkPanel(d LinkPanelData) {
+	<section id="task-links" class="t-panel mt-3" aria-labelledby="links-h">
+		<details class="t-link-add">
+			<summary class="t-h">
+				<h2 id="links-h">Links</h2>
+				<span class="text-muted-foreground tabular-nums">{ fmt.Sprint(len(d.Links)) }</span>
+				<span class="flex-1"></span>
+				<span class="t-chip t-s-out t-link-plus">+ LINK</span>
+			</summary>
+			@linkForm(d.TaskID)
+		</details>
+		if len(d.Links) > 0 {
+			<ul class="t-links">
+				for _, l := range d.Links {
+					<li class="t-link-row">
+						<span class={ linkChipClass(l.Kind) }>{ linkKindLabel(l.Kind) }</span>
+						if linkSafe(l.URL) {
+							if linkExternal(l.URL) {
+								<a href={ linkHref(d.TaskID, l.URL) } target="_blank" rel="noopener noreferrer" hx-boost="false" class="t-link-a" title={ l.URL }>{ linkLabel(l) }</a>
+							} else {
+								<a href={ linkHref(d.TaskID, l.URL) } hx-boost="false" class="t-link-a" title={ l.URL }>{ linkLabel(l) }</a>
+							}
+						} else {
+							<span class="t-link-a" title="blocked: unsupported link scheme">{ linkLabel(l) }</span>
+						}
+						if l.Shared > 1 {
+							<a href={ linkSharedHref(l.Key) } class="t-link-shared" title="Tasks that share this link, done ones too">≡ { linkSharedLabel(l.Shared) }</a>
+						}
+						if l.Pending {
+							<span class="t-chip t-s-amber" title="An agent added this link; agents cannot open it until you confirm">PENDING</span>
+							<!-- The post is on the form, so hx-disabled-elt "find button" disables Confirm while it runs. -->
+							<form class="contents" hx-post={ linkConfirmPath(d.TaskID, l.Index) } hx-target="#task-links" hx-swap="outerHTML" hx-disabled-elt="find button">
+								<input type="hidden" name="url" value={ l.URL }/>
+								@components.Button(components.ButtonProps{Kind: components.KindOK, Size: components.SizeSM, Type: "submit", Attrs: templ.Attributes{"aria-label": "Confirm: let agents open " + linkLabel(l)}}) {
+									Confirm
+								}
+							</form>
+						}
+						<button
+							type="button"
+							class="t-link-del"
+							hx-delete={ linkDeletePath(d.TaskID, l.Index) }
+							hx-vals={ linkDeleteVals(l.URL) }
+							hx-target="#task-links"
+							hx-swap="outerHTML"
+							hx-confirm="Remove this link?"
+							aria-label={ "Remove link " + linkLabel(l) }
+						>×</button>
+						if l.Note != "" {
+							<p class="t-link-note">{ l.Note }</p>
+						}
+					</li>
+				}
+			</ul>
+		}
+	</section>
+}
+
+// linkForm is the add form: kind, title, url, note. A rejected URL comes
+// back as 422 and app.js shows the message at the top of this form.
+templ linkForm(taskID string) {
+	<form
+		class="t-link-form"
+		hx-post={ "/tasks/" + taskID + "/links" }
+		hx-target="#task-links"
+		hx-swap="outerHTML"
+	>
+		<select name="kind" class="t-in" aria-label="Link kind">
+			for _, k := range model.LinkKinds {
+				<option value={ k } selected?={ k == model.LinkOther }>{ k }</option>
+			}
+		</select>
+		<input type="text" name="title" maxlength="200" placeholder="title (optional)" aria-label="Link title" class="t-in"/>
+		<input type="url" name="url" required maxlength="2000" placeholder="https:// or obsidian://" aria-label="Link URL" class="t-in t-link-url"/>
+		<input type="text" name="note" maxlength="500" placeholder="note (optional)" aria-label="Link note" class="t-in t-link-notein"/>
+		@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit", Class: "disabled:opacity-50", Attrs: templ.Attributes{"hx-disabled-elt": "this"}}) {
+			Add
+		}
+	</form>
+}

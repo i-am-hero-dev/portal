@@ -1,0 +1,302 @@
+package layouts
+
+import (
+	"strconv"
+
+	"iamhero.dev/pkg/demomode"
+
+	"iamhero.dev/pkg/areascope"
+
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// Dashboard is the app chrome in the terminal style (docs/mockups/terminal.html):
+// a top bar with the inbox capture box, the navigation panels on the left,
+// the page in the centre column and a status bar with the working hotkeys.
+// The navigation is an htmx fragment (/gtd/sidebar) so counts and the
+// active page are filled in by the server and refreshed on "gtd-changed".
+// On phones the panels collapse into a strip of tabs under the top bar.
+templ Dashboard(title string) {
+	@components.Layout(components.LayoutProps{Title: title, IsAuthenticated: true}) {
+		<!-- Opens the live-update stream (static/js/app.js); only signed-in pages render it. -->
+		<span hidden data-live-stream></span>
+		@DemoBanner()
+		<a href="#main" class="t-skip">Skip to content</a>
+		<header class="t-top">
+			<a href="/today" class="t-brand-link">@components.Brand()</a>
+			@captureForm("quick-capture", "capture-status")
+			<div class="t-top-right">
+				if sc := areascope.From(ctx); sc != nil {
+					<!-- A sign-in limited to areas (approved from another device): say so, always visible. -->
+					<span class="t-chip t-s-amber" title="This sign-in sees only these areas" data-testid="scope-chip">{ scopeChipText(sc.Areas) }</span>
+				}
+				@FeedbackButton()
+				<button type="button" onclick="toggleTheme()" class="t-chip t-s-out" title="Theme: switch between auto, light and dark" data-theme-label>THEME</button>
+			</div>
+		</header>
+		@FeedbackDialog()
+		if area := areascope.Focus(ctx); area != "" {
+			if key := areascope.OutsideFocus(ctx); key != "" {
+				@FocusBarOutside(key, area)
+			} else {
+				@FocusBar(area)
+			}
+		}
+		<div class="md:hidden" id="gtd-strip" hx-preserve="true" hx-get="/gtd/sidebar?variant=strip" hx-trigger="load, gtd-changed from:body, gtd-nav from:body, fresh-refresh, every 5m [window.iamStreamOff]" hx-swap="innerHTML">
+			@SidebarStrip(StaticSidebarFor(ctx))
+		</div>
+		<div class="t-wrap">
+			<aside class="t-side hidden md:grid gap-3 content-start" id="gtd-sidebar" hx-preserve="true" hx-get="/gtd/sidebar" hx-trigger="load, gtd-changed from:body, gtd-nav from:body, fresh-refresh, every 5m [window.iamStreamOff]" hx-swap="innerHTML">
+				@SidebarNav(StaticSidebarFor(ctx))
+			</aside>
+			<main id="main" tabindex="-1" class="t-main min-w-0">
+				{ children... }
+			</main>
+		</div>
+		<footer class="t-status">
+			<span><kbd class="t-kbd">J</kbd> <kbd class="t-kbd">K</kbd> move</span>
+			<span><kbd class="t-kbd">X</kbd> done</span>
+			<span><kbd class="t-kbd">F</kbd> flag</span>
+			<span><kbd class="t-kbd">I</kbd> capture</span>
+			<span class="hidden sm:inline"><kbd class="t-kbd">/</kbd> search</span>
+			<span class="hidden sm:inline"><kbd class="t-kbd">G</kbd> <kbd class="t-kbd">C</kbd> contexts</span>
+			<span class="hidden lg:inline"><kbd class="t-kbd">1</kbd>-<kbd class="t-kbd">7</kbd> views</span>
+			<span id="capture-status" role="status" aria-live="polite" class="t-status-msg"></span>
+		</footer>
+	}
+}
+
+// captureForm adds a line to the inbox from any page; the result is
+// announced in the status bar (statusID).
+templ captureForm(inputID, statusID string) {
+	<form class="t-capture" hx-post="/inbox" hx-swap="none" data-capture={ statusID }>
+		<label for={ inputID } class="t-fill">INBOX ›</label>
+		<input id={ inputID } name="content" type="text" required placeholder="capture a thought…" autocomplete="off" data-hotkey="i"/>
+	</form>
+}
+
+// SidebarNav renders the desktop navigation as terminal panels.
+templ SidebarNav(d SidebarData) {
+	@navPanel("Views", d.Main)
+	@contextsPanel(d.Contexts, d.ContextsMore)
+	if len(d.Areas) > 0 {
+		@areasPanel(d)
+	} else if len(d.Projects) > 0 {
+		@projectsPanel(d.Projects)
+	}
+	if len(d.Perspectives) > 0 {
+		@navPanel("Perspectives", d.Perspectives)
+	}
+	@navPanel("Settings", d.Settings)
+}
+
+// areasPanel lists active projects grouped by area. The focused area is
+// open; with a focus set the other areas are closed and dimmed. Each open
+// group ends with a button that focuses the views on it.
+templ areasPanel(d SidebarData) {
+	<section class="t-panel">
+		<h2 class="t-h"><b>Areas</b><a href="/areas" class="t-chip t-s-out ml-auto hover:text-foreground" aria-label="Edit areas">EDIT</a></h2>
+		for _, g := range d.Areas {
+			<details class={ "t-area", templ.KV("t-area-dim", g.Dim) } open?={ !g.Dim }>
+				<summary>
+					<span class={ "t-sw", g.Class } aria-hidden="true"></span>
+					<span class="truncate">{ g.Name }</span>
+					<span class="tabular-nums text-muted-foreground">{ strconv.Itoa(len(g.Projects)) }</span>
+				</summary>
+				<nav class="t-nav" aria-label={ g.Name }>
+					for _, p := range g.Projects {
+						@projectRow(p)
+					}
+				</nav>
+				if g.Area != "" && !g.Focused {
+					<button type="button" class="t-area-focus" hx-post="/settings/focus" hx-vals={ focusVals(g.Area) } hx-swap="none">focus on { g.Name }</button>
+				}
+			</details>
+		}
+	</section>
+}
+
+// projectsPanel is the flat Projects panel (users without areas).
+templ projectsPanel(projects []ProjectLink) {
+	<section class="t-panel">
+		<h2 class="t-h"><b>Projects</b><a href="/projects" class="t-chip t-s-out ml-auto hover:text-foreground" aria-label="All projects">ALL</a></h2>
+		<nav class="t-nav" aria-label="Projects">
+			for _, p := range projects {
+				@projectRow(p)
+			}
+		</nav>
+	</section>
+}
+
+// projectRow: key badge, progress bar, percent. A single-action list never
+// finishes, so it shows how many actions are open instead. The name is in
+// the tooltip and the accessible name: the narrow column has no room for it.
+templ projectRow(p ProjectLink) {
+	<a
+		href={ templ.SafeURL(p.Href) }
+		title={ p.Name }
+		aria-label={ projectLabel(p) }
+		if p.Active {
+			aria-current="page"
+		}
+	>
+		<span class="t-inv">{ p.Key }</span>
+		if p.List {
+			<span class="text-muted-foreground">· list</span>
+			<span class="t-n tabular-nums text-muted-foreground">{ strconv.Itoa(p.Progress.Open) }</span>
+		} else {
+			<span class="t-seg" aria-hidden="true">
+				for i := 0; i < 10; i++ {
+					<i class={ templ.KV("on", i < p.Progress.Segs()) }></i>
+				}
+			</span>
+			<span class="t-n tabular-nums text-muted-foreground">{ strconv.Itoa(p.Progress.Percent()) }%</span>
+		}
+	</a>
+}
+
+// contextsPanel lists the busiest contexts with a colour swatch and the
+// available count (HERO-317: a flat top list); more > 0 adds a "+N more"
+// row to the contexts page, so the cut is visible. The depth and HOLD
+// branches serve rows built with NewContextLink.
+templ contextsPanel(ctxs []ContextLink, more int) {
+	if len(ctxs) > 0 {
+		<section class="t-panel">
+			<h2 class="t-h"><b>Contexts</b><a href="/contexts" class="t-chip t-s-out ml-auto hover:text-foreground" aria-label="All contexts">ALL</a></h2>
+			<nav class="t-nav" aria-label="Contexts">
+				for _, c := range ctxs {
+					<a
+						href={ templ.SafeURL(c.Href) }
+						title={ c.Key }
+						class={ templ.KV("t-sub", c.Depth > 0), templ.KV("opacity-60", c.OnHold) }
+						if c.Depth > 1 {
+							style={ "padding-left:" + strconv.Itoa(10+18*c.Depth) + "px" }
+						}
+						if c.Active {
+							aria-current="page"
+						}
+					>
+						if c.Depth == 0 {
+							<span class={ "t-sw", c.Class } aria-hidden="true"></span>
+						}
+						<span class="truncate">{ c.Label }</span>
+						if c.OnHold {
+							<span class="t-n t-chip t-c-yellow">HOLD</span>
+						} else {
+							<span class="t-n tabular-nums">{ strconv.Itoa(c.Count) }</span>
+						}
+					</a>
+				}
+				if more > 0 {
+					<a href="/contexts" title="All contexts">
+						<span class="truncate">{ "+" + strconv.Itoa(more) + " more" }</span>
+					</a>
+				}
+			</nav>
+		</section>
+	}
+}
+
+// FocusBar says that the views are filtered to one area, with a way back.
+// Rendered by Dashboard under the top bar while a focus is set.
+templ FocusBar(area string) {
+	<div class="t-fbar" role="status">
+		<span class="t-chip t-c-blue">FOCUS</span>
+		<b class="truncate">{ area }</b>
+		<span class="hidden sm:inline text-muted-foreground truncate">· other areas are hidden from the views; the inbox is shared</span>
+		<button type="button" class="t-chip t-s-out ml-auto" hx-post="/settings/focus" hx-vals={ focusVals("") } hx-swap="none">SHOW ALL</button>
+	</div>
+}
+
+// FocusBarOutside is the bar on a project page whose project lies outside
+// the focus: its tasks are shown anyway, the bar says why the rest of the
+// app looks different.
+templ FocusBarOutside(project, area string) {
+	<div class="t-fbar" role="status">
+		<span class="t-chip t-c-blue">FOCUS</span>
+		<b class="min-w-0 whitespace-normal break-words py-1 leading-tight sm:truncate sm:whitespace-nowrap" title={ project + " is outside the focus " + area }>{ project } is outside the focus { area }</b>
+		<button type="button" class="t-chip t-s-out ml-auto" hx-post="/settings/focus" hx-vals={ focusVals("") } hx-swap="none">SHOW ALL</button>
+	</div>
+}
+
+templ navPanel(title string, links []NavLink) {
+	<section class="t-panel">
+		<h2 class="t-h">
+			<b>{ title }</b>
+			if title == "Views" {
+				<span class="ml-auto">@components.FreshDot("sidebar", "#gtd-sidebar")</span>
+			}
+		</h2>
+		<nav class="t-nav" aria-label={ title }>
+			for _, l := range links {
+				@navLink(l)
+			}
+		</nav>
+	</section>
+}
+
+// SidebarStrip renders the phone navigation as a scrollable row of tabs.
+templ SidebarStrip(d SidebarData) {
+	<div class="t-strip-w">
+	<nav class="t-strip" aria-label="Views">
+		for _, list := range [][]NavLink{d.Main, d.Perspectives, d.Settings} {
+			for _, l := range list {
+				<a
+					href={ templ.SafeURL(l.Href) }
+					if l.Active {
+						aria-current="page"
+					}
+				>
+					{ l.Label }
+					if l.Count > 0 {
+						{ " " + strconv.Itoa(l.Count) }
+					}
+				</a>
+			}
+		}
+		<a href="/contexts">contexts</a>
+		<a href="/projects">projects</a>
+		<!-- Phones have no sidebar: focus is switched here (FocusBar's SHOW
+		     ALL turns it off). -->
+		for _, g := range d.Areas {
+			if g.Area != "" && !g.Focused {
+				<button type="button" hx-post="/settings/focus" hx-vals={ focusVals(g.Area) } hx-swap="none" aria-label={ "Focus on " + g.Name }>◎ { g.Name }</button>
+			}
+		}
+		<!-- The top bar hides these on phones, so the strip carries them. -->
+		<button type="button" onclick="toggleTheme()" title="Theme: switch between auto, light and dark" data-theme-label>Theme</button>
+		<!-- Sign out lives on the profile page; phones reach it through here. -->
+		if !demomode.Active(ctx) {
+			<a href="/profile">profile</a>
+		}
+	</nav>
+	<!-- Beside the scrolling row, not in it: a tiny dot must not sit among the 44px tap targets. -->
+	@components.FreshDot("strip", "#gtd-strip")
+	</div>
+}
+
+templ navLink(l NavLink) {
+	<a
+		href={ templ.SafeURL(l.Href) }
+		if l.Active {
+			aria-current="page"
+		}
+	>
+		if l.Key != "" {
+			<span class="t-k" aria-hidden="true">{ l.Key }</span>
+		}
+		<span class="truncate">{ l.Label }</span>
+		if l.Count > 0 {
+			@countBadge(l)
+		}
+	</a>
+}
+
+// countBadge: a plain number, or a red fill when it needs attention.
+templ countBadge(l NavLink) {
+	if l.Alert {
+		<span class="t-n t-chip t-s-red tabular-nums">{ strconv.Itoa(l.Count) }</span>
+	} else {
+		<span class="t-n tabular-nums">{ strconv.Itoa(l.Count) }</span>
+	}
+}

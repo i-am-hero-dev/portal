@@ -1,0 +1,39 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+import "fmt"
+
+// CommentForm renders the comment input form with HTMX submission.
+templ CommentForm(taskID string) {
+	<form
+		hx-post={ fmt.Sprintf("/tasks/%s/comments", taskID) }
+		hx-target="#comment-list"
+		hx-swap="innerHTML"
+		hx-on::after-request="if(event.detail.successful) this.reset()"
+		class="mt-2"
+	>
+		<label for={ "comment-" + taskID } class="sr-only">New comment</label>
+		<textarea
+			id={ "comment-" + taskID }
+			name="body"
+			required
+			minlength="1"
+			maxlength="10000"
+			rows="3"
+			placeholder="add a comment… (markdown)"
+			class="t-in t-in-area w-full resize-y"
+		></textarea>
+		<div class="flex justify-end mt-2">
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit", Class: "disabled:opacity-50", Attrs: templ.Attributes{"hx-disabled-elt": "this"}}) {
+				Comment
+			}
+		</div>
+	</form>
+}
+
+// CommentTab renders the full comments tab content (list + form).
+templ CommentTab(comments []CommentItem, taskID string) {
+	@CommentList(comments, taskID)
+	@CommentForm(taskID)
+}

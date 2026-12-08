@@ -1,0 +1,154 @@
+// Package handlers serves the runner endpoints: pairing (public, the
+// machine has no credentials yet), the runner API (runner token) and the
+// Settings → Runners page (browser session).
+package handlers
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"iamhero.dev/internal/runner/service"
+
+	"github.com/gofiber/fiber/v3"
+	"go.uber.org/zap"
+
+	"iamhero.dev/internal/runner"
+	"iamhero.dev/internal/runner/model"
+	"iamhero.dev/internal/runner/proto"
+	"iamhero.dev/pkg/actor"
+	"iamhero.dev/pkg/tenant"
+)
+
+// Handler serves the runner endpoints.
+type Handler struct {
+	svc  runner.Service
+	runs runner.RunService
+	// endpoints: model endpoints of projects (HERO-158), optional.
+	endpoints *service.Endpoints
+	// leaseWait is how long an empty lease call is held (long poll).
+	leaseWait time.Duration
+	baseURL   string
+	log       *zap.Logger
+	// taskKeys: task states for the sweep (HERO-168), optional.
+	taskKeys TaskKeys
+	// prs: PR states of tasks for the sweep (HERO-168 review), optional.
+	prs TaskPRStates
+	// defaults: projects' run defaults (HERO-196), optional.
+	defaults *service.RunDefaults
+	// logs: the output tail of runs (HERO-167), optional.
+	logs runner.RunLogService
+	// secrets: run secrets sealed for the leasing runner (HERO-166), optional.
+	secrets SecretSource
+	// secretMark records runs that got secrets (HERO-267).
+	secretMark SecretMarker
+	// verifyTpls: the tenant's verify templates (HERO-285), optional.
+	verifyTpls VerifyTemplates
+}
+
+// New creates the handler. baseURL is the public hub URL, for the approval
+// link the CLI prints.
+func New(svc runner.Service, baseURL string, log *zap.Logger) *Handler {
+	return &Handler{svc: svc, baseURL: strings.TrimRight(baseURL, "/"), log: log, leaseWait: proto.LeaseWaitSeconds * time.Second}
+}
+
+// RegisterPublicRoutes registers pairing and the runner API. It must run
+// before the session and API token middlewares: the runner sends its own
+// bearer token, which the API token middleware would refuse.
+func (h *Handler) RegisterPublicRoutes(app fiber.Router) {
+	app.Post(proto.PathPair, h.pair)
+	app.Post(proto.PathPairPoll, h.pairPoll)
+	api := app.Group(strings.TrimSuffix(proto.APIPrefix, "/"), h.auth)
+	api.Post("/hello", h.hello)
+	h.registerRunAPI(api)
+}
+
+func (h *Handler) pair(c fiber.Ctx) error {
+	var req proto.PairRequest
+	if err := c.Bind().JSON(&req); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid request body")
+	}
+	st, err := h.svc.StartPairing(c.Context(), req.Name, req.Host, c.IP())
+	if errors.Is(err, runner.ErrRateLimited) {
+		return fiber.NewError(fiber.StatusTooManyRequests, err.Error())
+	}
+	if err != nil {
+		return err
+	}
+	return c.Status(fiber.StatusCreated).JSON(proto.PairResponse{
+		Code: FormatCode(st.Code), Secret: st.Secret,
+		URL:       h.baseURL + "/settings/runners", // no code in the link: the owner types it (HERO-263)
+		ExpiresIn: int(model.PairingTTL.Seconds()), Interval: 2,
+	})
+}
+
+func (h *Handler) pairPoll(c fiber.Ctx) error {
+	var req proto.PollRequest
+	if err := c.Bind().JSON(&req); err != nil || req.Secret == "" {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid request body")
+	}
+	p, err := h.svc.PollPairing(c.Context(), req.Secret)
+	if errors.Is(err, runner.ErrPairNotFound) {
+		// Expired, unknown or already collected: the machine starts again.
+		return fiber.NewError(fiber.StatusGone, "pairing expired")
+	}
+	if err != nil {
+		return err
+	}
+	out := proto.PollResponse{State: p.State, Token: p.Token}
+	if p.Runner != nil {
+		out.RunnerID, out.Name = p.Runner.ID.Hex(), p.Runner.Name
+	}
+	return c.JSON(out)
+}
+
+type runnerCtxKey struct{}
+
+// auth resolves the runner token and puts the runner's tenant and an actor
+// into the context, so the run endpoints (step 3) work like any tenant route.
+func (h *Handler) auth(c fiber.Ctx) error {
+	header := c.Get(fiber.HeaderAuthorization)
+	plain, ok := strings.CutPrefix(header, "Bearer ")
+	if !ok {
+		return runner.ErrInvalidToken
+	}
+	r, err := h.svc.Authenticate(c.Context(), strings.TrimSpace(plain))
+	if err != nil {
+		return err
+	}
+	ctx := tenant.Set(c.Context(), r.TenantID)
+	ctx = actor.Set(ctx, actor.Actor{ID: r.ID.Hex(), Type: actor.TypeAgent, Name: "runner " + r.Name})
+	c.SetContext(context.WithValue(ctx, runnerCtxKey{}, r))
+	return c.Next()
+}
+
+// FromContext returns the runner that authenticated the request.
+func FromContext(ctx context.Context) *model.Runner {
+	r, _ := ctx.Value(runnerCtxKey{}).(*model.Runner)
+	return r
+}
+
+func (h *Handler) hello(c fiber.Ctx) error {
+	r := FromContext(c.Context())
+	var st model.Status
+	if err := c.Bind().JSON(&st); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid request body")
+	}
+	if err := h.svc.Hello(c.Context(), r, &st); err != nil {
+		return err
+	}
+	rm, err := h.svc.TakeRemove(c.Context(), r)
+	if err != nil {
+		return err
+	}
+	return c.JSON(proto.HelloResponse{RunnerID: r.ID.Hex(), Name: r.Name, Protocol: model.ProtocolVersion, Remove: rm, Closed: h.closedTasks(c.Context(), st.Folders), PRs: h.prStates(c.Context(), st.Folders)})
+}
+
+// FormatCode shows a code as XXXX-XXXX.
+func FormatCode(code string) string {
+	if len(code) != 8 {
+		return code
+	}
+	return code[:4] + "-" + code[4:]
+}

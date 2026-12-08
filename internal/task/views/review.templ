@@ -1,0 +1,71 @@
+package views
+
+import "iamhero.dev/internal/task/model"
+
+// reviewCard is the newest review (verdict, findings, what was checked)
+// with the earlier ones folded under it (HERO-225). A task can have many:
+// other reviewers, rounds after fixes. Nothing when there is none.
+templ reviewCard(rs []ReviewView) {
+	if len(rs) > 0 {
+		{{ r := rs[0] }}
+		<section class="t-panel t-rep t-rev mt-3" aria-labelledby="review-h">
+			<div class="t-rep-h">
+				<h2 id="review-h">Review</h2>
+				<span class={ "t-chip", verdictClass(r.Verdict) }>{ verdictLabel(r.Verdict) }</span>
+				<span class={ templ.KV("text-[var(--t-cyan-text)]", r.IsAgent) }>
+					if r.IsAgent {
+						<span aria-hidden="true">◆ </span>
+					}
+					{ r.Author }
+				</span>
+				<time class="text-muted-foreground tabular-nums" datetime={ r.ISO } title={ r.TimeAgo }>{ r.At }</time>
+			</div>
+			<p class="t-rep-sum">{ r.Summary }</p>
+			if len(r.Points) > 0 {
+				<div class="t-blk">
+					<h3>points</h3>
+					@reviewPoints(r.Points)
+				</div>
+			}
+			@reportBlock("checked", "t-blk-ver", r.Checked)
+			@reportBlock("not checked", "t-blk-left", r.NotChecked)
+			if len(rs) > 1 {
+				<details class="t-older">
+					<summary>{ earlierReviews(rs[1:]) }</summary>
+					<ol class="t-ev-list">
+						for _, e := range rs[1:] {
+							<li class="t-ev">
+								<time class="t-ev-ts tabular-nums" datetime={ e.ISO } title={ e.TimeAgo }>{ e.At }</time>
+								<span class="min-w-0 break-words">
+									<span class={ "t-chip", verdictClass(e.Verdict) }>{ verdictLabel(e.Verdict) }</span>
+									{ " " + e.Author + ": " + e.Summary }
+									if len(e.Points) > 0 {
+										@reviewPoints(e.Points)
+									}
+								</span>
+							</li>
+						}
+					</ol>
+				</details>
+			}
+		</section>
+	}
+}
+
+// reviewPoints is the numbered findings list of a review.
+templ reviewPoints(ps []model.ReviewPoint) {
+	<ol class="t-rev-pts">
+		for _, p := range ps {
+			<li>
+				<span class={ "t-chip", severityClass(p.Severity) }>{ p.Severity }</span>
+				if p.Where != "" {
+					<span class="text-muted-foreground">{ p.Where }:</span>
+				}
+				<span>{ p.What }</span>
+				if p.Fix != "" {
+					<span class="text-muted-foreground">→ { p.Fix }</span>
+				}
+			</li>
+		}
+	</ol>
+}

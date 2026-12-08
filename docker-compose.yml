@@ -1,0 +1,28 @@
+services:
+  mongodb:
+    image: mongo:7
+    ports:
+      - "27117:27017"
+    volumes:
+      - mongodb_data:/data/db
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6389:6379"
+    volumes:
+      - redis_data:/data
+
+  # Temporal dev server (single binary, in-memory, built-in UI on 8090).
+  # Workflow history is lost on restart — fine for local dev. The former
+  # auto-setup image rejected DB=sqlite and never started.
+  temporal:
+    image: temporalio/temporal:1.9.1
+    command: ["server", "start-dev", "--ip", "0.0.0.0"]
+    ports:
+      - "7243:7233"
+      - "8090:8233"
+
+volumes:
+  mongodb_data:
+  redis_data:
