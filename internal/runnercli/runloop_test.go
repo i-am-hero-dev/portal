@@ -94,6 +94,19 @@ func runUntil(t *testing.T, l *Loop, cond func() bool) {
 	require.NoError(t, <-done)
 }
 
+// compact folds repeats of one state in a row into one: while a run is being
+// prepared the loop re-reports "preparing" every beat, so a slow machine (CI)
+// sends it several times before "running".
+func compact(s []string) []string {
+	var out []string
+	for _, v := range s {
+		if len(out) == 0 || out[len(out)-1] != v {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
 func last(s []string) string {
 	if len(s) == 0 {
 		return ""
@@ -105,7 +118,7 @@ func TestLoop_TestRunGoesToCleanedAndRemovesTheFolder(t *testing.T) {
 	hub := &scriptHub{runs: []*proto.Run{{ID: runA, TaskKey: "HERO-1", Mode: model.ModeTest}}, folders: map[string]bool{}}
 	l := newLoop(t, hub, "sleep", "0.05")
 	runUntil(t, l, func() bool { return last(hub.states()) == model.RunCleaned })
-	st := hub.states()
+	st := compact(hub.states())
 	require.Equal(t, model.RunPreparing, st[0])
 	require.Equal(t, model.RunRunning, st[1])
 	require.Equal(t, model.RunExited, st[len(st)-2])
