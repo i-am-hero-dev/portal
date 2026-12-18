@@ -1,0 +1,45 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+// HomePage renders the public landing page for unauthenticated visitors.
+// Same look as the sign-in page: one terminal panel on a grid, no site nav
+// (there is nothing to browse before signing in).
+templ HomePage() {
+	@components.Layout(components.LayoutProps{
+		Title:     "iamhero.dev — Ship Your Side Projects",
+		BodyClass: "t-grid min-h-screen flex items-start justify-center pt-[12vh] px-4",
+	}) {
+		<main class="w-full max-w-[560px]">
+			<section class="t-panel" aria-labelledby="home-h">
+				<div class="t-h">
+					@components.Brand()
+					<b>Side projects</b>
+				</div>
+				<div class="px-3 py-4 grid gap-3">
+					@components.BrandStamp()
+					<h1 id="home-h" class="text-[22px] font-bold leading-tight">Ship your side projects</h1>
+					<p class="text-muted-foreground max-w-[46ch]">
+						AI-powered operating system for solo developers. Transform stalled ideas into living, revenue-generating products.
+					</p>
+				</div>
+				<div class="flex flex-col sm:flex-row gap-2 px-3 py-3 border-t border-border">
+					<a href="/login" class="t-btn t-btn-pri t-login sm:px-6">Get started free</a>
+					<a href="/login" class="t-btn t-login sm:px-6">Sign in</a>
+					<!-- A normal form post, not an htmx request: the answer is a redirect that sets the session cookie. -->
+					<form method="post" action="/demo" hx-boost="false" class="contents" data-testid="try-demo">
+						@components.Button(components.ButtonProps{Type: "submit", Class: "sm:px-6"}) {
+							Try the demo
+						}
+					</form>
+				</div>
+				<p class="px-3 pb-1 text-[12px] text-muted-foreground">
+					No account needed: a shared sandbox you can change freely. It resets every hour.
+				</p>
+				<p class="px-3 pb-3 text-[12px] text-muted-foreground">
+					{ "for AI agents:" }<a href="/llm.md" hx-boost="false" class="underline">/llm.md</a>
+				</p>
+			</section>
+		</main>
+	}
+}

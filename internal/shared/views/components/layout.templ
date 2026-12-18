@@ -1,0 +1,67 @@
+package components
+
+// Layout renders the base HTML shell used by every page. It provides the DOCTYPE,
+// <head> with fonts/CSS/scripts, and a themed <body>. Pages inject content via children.
+templ Layout(props LayoutProps) {
+	<!DOCTYPE html>
+	<html lang="en" class="dark">
+		<head>
+			<meta charset="UTF-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+			<title>{ props.Title } - iamhero.dev</title>
+			if props.Description != "" {
+				<meta name="description" content={ props.Description }/>
+				<meta property="og:description" content={ props.Description }/>
+			}
+			if props.OGImage != "" {
+				<meta property="og:image" content={ props.OGImage }/>
+			}
+			<meta property="og:title" content={ props.Title + " - iamhero.dev" }/>
+			<meta property="og:type" content="website"/>
+			<!-- Favicon and app icons -->
+			<link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96"/>
+			<link rel="icon" type="image/svg+xml" href="/favicon.svg"/>
+			<link rel="shortcut icon" href="/favicon.ico"/>
+			<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"/>
+			<meta name="apple-mobile-web-app-title" content="I'm Hero"/>
+			<link rel="manifest" href="/site.webmanifest"/>
+			<!-- JetBrains Mono: the only UI font (terminal style) -->
+			<link rel="preconnect" href="https://fonts.googleapis.com"/>
+			<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+			<link
+				href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&display=swap"
+				rel="stylesheet"
+			/>
+			<!-- Compiled Tailwind CSS with design tokens -->
+			<link rel="stylesheet" href={ assetURL("/static/css/app.css") }/>
+			<!-- Build of this page load; app.js reloads boosted navigation after a deploy. -->
+			<meta name="app-version" content={ appVersion() }/>
+			<!-- Theme before first paint (no flash): external file, the CSP has no inline scripts. -->
+			<script src={ assetURL("/static/js/theme.js") }></script>
+			<!-- htmx must not eval strings (inline handlers, trigger filters): the CSP has no 'unsafe-eval'. -->
+			<meta name="htmx-config" content='{"allowEval":false}'/>
+			<!-- HTMX for hypermedia interactions — served from embedded static assets -->
+			<script src={ assetURL("/static/js/htmx.min.js") }></script>
+			<script src={ assetURL("/static/js/app.js") } defer></script>
+			<script src={ assetURL("/static/js/highlight.js") } defer></script>
+			<script src={ assetURL("/static/js/pages.js") } defer></script>
+			<script src={ assetURL("/static/js/yaml-editor.js") } defer></script>
+			<script src={ assetURL("/static/js/handlers.js") } defer></script>
+		</head>
+		<body class={ bodyClasses(props.BodyClass) } hx-boost="true">
+			{ children... }
+		</body>
+	</html>
+}
+
+// bodyClasses builds the <body> class string. The base classes apply the design
+// tokens (bg-background, text-foreground), the mono font and the squared-paper
+// background (t-grid). Extra classes from
+// BodyClass prop are appended for page-specific styling (e.g. centering on login).
+func bodyClasses(extra string) string {
+	base := "bg-background text-foreground min-h-screen font-sans antialiased t-grid"
+	if extra != "" {
+		return base + " " + extra
+	}
+	return base
+}

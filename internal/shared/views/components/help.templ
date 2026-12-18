@@ -1,0 +1,24 @@
+package components
+
+// HelpButton is the small "?" next to a feature that opens its help sheet
+// (the dialog with the same id). Every feature gets one, so the owner can
+// learn what a control does without asking; app.js opens it through
+// data-dialog-open, Esc or CLOSE shuts it.
+templ HelpButton(id, what string) {
+	<button type="button" class="t-chip t-s-out t-help" data-dialog-open={ id } aria-haspopup="dialog" aria-label={ "Help: " + what } title={ "What " + what + " do" }>?</button>
+}
+
+// HelpSheet is the dialog a HelpButton opens: a title and the explanation
+// passed as children (plain templ markup, no raw HTML).
+templ HelpSheet(id, title string) {
+	<dialog id={ id } class="t-dialog" aria-labelledby={ id + "-h" }>
+		<div class="t-panel grid grid-cols-[minmax(0,1fr)] gap-2 p-3 t-help-sheet">
+			<div class="t-h">
+				<h2 id={ id + "-h" }>{ title }</h2>
+				<span class="flex-1"></span>
+				<button type="button" class="t-chip t-s-out" data-dialog-close title="Close (Esc)">CLOSE</button>
+			</div>
+			{ children... }
+		</div>
+	</dialog>
+}

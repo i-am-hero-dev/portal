@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>iamhero — note under a card</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* iamhero note under a card — THE reference (owner, 2026-12-15). A note
+   says what the page above it is for and where to go instead, when two
+   pages look alike (/approve vs /settings/hook-login). Built as .t-note in
+   internal/apps/assets/css/terminal.css. Rules:
+   - outside the panel, on the paper, right under it (6px gap): never a
+     form row, never a banner, no fill, no icon;
+   - dim text 12px, a 2px left rule in --line, a NOTE label (10.5px, caps);
+   - one or two sentences: what this lets in, and a link to the look-alike;
+   - links are ink and underlined (not colour alone);
+   - one note per card at most. Errors stay in .t-form-error inside the card. */
+:root {
+  --paper: #f2efe6; --panel: #fffdf7; --ink: #141414; --dim: #5f5d56; --faint: #a9a598;
+  --line: #cfcabb; --line2: #e4e0d4; --grid: rgba(20,20,20,.045);
+  --orange: #e8730c; --orange-ink: #fff;
+  --red: #d23b2a; --green: #27874a; --cyan: #128ea3;
+  --red-ink: #fff; --green-ink: #04140a; --h-green-t: #1d6b3a; --h-red-t: #9b2416;
+  --sel: #fff1e3;
+}
+:root[data-theme="dark"] {
+  --paper: #0b0b0b; --panel: #0f0f0f; --ink: #e9e7e1; --dim: #8a877e; --faint: #57554f;
+  --line: #2b2a27; --line2: #1d1c1a; --grid: rgba(255,255,255,.025);
+  --orange: #f08a24; --orange-ink: #140a00;
+  --red: #ff5b4a; --green: #3ddc84; --cyan: #4fd1e0;
+  --red-ink: #1a0200; --green-ink: #04140a; --h-green-t: #66e39b; --h-red-t: #ff8a7d;
+  --sel: #1a1208;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0b0b0b; --panel: #0f0f0f; --ink: #e9e7e1; --dim: #8a877e; --faint: #57554f;
+    --line: #2b2a27; --line2: #1d1c1a; --grid: rgba(255,255,255,.025);
+    --orange: #f08a24; --orange-ink: #140a00; --red: #ff5b4a; --green: #3ddc84; --cyan: #4fd1e0;
+    --red-ink: #1a0200; --green-ink: #04140a; --h-green-t: #66e39b; --h-red-t: #ff8a7d; --sel: #1a1208;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  color: var(--ink); font: 12.5px/24px "JetBrains Mono", ui-monospace, Menlo, monospace; font-variant-ligatures: none;
+  background-color: var(--paper);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 12px 12px;
+}
+.page { max-width: 1100px; margin: 0 auto; padding: 16px; display: grid; gap: 12px; }
+.panel { position: relative; background: var(--panel); border: 1px solid var(--line); }
+.h { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border-bottom: 1px solid var(--line); }
+.h::before { content: ""; width: 3px; height: 14px; background: var(--orange); }
+.h b { font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: 11.5px; }
+.h .sp { flex: 1; }
+.note { color: var(--dim); font-size: 11.5px; line-height: 18px; padding: 8px 10px; }
+.t-note { margin: 6px 0 0; padding: 2px 0 2px 10px; border-left: 2px solid var(--line); color: var(--dim); font-size: 12px; line-height: 1.5; }
+.t-note > b:first-child { color: var(--ink); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; margin-right: 2px; }
+.t-note a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.sec { padding: 8px 10px; display: flex; gap: 8px; align-items: center; }
+.dim { color: var(--dim); }
+input { font: inherit; color: var(--ink); background: transparent; border: 0; border-bottom: 1px solid var(--line); height: 28px; width: 11em; letter-spacing: .12em; }
+.btn { font: inherit; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; height: 30px; padding: 0 12px; border: 1px solid var(--ink); background: var(--ink); color: var(--paper); }
+.col { max-width: 440px; }
+/* a "don't" example stays fully readable; a red rule marks it as wrong. */
+.wrong { border-left: 3px solid var(--red); padding-left: 8px; }
+h3.dim.bad { color: var(--h-red-t); }
+</style>
+</head>
+<body>
+<main class="page">
+  <section class="panel">
+    <div class="h"><b>Note under a card</b><span class="dim">the reference · add here first</span><span class="sp"></span><button class="btn" id="theme">THEME</button></div>
+    <p class="note">Use when two pages look the same and a person may be on the wrong one. The note goes right under the card, on the paper.</p>
+  </section>
+
+  <h3 class="dim">✓ do — /approve</h3>
+  <div class="col">
+    <section class="panel"><div class="h"><b>Approve a sign-in</b></div>
+      <div class="sec"><span class="dim">code</span><input placeholder="XXXX-XXXX"><span class="sp" style="flex:1"></span><button class="btn">Continue</button></div>
+    </section>
+    <p class="t-note"><b>Note</b> This lets another <b>browser</b> into your account (a phone, another laptop). To connect a computer running Claude Code, use <a href="#">Connect a computer</a>.</p>
+  </div>
+
+  <h3 class="dim">✓ do — /settings/hook-login</h3>
+  <div class="col">
+    <section class="panel"><div class="h"><b>Connect a computer</b></div>
+      <div class="sec"><span class="dim">code</span><input placeholder="XXXX-XXXX"><span class="sp" style="flex:1"></span><button class="btn">Check</button></div>
+    </section>
+    <p class="t-note"><b>Note</b> This gives a <b>computer running Claude Code</b> a token for the iamhero hook, channel and MCP; no browser signs in. To let a phone or another browser into your account, use <a href="#">Approve a sign-in</a>.</p>
+  </div>
+
+  <h3 class="dim bad">✗ don't — inside the card, as a row (reads like part of the form)</h3>
+  <div class="col wrong">
+    <section class="panel"><div class="h"><b>Approve a sign-in</b></div>
+      <div class="sec"><span class="dim">code</span><input placeholder="XXXX-XXXX"></div>
+      <div class="sec dim" style="border-top:1px solid var(--line)">This lets another browser in…</div>
+    </section>
+  </div>
+</main>
+<script>
+document.getElementById('theme').onclick = () => {
+  const r = document.documentElement;
+  const dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  r.dataset.theme = dark ? 'light' : 'dark';
+};
+</script>
+</body>
+</html>

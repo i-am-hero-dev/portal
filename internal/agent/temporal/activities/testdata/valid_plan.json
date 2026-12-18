@@ -1,0 +1,11 @@
+{
+  "subtasks": [
+    {"order": 1, "title": "Setup data models", "description": "Create the domain models and validation", "complexity": "low", "dependsOn": [], "fileOwnership": ["internal/model/task.go"], "rationale": "Foundation for other subtasks"},
+    {"order": 2, "title": "Implement storage layer", "description": "Create MongoDB storage with indexes", "complexity": "medium", "dependsOn": [1], "fileOwnership": ["internal/storage/task_storage.go"], "rationale": "Persistence is needed before service"},
+    {"order": 3, "title": "Create service layer", "description": "Business logic and validation", "complexity": "medium", "dependsOn": [1, 2], "fileOwnership": ["internal/service/task_service.go"], "rationale": "Orchestrates storage operations"},
+    {"order": 4, "title": "Add HTTP handlers", "description": "REST API endpoints", "complexity": "medium", "dependsOn": [3], "fileOwnership": ["internal/handlers/task_handler.go"], "rationale": "User-facing API"},
+    {"order": 5, "title": "Write tests", "description": "Unit and integration tests", "complexity": "high", "dependsOn": [2, 3, 4], "fileOwnership": ["internal/service/task_service_test.go"], "rationale": "Quality assurance"}
+  ],
+  "totalComplexity": "medium",
+  "estimatedEffort": "2-3 days"
+}

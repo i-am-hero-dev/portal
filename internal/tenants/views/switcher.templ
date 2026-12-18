@@ -1,0 +1,32 @@
+package views
+
+import (
+	"iamhero.dev/internal/shared/views/components"
+	"iamhero.dev/internal/tenants"
+)
+
+// Switcher is the row of chips in the header that lists the user's tenants and
+// switches between them: the current one is filled, the others are buttons
+// that post the choice. It is drawn only for a user with more than one tenant.
+// Tenant names are text the owner of a tenant typed: templ escapes them.
+templ Switcher(choices []tenants.Choice, current string) {
+	<form method="post" action="/tenants/switch" hx-boost="false" class="flex flex-wrap items-center gap-2 px-3 py-1" data-testid="tenant-switcher" aria-label="Switch tenant">
+		<span class="text-muted-foreground">tenant</span>
+		for _, c := range choices {
+			if c.ID == current {
+				<span class="t-chip t-s-ink max-w-[14rem] truncate min-h-[44px] md:min-h-0 inline-flex items-center" aria-label={ "Current tenant: " + chipName(c) } title={ "Working in " + c.Name }>{ chipName(c) }</span>
+			} else {
+				<button type="submit" name="tenant" value={ c.ID } class="t-chip t-s-out max-w-[14rem] truncate min-h-[44px] md:min-h-0" aria-label={ "Switch to " + chipName(c) } title={ "Switch to " + c.Name }>{ chipName(c) }</button>
+			}
+		}
+		@components.HelpButton("help-tenants", "the tenant switcher")
+	</form>
+	@components.HelpSheet("help-tenants", "Working in several tenants") {
+		<p>A tenant is a whole workspace: its projects, tasks, tags, contexts and inbox. You always have your own <b>Personal</b> one. When someone adds you to a shared tenant, it shows up here too.</p>
+		<ul class="grid gap-1">
+			<li><b>The filled chip</b>: the tenant you are working in now. Every list, search and new task on the page belongs to it.</li>
+			<li><b>Another chip</b>: press it to switch. The page reloads and opens Today in that tenant, wherever you were. The choice is kept for this sign-in only, not in the address.</li>
+		</ul>
+		<p>A task link like /t/HERO-12 looks in all your tenants: if the task is in another one, you are switched to that tenant and the task opens; if the key exists in two of yours, you are asked which. Switching moves nothing: tasks and projects stay in the tenant they were made in. Your API keys and MCP keys do not follow the switch: each key belongs to the one tenant it was made for. Vaults, folders and Claude sessions stay personal. You can only switch to tenants you belong to; if you are removed from one, the page falls back to Personal.</p>
+	}
+}

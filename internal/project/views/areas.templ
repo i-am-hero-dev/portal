@@ -1,0 +1,57 @@
+package views
+
+import (
+	"iamhero.dev/internal/shared/views/components"
+	"fmt"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/project"
+)
+
+// AreasPage lists the areas of responsibility with a rename form per row.
+// An area is created by giving a project an area (project settings), so
+// there is no "new area" form here.
+templ AreasPage(areas []project.AreaCount, msg string) {
+	@layouts.Dashboard("Areas") {
+		<div class="max-w-[880px]" id="areas-panel">
+			@AreasPanel(areas, msg)
+		</div>
+	}
+}
+
+// AreasPanel is the swappable part (rename re-renders it).
+templ AreasPanel(areas []project.AreaCount, msg string) {
+	<section class="t-panel" aria-labelledby="areas-h">
+		<div class="t-h">
+			<h1 id="areas-h">Areas</h1>
+			<span class="text-muted-foreground tabular-nums">{ fmt.Sprint(len(areas)) }</span>
+			<span class="hidden sm:inline text-muted-foreground truncate">· set a project's area in its settings; renaming to an existing name merges the two</span>
+		</div>
+		if msg != "" {
+			<p class="px-3 py-2 border-b border-border" role="status">{ msg }</p>
+		}
+		if len(areas) == 0 {
+			<p class="t-empty"><span title="Give projects an area such as Work or Home in their settings">no areas yet</span></p>
+		} else {
+			<ul class="t-list">
+				for _, a := range areas {
+					<li class="t-wh">
+						<div class="min-w-0 flex items-center gap-2">
+							<span class={ "t-sw", layouts.TagClass(a.Name) } aria-hidden="true"></span>
+							<b class="truncate">{ a.Name }</b>
+							<span class="text-muted-foreground tabular-nums whitespace-nowrap">{ projectsLabel(a.Projects) }</span>
+						</div>
+						<form class="t-wh-act flex gap-2" hx-post="/areas/rename" hx-target="#areas-panel" hx-swap="innerHTML">
+							<input type="hidden" name="from" value={ a.Name }/>
+							<label class="sr-only" for={ "area-" + a.Name }>New name for { a.Name }</label>
+							<input id={ "area-" + a.Name } name="to" type="text" required maxlength="60" value={ a.Name } class="t-in w-40"/>
+							@components.Button(components.ButtonProps{Type: "submit"}) {
+								Rename
+							}
+						</form>
+					</li>
+				}
+			</ul>
+		}
+	</section>
+}

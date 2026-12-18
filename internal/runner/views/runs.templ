@@ -1,0 +1,266 @@
+package views
+
+import "fmt"
+import "iamhero.dev/internal/runner/model"
+import "iamhero.dev/internal/shared/views/components"
+
+// RunsFragment is #task-runs on the task page: the live run (state,
+// machine, session, folder, Stop) or the Run buttons, and the last
+// finished run with its reason. While a run is live it refreshes itself
+// when the hub pushes run-changed for the task over the live stream
+// (polling every 30 s only while the stream is down), so the states are
+// seen as they pass. The buttons carry ids:
+// htmx restores focus after an outerHTML swap only for elements with an id,
+// so a keyboard user on Stop is not thrown to <body> by each refresh. The
+// state chip has no role=status: the node is replaced on every change and would
+// be re-announced or never announced, both wrong.
+//
+// A task without the agent context that never ran shows one dim line saying
+// why there is no Run button (so nobody hunts for a hidden control); it
+// wakes when tags change, so adding the context brings the buttons without a
+// reload. One that lost the context keeps its history but no Run button.
+templ RunsFragment(d RunsData) {
+	if !d.Empty() {
+		<div
+			id="task-runs"
+			class="t-kv"
+			hx-get={ fmt.Sprintf("/tasks/%s/runs", d.TaskID) }
+			hx-trigger={ fmt.Sprintf("run-changed-%s from:body, run-changed from:body, gtd-changed from:body, fresh-refresh, poll-offline-30s from:body", d.TaskID) }
+			hx-swap="outerHTML"
+		>
+			<span class="t-kv-l inline-flex items-center gap-1">runs @components.FreshDot("runs", "#task-runs")</span>
+			<div class="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+				if r := d.Live(); r != nil {
+					<span class={ "t-chip", runStateChip(r.State) }>{ runStateLabel(r) }</span>
+					<span class="text-muted-foreground" title="run mode">mode: { r.Mode }</span>
+					if r.RunnerName != "" {
+						<span class="text-muted-foreground">on { r.RunnerName }</span>
+					}
+					<span class="text-muted-foreground" title="what the run prepares">{ workspace(r) }</span>
+					if l := loginLine(r, d.Machines); l != "" {
+						<span class="text-muted-foreground min-w-0 break-words [overflow-wrap:anywhere]" data-testid="run-login-live" title="The Claude login this session starts on">{ l }</span>
+					}
+					if tl := templateLine(r); tl != "" {
+						<span class="text-muted-foreground min-w-0 break-words [overflow-wrap:anywhere]" title="shared = iamhero's, private = yours, project = this project's">{ tl }</span>
+					}
+					if ta := templateAccess(r); ta != "" {
+						<span class="text-muted-foreground min-w-0 break-words [overflow-wrap:anywhere]">{ ta }</span>
+					}
+					if len(r.Steps) > 0 {
+						@runSteps(r.Steps)
+					} else if r.Step != "" {
+						<span class="text-muted-foreground" title="where the run is: agent, verify (try and error counts so far)" data-testid="run-step">{ r.Step }</span>
+					}
+					if d.MissingPipeline != "" {
+						<span class="text-muted-foreground min-w-0 break-words [overflow-wrap:anywhere]">waits: no runner has { d.MissingPipeline }; update one</span>
+					}
+					if r.Mode == "hands-on" && r.State != "queued" {
+						<span class="text-muted-foreground">open: herdr space <code class="whitespace-nowrap">{ r.TaskKey }</code></span>
+					}
+					if r.SessionID != "" {
+						<code class="text-muted-foreground min-w-0 break-all" title="session id">{ r.SessionID }</code>
+					}
+					if r.Folder != "" {
+						<code class="text-muted-foreground min-w-0 break-all" title={ r.Folder }>{ r.Folder }</code>
+					}
+					if !r.CancelRequested {
+						@components.Button(components.ButtonProps{Kind: components.KindDanger, Attrs: templ.Attributes{"id": "task-runs-stop", "hx-post": fmt.Sprintf("/tasks/%s/runs/%s/stop", d.TaskID, r.ID.Hex()), "hx-confirm": "Stop this run? The agent stops at the next heartbeat.", "hx-target": "#task-runs", "hx-swap": "outerHTML"}}) {
+							Stop
+						}
+					}
+					if r.TakeOverAfter {
+						<span class="text-muted-foreground" role="status">take-over opens in herdr when the agent stops</span>
+					} else if liveTakeOverable(r) {
+						@components.Button(components.ButtonProps{Attrs: templ.Attributes{"id": "task-runs-takeover", "hx-params": "none", "hx-post": fmt.Sprintf("/tasks/%s/runs/%s/takeover", d.TaskID, r.ID.Hex()), "hx-target": "#task-runs", "hx-swap": "outerHTML", "hx-confirm": "Stop the agent and open its session in herdr on " + r.RunnerName + "? It continues as your own claude (your login, settings and MCP servers).", "title": "Stop the agent, then open its session in herdr on " + r.RunnerName + " and continue by hand"}}) {
+							Stop and take over
+						}
+					}
+				} else if d.ForAgent {
+					if len(d.Machines) <= 1 && d.runnerName(d.DefaultRunner) != "" {
+						<input type="hidden" id="task-runs-runner" name="runner" value={ d.DefaultRunner }/>
+						if n := d.runnerName(d.DefaultRunner); n != "" {
+							<span class="text-muted-foreground">machine: { n }</span>
+						}
+					}
+					if len(d.Machines) > 1 {
+						<label class="sr-only" for="task-runs-runner">machine</label>
+						<select id="task-runs-runner" name="runner" class="t-in" title="the machine the run goes to">
+							<option value="">any machine</option>
+							for _, m := range d.Machines {
+								<option value={ m.ID } selected?={ m.ID == d.DefaultRunner }>{ m.Label }</option>
+							}
+						</select>
+					}
+					if logins := d.Logins(); len(logins) > 0 {
+						<label class="sr-only" for="task-runs-profile">Claude login for this start</label>
+						<select id="task-runs-profile" name="profile" class="t-in min-w-0 max-w-full" style="width:auto;max-width:100%" title="The Claude login Open Claude and Take over start on, for this one start only. The next start uses the machine's default again." data-testid="run-login">
+							<option value="">login: default (pick per start)</option>
+							for _, l := range logins {
+								<option value={ l.Value } data-login-machine={ l.Machine } data-login-short={ l.Short } disabled?={ l.offAt(d.DefaultRunner) } hidden?={ l.offAt(d.DefaultRunner) }>{ l.shownAt(d.DefaultRunner) }</option>
+							}
+						</select>
+					}
+					<span id="task-runs-login-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-testid="run-login-live"></span>
+					for _, w := range d.LoginWarnings() {
+						<p
+							class="basis-full m-0 min-w-0 [overflow-wrap:anywhere] flex flex-wrap items-center gap-x-2 gap-y-1"
+							data-login-warn={ w.Key }
+							data-login-machine={ w.Machine }
+							data-testid="run-login-warn"
+							hidden?={ w.hiddenAt(d.DefaultRunner) }
+						>
+							if w.Kind == "near" {
+								<span class="t-chip t-s-amber">near limit</span>
+							} else {
+								<span class="t-chip t-c-gray">use unknown</span>
+							}
+							<span>{ w.Text }</span>
+							for _, a := range w.Alts {
+								<button type="button" class="t-chip t-s-out" data-login-pick={ a.Value }>{ a.Text }</button>
+							}
+						</p>
+					}
+					if d.Source != "" {
+						<span class="t-chip t-s-amber min-w-0 break-words [overflow-wrap:anywhere]" title="This task came from outside, not from you: the agent will act on someone else's words. Read it first." data-testid="run-source">from: { sourceChip(d.Source) }</span>
+					}
+					<button
+						id="task-runs-auto"
+						hx-include="#task-runs-runner"
+						type="button"
+						class={ d.modeClass("auto") }
+						hx-post={ fmt.Sprintf("/tasks/%s/runs/auto", d.TaskID) }
+						hx-target="#task-runs"
+						hx-swap="outerHTML"
+						hx-confirm={ autoConfirm(d.Source) }
+						if d.Check {
+							title="An independent agent reads the task's commits on main, runs the checks and writes a verdict on the task. Changes nothing."
+						} else {
+							title="An agent works on the task in a sandbox on one of your machines and opens a PR"
+						}
+					>
+						if d.Check {
+							Run check
+						} else {
+							Run agent
+						}
+					</button>
+					<button
+						id="task-runs-hands-on"
+						hx-include="#task-runs-runner, #task-runs-profile"
+						type="button"
+						class={ d.modeClass("hands-on") }
+						hx-post={ fmt.Sprintf("/tasks/%s/runs/hands-on", d.TaskID) }
+						hx-target="#task-runs"
+						hx-swap="outerHTML"
+						title="Opens an interactive Claude session for this task in herdr (the terminal) on the chosen machine. You type; nothing runs on its own."
+					>Open Claude</button>
+					@components.HelpButton("help-runs", "these run buttons")
+					@runsHelp(d.Check)
+					if r := d.Resumable(); r != nil {
+						@components.Button(components.ButtonProps{Attrs: templ.Attributes{"id": "task-runs-resume", "hx-post": fmt.Sprintf("/tasks/%s/runs/%s/resume", d.TaskID, r.ID.Hex()), "hx-target": "#task-runs", "hx-swap": "outerHTML", "title": "Continue session " + r.SessionID + " on " + r.RunnerName}}) {
+							Resume
+						}
+					}
+					if r := d.TakeOverable(); r != nil && !d.Check {
+						@components.Button(components.ButtonProps{Attrs: templ.Attributes{"id": "task-runs-takeover", "hx-include": "#task-runs-profile", "hx-post": fmt.Sprintf("/tasks/%s/runs/%s/takeover", d.TaskID, r.ID.Hex()), "hx-target": "#task-runs", "hx-swap": "outerHTML", "hx-confirm": "Open the agent's session in herdr on " + r.RunnerName + "? It continues as your own claude (your login, settings and MCP servers).", "title": "Open the agent's session in herdr on " + r.RunnerName + " and continue by hand, as your own claude (your login, settings and MCP servers)"}}) {
+							Take over in herdr
+						}
+					}
+				}
+				if r := d.Last(); r != nil {
+					<span class="text-muted-foreground min-w-0 break-words">
+						last: <span class={ "t-chip", runStateChip(shownState(r)) }>{ shownState(r) }</span>
+						if r.RunnerName != "" {
+							on { r.RunnerName }
+						}
+						{ ago(r.UpdatedAt, d.Now) }
+						if l := loginLine(r, d.Machines); l != "" {
+							<span data-testid="run-login-used" class="[overflow-wrap:anywhere]">· { l }</span>
+						}
+						if len(r.Steps) == 0 && r.Step != "" {
+							· { r.Step }
+						}
+						if r.Reason != "" {
+							· { r.Reason }
+						}
+					</span>
+					if len(r.Steps) > 0 {
+						@runSteps(r.Steps)
+					}
+				}
+				for _, pr := range d.PRLinks() {
+					<a href={ templ.SafeURL(pr.PRURL) } target="_blank" rel="noopener noreferrer" hx-boost="false" class="t-sha" title={ "opened by " + pr.By }>
+						<b>{ fmt.Sprintf("PR #%d", pr.PRNumber) }</b> { pr.Repo }
+					</a>
+				}
+				if r := d.WithFiles(); r != nil {
+					<span class="text-muted-foreground min-w-0 break-words">{ filesText(r) }</span>
+				}
+				for _, fl := range d.Flags() {
+					<span class="t-chip t-s-amber" title="no pull request yet: the branch is not on its way to main">needs PR</span>
+					<span class="text-muted-foreground min-w-0 break-words">{ fl.Repo } { fl.Branch } · { fl.NeedsPR }</span>
+				}
+				if d.Error != "" {
+					<span class="t-form-error" role="alert">{ d.Error }</span>
+				}
+			</div>
+		</div>
+	} else {
+		<div id="task-runs" class="t-kv" hx-get={ fmt.Sprintf("/tasks/%s/runs", d.TaskID) } hx-trigger="gtd-changed from:body, task-changed from:body" hx-swap="outerHTML">
+			<span class="t-kv-l">runs</span>
+			<span class="text-muted-foreground" data-testid="runs-why">no run buttons: add the tag "agent" to run this task</span>
+		</div>
+	}
+}
+
+// runSteps lists an auto run's node passes in order: "agent 1 exit 1 ·
+// verify 1 5 error(s) · agent 2 running". The pass running now is marked
+// with aria-current and the accent; names and results are runner-written
+// text and go through templ escaping only.
+templ runSteps(steps []model.RunStep) {
+	<ol class="t-run-steps" aria-label="run steps" data-testid="run-steps">
+		for _, s := range steps {
+			<li
+				class={ "t-run-step", stepClass(s.Status) }
+				if s.Status == model.StepRunning {
+					aria-current="step"
+				}
+				title={ stepTitle(s) }
+			>
+				if s.Status == model.StepFailed {
+					<span class="sr-only">failed:</span>
+				}
+				<b>{ s.Name } { fmt.Sprint(s.Try) }</b>
+				<span>{ stepText(s) }</span>
+			</li>
+		}
+	</ol>
+}
+
+// runsHelp explains every button of the run line in plain words: what it
+// starts, where, what comes back to the task, and what it never does.
+templ runsHelp(check bool) {
+	@components.HelpSheet("help-runs", "Run buttons") {
+		<dl class="grid grid-cols-[minmax(0,1fr)] gap-2">
+			if check {
+				<dt><b>Run check</b></dt>
+				<dd class="text-muted-foreground">An independent reviewer agent checks work that is already committed. On one of your machines it takes the default branch (main) of the task's repos as it is now, runs the repo's checks (build, tests, lint, browser check), and reads the task's commits listed in its reports. Its verdict lands on the task as a review comment: <i>ok</i> leaves the status alone, <i>back</i> moves a task in review to todo with the points to fix. It changes no code, pushes nothing and opens no PR. Takes 1–3 minutes. Shown because the task is in review (finished work can only be checked) or has the tag <code>pipeline:check@v1</code>.</dd>
+			} else {
+				<dt><b>Run agent</b> (auto)</dt>
+				<dd class="text-muted-foreground">An agent does the task on its own, in a sandbox on one of your machines. It works on the branch <code>hero/&lt;TASK&gt;</code> of the project's repo (or an empty folder if the project has no repo), the repo's checks run after it, a reviewer agent reads the change, and the work comes back as a pushed branch and a PR. The task moves to review when it is done. When the task is in review this button becomes <b>Run check</b>: finished work is checked, not redone.</dd>
+			}
+			<dt><b>Open Claude</b> (hands-on)</dt>
+			<dd class="text-muted-foreground">Opens an interactive Claude session for this task in herdr (the terminal) on your machine. Nothing runs on its own: you type, Claude works with you.</dd>
+			<dt><b>Resume</b> · <b>Take over in herdr</b></dt>
+			<dd class="text-muted-foreground">Shown only after a run that can be continued. Resume continues your hands-on session; Take over opens an agent run's session in herdr so you finish its work by hand, as your own Claude.</dd>
+			<dt><b>login</b> (the picker next to Open Claude)</dt>
+			<dd class="text-muted-foreground">Shown when your machines report more than one Claude login (a separate Claude account on the same computer; see Settings, Runners). It lists each login with who is signed in there, masked.</dd>
+			<dd class="text-muted-foreground"><b>For this one start only.</b> Pick a login and press Open Claude (or Take over): that session runs on it. The next start has no pick and uses the machine's default again. A login belongs to its machine, so picking one also picks that machine. If the login's folder is gone, the start is refused with the reason and nothing starts on another login.</dd>
+			<dd class="text-muted-foreground"><b>Near its limit.</b> Under the picker the page warns when the selected login has used 95% or more of its 5-hour limit, or 98% or more of its weekly one (fixed numbers for now), with when the window resets (UTC). If another login of that machine has room, a button picks it. <b>use unknown</b> means there is no fresh number (older than an hour, not reported, or not signed in): it is never read as safe. With no login picked the warning is about the default login: with several machines and "any machine" it names each machine whose default login is near its limit or unknown, since the start may land on any of them; pick a machine and only its default shows, and the login list offers only that machine's logins (a login belongs to a machine). A screen reader announces the warning when it changes. The warning only informs: you can always start anyway, and nothing switches or holds a start on its own. The numbers are those on the Runners page.</dd>
+			<dd class="text-muted-foreground">Take over copies the agent's session into the chosen login. Resume always continues on the login the session started on. It does not apply to agent runs: the agent works in its own sandbox. The run line shows the login it started on.</dd>
+			<dd class="text-muted-foreground">The machine's default is set in Settings → Runners (Make default) or on that machine: <code>iamhero profile default &lt;name&gt;</code>. Without one it is the folder Claude itself uses (<code>CLAUDE_CONFIG_DIR</code>, else <code>~/.claude</code>).</dd>
+			<dt><b>machine</b></dt>
+			<dd class="text-muted-foreground">Which of your paired machines takes the run ("any machine": the first free one).</dd>
+		</dl>
+	}
+}

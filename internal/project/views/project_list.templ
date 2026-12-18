@@ -1,0 +1,47 @@
+package views
+
+import (
+	"fmt"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/project/model"
+)
+
+// ProjectListPage lists projects as dense rows: key label, name, area,
+// type and status chips.
+templ ProjectListPage(projects []*model.Project) {
+	@layouts.Dashboard("Projects") {
+		<section class="t-panel" id="project-list" aria-labelledby="projects-h">
+			<div class="t-h">
+				<h1 id="projects-h">Projects</h1>
+				<span class="text-muted-foreground tabular-nums">{ fmt.Sprint(len(projects)) }</span>
+				<span class="flex-1"></span>
+				<a href="/projects/new" class="t-btn t-btn-pri">New project</a>
+			</div>
+			if len(projects) == 0 {
+				<p class="t-empty"><span title="A project is any outcome that takes more than one step">No projects yet.</span></p>
+			} else {
+				<ul class="t-list">
+					for _, p := range projects {
+						<li class="t-prj" data-href={ "/projects/" + p.ID.Hex() }>
+							<span class="t-inv tabular-nums justify-self-start">{ p.Key }</span>
+							<a href={ templ.SafeURL("/projects/" + p.ID.Hex()) } class="t-prj-name" title={ projectTitle(p.Name, p.Description) }>
+								<b>{ p.Name }</b>
+								if p.Description != "" {
+									<span class="text-muted-foreground">· { firstLine(p.Description) }</span>
+								}
+							</a>
+							<span class="t-prj-meta">
+								if p.Area != "" {
+									<span class="t-chip t-c-gray">{ p.Area }</span>
+								}
+								<span class="t-chip t-s-out">{ typeLabel(p.EffectiveType()) }</span>
+								<span class={ "t-chip", statusClass(p.EffectiveStatus()) }>{ statusText(p.EffectiveStatus()) }</span>
+							</span>
+						</li>
+					}
+				</ul>
+			}
+		</section>
+	}
+}

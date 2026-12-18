@@ -1,0 +1,133 @@
+package page
+
+import (
+	"fmt"
+
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// Panel is the "Pages" section of the task page. A task without pages shows
+// nothing but the empty anchor the live push refreshes (empty states are one
+// line or nothing). A page opens in place, in a sandboxed frame of the pages
+// host, or full size on the hub (↗ OPEN); both save answers. COPY copies the
+// page's own read-only address, which is the one to share.
+templ Panel(v PanelView) {
+	<div id="task-pages" hx-get={ "/tasks/" + v.TaskID + "/pages" } hx-trigger={ "task-changed-" + v.TaskID + " from:body" } hx-swap="outerHTML" hx-disinherit="hx-select hx-target hx-swap">
+		if len(v.Items) > 0 {
+			<section class="t-panel mt-3" aria-labelledby="pages-h">
+				<div class="t-h">
+					<h2 id="pages-h" tabindex="-1">Pages</h2>
+					<span class="text-muted-foreground tabular-nums">{ fmt.Sprint(len(v.Items)) }</span>
+					<span class="hidden sm:inline text-muted-foreground truncate">· interactive pages built by an agent</span>
+					<span class="flex-1"></span>
+					if v.Usage != "" {
+						<span class="t-page-usage text-muted-foreground tabular-nums truncate min-w-0" data-testid="pages-usage" title={ v.Usage }>
+							<span class="sm:hidden" aria-hidden="true">{ v.UsageShort }</span>
+							<span class="hidden sm:inline">{ v.Usage }</span>
+							<span class="sr-only">{ v.Usage }</span>
+						</span>
+					}
+					@components.HelpButton("help-pages", "pages")
+				</div>
+				<ul class="t-files">
+					for _, it := range v.Items {
+						<li>
+							<details class="t-file">
+								<summary>
+									<span class="t-file-row t-page-row">
+										<span class="t-chip t-c-gray">PAGE</span>
+										<span class="truncate" title={ it.Title }>{ it.Title }</span>
+										if it.Disabled {
+											<span class="t-chip t-s-red" title="Switched off by the operator of this site: its address answers not found. It can be unpublished here.">DISABLED</span>
+										}
+										<span class="t-page-meta text-muted-foreground tabular-nums">{ it.Size } · { it.Author }</span>
+										<span class="t-page-acts">
+											if u := httpsURL(it.PublicURL); u != "" {
+												<a href={ templ.SafeURL(fullPath(v.TaskKey, it.ID)) } hx-boost="false" class="t-chip t-s-out" aria-label={ "Open " + it.Title + " full size" }>↗ OPEN</a>
+												<span id={ "pg-url-" + it.ID } class="sr-only">{ u }</span>
+												<button type="button" class="t-chip t-s-out" data-copy-from={ "#pg-url-" + it.ID } aria-label={ "Copy the read-only link of " + it.Title + " for sharing" } title="Copy the read-only link, for sharing">COPY</button>
+												<span class="sr-only" role="status"></span>
+											}
+											<button type="button" class="t-chip t-s-out" hx-post={ "/settings/pages/copy/" + it.ID } hx-swap="none" hx-confirm={ "Publish a public copy of " + it.Title + "? Anyone who has its new link can open it. Nothing of the task is copied, but the page is copied as it is. Each press makes another copy." } aria-label={ "Share a public copy of " + it.Title }>SHARE</button>
+											<button type="button" class="t-att-del" hx-delete={ "/pages/" + it.ID } hx-target="#task-pages" hx-swap="outerHTML" hx-confirm={ "Unpublish " + it.Title + "? Its link stops working." } aria-label={ "Unpublish " + it.Title }>×</button>
+										</span>
+									</span>
+								</summary>
+								<div class="t-file-body t-page-body" hx-get={ "/pages/" + it.ID + "/frame" } hx-trigger="toggle from:closest details once" hx-swap="innerHTML">
+									<p class="t-empty">loading…</p>
+								</div>
+							</details>
+						</li>
+					}
+				</ul>
+				@pagesHelp()
+			</section>
+		}
+	</div>
+}
+
+// Frame is the content of an opened page row: a note and the sandboxed
+// iframe. sandbox without allow-same-origin gives the page an opaque origin:
+// it cannot read this site's cookies or storage or call its API with them.
+templ Frame(src, title, id, taskKey string) {
+	<p class="t-page-note text-muted-foreground">Written by an agent. It runs in a sandbox and cannot see your account; do not type secrets into it.</p>
+	<p class="t-page-status text-muted-foreground" data-page-status role="status"></p>
+	@pageIframe(src, title, id, taskKey)
+}
+
+// pageIframe is the sandboxed frame itself, shared by the panel row and the
+// full-size view. pages.js finds the status line among the frame's siblings
+// (its parent element), so each caller puts a [data-page-status] there.
+templ pageIframe(src, title, id, taskKey string) {
+	<iframe src={ templ.SafeURL(src) } title={ title } sandbox="allow-scripts allow-popups" referrerpolicy="no-referrer" loading="lazy" class="t-page-iframe" data-page-frame data-page-id={ id } data-task-key={ taskKey }></iframe>
+}
+
+// pagesHelp is the help sheet of the Pages panel.
+templ pagesHelp() {
+	@components.HelpSheet("help-pages", "Pages") {
+		<p>An agent can build an interactive HTML page for a decision (a gallery to pick from, a list to go through) and publish it to this task. Up to 15 MB each, 20 per task, at most 20 published an hour per account.</p>
+		<p><b>Storage.</b> The line in the header (for example "412 of 500 MB used by files and pages") is your plan's storage limit. It is one limit shared by attached files and published pages across all tasks. A page that would take you over it is refused and the agent is told why; unpublish a page or delete a file to make room. Deleting frees the space at once.</p>
+		<ul class="grid gap-1">
+			<li><b>The row</b> opens the page here, inside a frame marked as written by an agent. The page runs in a sandbox: it cannot read your session, cookies or other tabs, and it cannot make network requests. A link or popup it opens leaves the sandbox only on your click, so do not type secrets into a page.</li>
+			<li><b>↗ OPEN</b> opens the page full size here on iamhero.dev, with a link back to the task. Answers are saved there just like in the row.</li>
+			<li><b>COPY</b> copies the page's own address on iamhero.page, for sharing. That address is read-only: anyone who has it can read the page, nothing typed there is saved, and its banner names no task or author. Do not share it if the page shows private things.</li>
+			<li><b>SHARE</b> asks to confirm, then makes a public copy of the page under a new address, with no task or author (it opens under a short strip of ours that warns visitors), and takes you to Settings → Pages, where you can copy that address. The page here and its answers stay as they are. The copy is the page as it is, so check it holds nothing private.</li>
+			<li><b>DISABLED</b> means the operator of this site switched the page off (for example after an abuse report): its address answers "not found" for everyone, the page and its answers stay here, and you can still unpublish it.</li>
+			<li><b>The cross</b> asks to confirm, then unpublishes the page for good: its address stops working. There is no undo.</li>
+			<li><b>Answers</b> typed into a page that is built for it are saved on this task as you type; the line above the frame says "saved" or "not saved" and why. They come back when you reopen the page, and the agent reads them. Answers are saved in the row and in the ↗ OPEN view; the copied iamhero.page address saves nothing, and a page built with the current snippet says so at its top when opened there. A page that is not built for it saves nothing, and answers are stored on the task, so do not type secrets.</li>
+		</ul>
+	}
+}
+
+// Full is the full-size view of one page on the hub: a bar with the way back
+// to the task, then the same frame as in the panel at the window's height.
+// It runs inside the hub layout, so static/js/pages.js saves the answers.
+// The page is there to be filled in, so the frame gets the space: the
+// sandbox note lives in the help sheet and the save line sits in the bar.
+templ Full(v FullView) {
+	@components.Layout(components.LayoutProps{Title: v.Title}) {
+		<main class="t-page-full">
+			<div class="t-page-full-bar">
+				<a href={ templ.SafeURL(taskPath(v.TaskKey)) } class="t-chip t-s-out" aria-label={ "Back to " + v.TaskKey }>← { v.TaskKey }</a>
+				<h1 class="truncate" title={ v.Title }>{ v.Title }</h1>
+				<span class="flex-1"></span>
+				<p class="t-page-status text-muted-foreground" data-page-status role="status"></p>
+				@components.HelpButton("help-page-full", "this page")
+			</div>
+			@pageIframe(v.Src, v.Title, v.PageID, v.TaskKey)
+			@fullHelp(v.TaskKey)
+		</main>
+	}
+}
+
+// fullHelp is the help sheet of the full-size view: only what is on it.
+templ fullHelp(taskKey string) {
+	@components.HelpSheet("help-page-full", "This page") {
+		<ul class="grid gap-1">
+			<li><b>The page</b> was written by an agent for { taskKey }. It runs in a sandbox: it cannot read your session, cookies or other tabs, and it cannot make network requests. Do not type secrets into it.</li>
+			<li><b>Answers</b> you pick or type are saved on { taskKey } as you go. The line in the top bar says "saved HH:MM:SS", "saving…" or "not saved" with the reason. They come back when you reopen the page, and the agent reads them.</li>
+			<li><b>← { taskKey }</b> goes back to the task. The page stays listed there under Pages.</li>
+			<li><b>The page's own address</b> on iamhero.page (COPY on the task) is read-only, for sharing: nothing typed there is saved.</li>
+		</ul>
+	}
+}

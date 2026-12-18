@@ -1,0 +1,82 @@
+package page
+
+import (
+	"fmt"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// PublicPage is the settings page "Pages": the account's public pages, the
+// ones an agent published without a task, to share with people outside it.
+templ PublicPage(v PublicView) {
+	@layouts.Dashboard("Pages") {
+		<div class="max-w-[880px]">
+			@PublicList(v)
+		</div>
+	}
+}
+
+// PublicList is the swappable body: one panel with a row per public page, and
+// the explanation under it (not inside it).
+templ PublicList(v PublicView) {
+	<div id="public-pages">
+		<section class="t-panel" aria-labelledby="public-pages-h">
+			<div class="t-h">
+				<h1 id="public-pages-h">Public pages</h1>
+				<span class="text-muted-foreground tabular-nums">{ fmt.Sprint(len(v.Items)) }</span>
+				<span class="hidden sm:inline text-muted-foreground truncate">· pages to share, not tied to a task</span>
+				<span class="flex-1"></span>
+				@components.HelpButton("help-public-pages", "public pages")
+			</div>
+			if len(v.Items) == 0 {
+				<p class="t-empty px-3 py-2">no public pages yet</p>
+			} else {
+				<ul class="t-files">
+					for _, it := range v.Items {
+						<li>
+							<span class="t-file-row t-page-row">
+								<span class="t-chip t-c-gray">PAGE</span>
+								<span class="truncate" title={ it.Title }>{ it.Title }</span>
+								if it.Disabled {
+									<span class="t-chip t-s-red" title="Switched off by the operator of this site: its address answers not found. It can be unpublished here.">DISABLED</span>
+								}
+								if it.New {
+									<span class="t-chip t-s-green">NEW</span>
+								}
+								<span class="t-page-meta text-muted-foreground tabular-nums">{ it.Size } · { it.When }</span>
+								<span class="t-page-acts">
+									if u := httpsURL(it.PublicURL); u != "" {
+										<a href={ templ.SafeURL(u) } target="_blank" rel="noopener noreferrer" hx-boost="false" class="t-chip t-s-out" aria-label={ "Open " + it.Title + " on its own address" }>↗ OPEN</a>
+										<span id={ "pub-url-" + it.ID } class="sr-only">{ u }</span>
+										<button type="button" class="t-chip t-s-out" data-copy-from={ "#pub-url-" + it.ID } aria-label={ "Copy the link of " + it.Title }>COPY</button>
+										<span class="sr-only" role="status"></span>
+									}
+									<button type="button" class="t-att-del" hx-delete={ "/settings/pages/" + it.ID } hx-target="#public-pages" hx-swap="outerHTML" hx-confirm={ "Unpublish " + it.Title + "? Its link stops working for everyone." } aria-label={ "Unpublish " + it.Title }>×</button>
+								</span>
+							</span>
+						</li>
+					}
+				</ul>
+			}
+		</section>
+		<p class="t-note"><b>Note</b> Ask your agent to publish a public page, or press SHARE on a page of a task. Anyone who has the link can open the page.</p>
+		@publicHelp()
+	</div>
+}
+
+// publicHelp is the help sheet of the public pages list.
+templ publicHelp() {
+	@components.HelpSheet("help-public-pages", "Public pages") {
+		<p>A public page is an HTML page an agent built for you to share, for example with friends. It belongs to your account and to no task. Up to 15 MB each, 50 per account, at most 20 published an hour.</p>
+		<ul class="grid gap-1">
+			<li><b>The address</b> is long and random. Anyone who has it can open the page, with no sign-in; nobody can find it without the address. It opens under a one-line strip of ours ("Never enter passwords here ...") with the page in a frame below it; nothing about you, your account or a task is shown.</li>
+			<li><b>↗ OPEN</b> opens the page on its own address, a site separate from the hub, in a new tab.</li>
+			<li><b>COPY</b> copies that address, to send it to someone.</li>
+			<li><b>DISABLED</b> means the operator of this site switched the page off (for example after an abuse report): its address answers "not found" for everyone. You can still unpublish it.</li>
+			<li><b>The cross</b> asks to confirm, then unpublishes the page for good: its address answers "not found" at once. There is no undo.</li>
+			<li><b>SHARE</b> (on a page of a task) makes a public copy of that page. Each press makes another copy. The task page, its answers and its address stay as they are; nothing of the task goes into the copy, but the page itself is copied as it is, so check it holds nothing private.</li>
+			<li><b>What the page can do:</b> it runs in a sandbox: it cannot use your account or see other tabs, cannot call any server and cannot save answers. The strip stays on screen and the page cannot replace the tab, but it can still show a visitor another website inside its frame, and nobody checks what an agent wrote, so a visitor should never type a password into it. Do not put secrets into a page.</li>
+		</ul>
+	}
+}

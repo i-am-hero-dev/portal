@@ -1,0 +1,63 @@
+package oauth
+
+import "iamhero.dev/internal/shared/views/components"
+
+// ConsentPage asks the signed-in user to let an MCP client act for them.
+templ ConsentPage(d ConsentData) {
+	@components.Layout(components.LayoutProps{Title: "Connect MCP client", BodyClass: "t-grid min-h-screen flex items-start justify-center pt-[12vh] px-4"}) {
+		<section class="t-panel w-full max-w-[480px]">
+			<div class="t-h">
+				@components.Brand()
+				<b>Connect</b>
+			</div>
+			if d.Error != "" {
+				<p class="px-3 py-4 text-destructive" role="alert">{ d.Error }</p>
+				<p class="px-3 pb-3"><a href="/today" hx-boost="false" class="t-btn">Back to iamhero</a></p>
+			} else {
+				<div class="px-3 py-3">
+					<p><b>{ d.Client }</b> wants to use your iamhero through MCP. It will be able to:</p>
+					<ul class="mt-1">
+						<li>› read and change tasks, projects and the inbox</li>
+						<li>› add comments and claim tasks as an agent</li>
+					</ul>
+				</div>
+				<div class="t-kv border-t border-border">
+					<span class="t-kv-l">to</span>
+					<span class="break-all">{ d.Redirect }</span>
+					<span class="t-kv-l">access</span>
+					<span><span class="t-chip t-s-amber">FULL READ/WRITE</span></span>
+					if len(d.Areas) > 0 {
+						<label class="t-kv-l" for="consent-area">areas</label>
+						<select id="consent-area" name="area" form="consent-form">
+							<option value="">all areas</option>
+							for _, a := range d.Areas {
+								<option value={ a }>only { a }</option>
+							}
+						</select>
+					}
+				</div>
+				if len(d.Areas) > 0 {
+					<p class="px-3 py-2 border-b border-border text-muted-foreground">Limited to one area, the client sees and changes only that area's projects and tasks. It can still add to your inbox, but not read it.</p>
+				}
+				if !d.Local {
+					<p class="px-3 py-2 border-b border-border"><span class="t-chip t-s-red">NOT ON THIS COMPUTER</span> After you allow, your browser is sent to the address in the "to" row, with the access code. The name "{ d.Client }" is chosen by the client itself. Allow only if you started this connection and recognise that address.</p>
+				}
+				<form id="consent-form" method="post" action="/oauth/authorize" class="flex justify-end gap-2 px-3 py-3" hx-boost="false">
+					<input type="hidden" name="client_id" value={ d.Req.ClientID }/>
+					<input type="hidden" name="redirect_uri" value={ d.Req.RedirectURI }/>
+					<input type="hidden" name="code_challenge" value={ d.Req.Challenge }/>
+					<input type="hidden" name="code_challenge_method" value={ d.Req.Method }/>
+					<input type="hidden" name="state" value={ d.Req.State }/>
+					<input type="hidden" name="response_type" value={ d.Req.ResponseType }/>
+					@components.Button(components.ButtonProps{Type: "submit", Attrs: templ.Attributes{"name": "decision", "value": "deny", "autofocus": true}}) {
+						Deny
+					}
+					@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit", Attrs: templ.Attributes{"name": "decision", "value": "allow"}}) {
+						Allow
+					}
+				</form>
+				<p class="px-3 pb-3 text-muted-foreground">Revoke it any time in <a href="/settings/tokens" hx-boost="false" class="text-primary underline">Settings → API tokens</a> (named "MCP · { d.Client }").</p>
+			}
+		</section>
+	}
+}

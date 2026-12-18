@@ -1,0 +1,23 @@
+package vault
+
+import "iamhero.dev/internal/apps/assets/layouts"
+
+// OpenErrorPage explains why a vault link did not open (offline machine,
+// disabled vault, link not on the task) inside the app, with a way back.
+// The click opened a new tab, so "back" links to the task and to Profile.
+templ OpenErrorPage(msg, taskHref string) {
+	@layouts.Dashboard("Vault file") {
+		<div class="max-w-[640px]">
+			<section class="t-panel" aria-labelledby="vopen-h">
+				<div class="t-h"><h2 id="vopen-h">Could not open the file</h2></div>
+				<p class="px-3 py-2 break-words" role="alert">{ msg }</p>
+				<div class="flex flex-wrap gap-2 px-3 pb-3">
+					if taskHref != "" {
+						<a href={ templ.SafeURL(taskHref) } class="t-btn">Back to the task</a>
+					}
+					<a href="/profile#vaults" class="t-btn">Vaults in Profile</a>
+				</div>
+			</section>
+		</div>
+	}
+}

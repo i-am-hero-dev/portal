@@ -1,0 +1,132 @@
+package views
+
+import tokenmodel "iamhero.dev/internal/apitoken/model"
+import "iamhero.dev/internal/shared/views/components"
+import "iamhero.dev/internal/apps/assets/layouts"
+
+// AccessPage is Settings > Access: one page of cards for who and what can
+// get into the account. The first card takes any code (browser, computer,
+// runner); the lists below show what already has access, each with an
+// explanation under its card.
+templ AccessPage(d PageData, code CodeData) {
+	@layouts.Dashboard("Access") {
+		<div class="max-w-[880px] grid grid-cols-[minmax(0,1fr)] gap-3">
+			<h1 class="sr-only">Access</h1>
+			<div id="access-code" aria-live="polite">
+				@CodePanel(code)
+			</div>
+			@browsersCard(d.Browsers, d.Limited)
+			if !d.Limited {
+				@computersCard(d.Computers)
+				@tokensCard(d.Tokens)
+			}
+		</div>
+		<script src={ components.StaticURL("/static/js/scan.js") }></script>
+	}
+}
+
+// browsersCard lists where the account is signed in. Revoke deletes the
+// session; that browser is signed out on its next request.
+templ browsersCard(rows []SessionRow, limited bool) {
+	<div>
+		<section class="t-panel" aria-labelledby="browsers-h" id="sessions">
+			<div class="t-h"><h2 id="browsers-h">Browsers</h2><span class="text-muted-foreground tabular-nums">{ itoa(len(rows)) }</span><span class="hidden sm:inline text-muted-foreground truncate">· where this account is signed in</span></div>
+			if len(rows) == 0 {
+				<p class="t-empty">no signed-in browsers</p>
+			} else {
+				<ul class="t-list">
+					for _, r := range rows {
+						<li class="t-wh" data-testid="session-row">
+							<div class="min-w-0">
+								<p class="break-words"><b>{ r.Label }</b> <span class="text-muted-foreground">{ r.IP }</span></p>
+								<p class="flex flex-wrap gap-1 items-center mt-0.5">
+									if r.Current {
+										<span class="t-chip t-s-green">THIS DEVICE</span>
+									}
+									<span class="t-chip t-c-gray">{ r.Method }</span>
+									for _, a := range r.Areas {
+										<span class="t-chip t-c-blue" title="limited to this area">{ a } only</span>
+									}
+									<span class="text-muted-foreground tabular-nums">· signed in { r.Created } · last seen { r.LastSeen } · ends { r.Expires } UTC</span>
+								</p>
+							</div>
+							<div class="t-wh-act">
+								@components.Button(components.ButtonProps{Kind: components.KindDanger, Attrs: templ.Attributes{"hx-delete": "/auth/sessions/" + r.ID, "hx-target": "closest li", "hx-swap": "outerHTML", "hx-confirm": revokeConfirm(r.Label, r.Current), "aria-label": "Revoke session " + r.Label}}) {
+									Revoke
+								}
+							</div>
+						</li>
+					}
+				</ul>
+			}
+		</section>
+		if limited {
+			<p class="t-note"><b>Note</b> This sign-in is limited to areas; computers and tokens need a full sign-in.</p>
+		} else {
+			<p class="t-note"><b>Note</b> The browsers signed in to your account now. To let a new phone or browser in, type its code above. A computer running Claude Code is not a browser: see Computers.</p>
+		}
+	</div>
+}
+
+// computersCard lists the computers that hold a token from `iamhero login`.
+// Revoke takes the token away (the route answers with a redirect back to
+// this page, so the count is drawn again).
+templ computersCard(rows []*tokenmodel.Token) {
+	<div>
+		<section class="t-panel" aria-labelledby="computers-h">
+			<div class="t-h"><h2 id="computers-h">Computers</h2><span class="text-muted-foreground tabular-nums">{ itoa(len(rows)) }</span><span class="hidden sm:inline text-muted-foreground truncate">· running Claude Code</span></div>
+			if len(rows) == 0 {
+				<p class="t-empty">no computers connected: run <code>iamhero login</code> and type its code above</p>
+			} else {
+				<ul class="t-list">
+					for _, t := range rows {
+						<li class="t-wh" data-testid="computer-row">
+							<div class="min-w-0">
+								<p class="min-w-0 [overflow-wrap:anywhere]"><b>{ t.Name }</b><code class="text-muted-foreground ml-1">{ t.Prefix }…</code></p>
+								<p class="text-muted-foreground tabular-nums mt-0.5">created { ageOf(t) } · last used { lastUsed(t) }</p>
+							</div>
+							<div class="t-wh-act">
+								@components.Button(components.ButtonProps{Kind: components.KindDanger, Attrs: templ.Attributes{"hx-delete": "/settings/hook-login/tokens/" + t.ID.Hex(), "hx-swap": "none", "hx-confirm": "Revoke this computer's token? Its hook, channel and MCP stop working until it runs iamhero login again.", "aria-label": "Revoke computer " + t.Name}}) {
+									Revoke
+								}
+							</div>
+						</li>
+					}
+				</ul>
+			}
+		</section>
+		<p class="t-note"><b>Note</b> A computer running Claude Code gets a token for its hook, channel and MCP; no browser signs in. It can read and change your tasks and nothing else.</p>
+	</div>
+}
+
+// tokensCard is the compact list of the other active tokens. Creating and
+// revoking them stays on the tokens page (Manage).
+templ tokensCard(rows []*tokenmodel.Token) {
+	<div>
+		<section class="t-panel" aria-labelledby="tokens-h">
+			<div class="t-h">
+				<h2 id="tokens-h">API tokens</h2>
+				<span class="text-muted-foreground tabular-nums">{ itoa(len(rows)) }</span>
+				<span class="flex-1"></span>
+				<a href="/settings/tokens" class="t-btn t-btn-sm" data-testid="tokens-manage">Manage</a>
+			</div>
+			if len(rows) == 0 {
+				<p class="t-empty">no tokens yet</p>
+			} else {
+				<ul class="t-list">
+					for _, t := range firstTokens(rows) {
+						<li class="t-wh" data-testid="token-row">
+							<div class="min-w-0">
+								<p class="min-w-0 [overflow-wrap:anywhere]"><b>{ t.Name }</b><code class="text-muted-foreground ml-1">{ t.Prefix }…</code><span class="text-muted-foreground tabular-nums"> · last used { lastUsed(t) }</span></p>
+							</div>
+						</li>
+					}
+					if len(rows) > MaxTokenRows {
+						<li class="px-3"><a href="/settings/tokens" class="inline-flex items-center min-h-11 md:min-h-8 underline text-muted-foreground">+{ itoa(len(rows) - MaxTokenRows) } more · Manage</a></li>
+					}
+				</ul>
+			}
+		</section>
+		<p class="t-note"><b>Note</b> Tokens for scripts, agents and MCP clients you set up by hand. Create and revoke them under Manage.</p>
+	</div>
+}

@@ -1,0 +1,47 @@
+package web
+
+import taskviews "iamhero.dev/internal/task/views"
+
+// PeekPanel is the detail panel of a list row. Title, status, type and
+// priority are the task page's inline editors (click to change); a save
+// fires gtd-changed, so the list row refreshes. The side sheet below the
+// header is the same fragment the task page uses, so schedule edits and
+// the activity log behave the same here.
+templ PeekPanel(r TaskRow, t taskviews.TaskItem) {
+	<section class="t-panel" aria-label={ "Task " + r.Key }>
+		<div class="t-h">
+			<h2>Task</h2>
+			<span class="t-inv tabular-nums">{ r.Key }</span>
+			<span class="flex-1"></span>
+			<a href={ templ.SafeURL("/tasks/" + r.ID) } class="t-chip t-s-out hover:text-foreground">OPEN</a>
+			<button type="button" class="t-chip t-s-out hover:text-foreground" data-peek-close aria-label="Close detail (Esc)">ESC</button>
+		</div>
+		<div class="t-peek-title">
+			<div class="t-peek-t">
+				@taskviews.TaskTitleDisplay(t)
+			</div>
+			<div class="text-muted-foreground">{ r.ProjectName }</div>
+		</div>
+		<div class="t-kv">
+			<span class="t-kv-l">status</span>
+			<span>
+				@taskviews.TaskStatusDisplay(t)
+			</span>
+			<span class="t-kv-l">type</span>
+			<span>
+				@taskviews.TaskTypeDisplay(t)
+			</span>
+			<span class="t-kv-l">priority</span>
+			<span>
+				@taskviews.TaskPriorityDisplay(t)
+			</span>
+			if r.Live != nil {
+				<span class="t-kv-l">agent</span>
+				@taskviews.LiveLine(*r.Live)
+			}
+		</div>
+		<div hx-get={ "/tasks/" + r.ID + "/sheet" } hx-trigger="load" hx-swap="innerHTML">
+			<p class="t-empty">loading…</p>
+		</div>
+	</section>
+}

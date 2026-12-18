@@ -1,0 +1,11 @@
+[
+  {
+    "title": "Fix TODO in main.go",
+    "description": "Address the TODO comment on line 42",
+    "priority": "low",
+    "rationale": "Found TODO: refactor database connection pooling in main.go:42",
+    "sourceRefs": [
+      {"nodeType": "code", "nodeID": "min1", "uri": "code:main.go#L42", "label": "main.go:42 TODO"}
+    ]
+  }
+]

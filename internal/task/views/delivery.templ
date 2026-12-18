@@ -1,0 +1,62 @@
+package views
+
+import "fmt"
+
+// DeliveryBadge is the one-chip stage marker of list rows: stage label in
+// the stage colour, or the amber "done · not live" for a done task whose
+// work is not deployed. The tooltip carries the sentence.
+templ DeliveryBadge(v DeliveryView) {
+	<span class={ "t-chip", v.ChipClass() } title={ v.Tooltip() }><span class="sr-only">delivery: </span>{ v.ChipText() }</span>
+}
+
+// DeliveryFragment is #task-delivery on the task page: one dense line with
+// the stage chip, the warning when the task is done but not live, the
+// deploy time, the branch, PR links and the commit count. Without a record
+// the line shows nothing (empty-state rule: no placeholder, no header), but
+// its wrapper stays: it carries the hx-get and the push listener, so the line
+// appears when the first PR is opened and goes when the record does, with no
+// reload (a swap that removed the element would also remove its listener).
+templ DeliveryFragment(taskID string, v *DeliveryView) {
+	@deliveryWrap(taskID, v, false)
+}
+
+// DeliverySlot is the not yet loaded line of a freshly opened task page: the
+// same wrapper, which also fetches itself once on load.
+templ DeliverySlot(taskID string) {
+	@deliveryWrap(taskID, nil, true)
+}
+
+// deliveryWrap draws the stable wrapper, with the line inside when v is set.
+// It wakes on the delivery panel push (task-panel-delivery-<id>), on the
+// "task-panel" the page fires once after the stream comes back, and on the
+// slow poll while the stream is down. It never waits for a field: nothing in
+// it can be edited.
+templ deliveryWrap(taskID string, v *DeliveryView, lazy bool) {
+	<div id="task-delivery" class={ templ.KV("t-kv", v != nil) } hx-get={ "/tasks/" + taskID + "/delivery" } hx-trigger={ deliveryTriggers(taskID, lazy) } hx-swap="outerHTML">
+		if v != nil {
+			<span class="t-kv-l">delivery</span>
+			<span class="inline-flex flex-wrap items-center gap-2">
+				<span class={ "t-chip", v.Class } title={ v.Tooltip() }>{ v.Label }</span>
+				if v.Warn {
+					<span class="t-chip t-s-amber" title="The task is done but its work is not deployed">done · not live</span>
+				}
+				if v.When != "" {
+					<span class="tabular-nums text-muted-foreground">{ v.When }</span>
+				}
+				if v.Branch != "" {
+					<span class="text-muted-foreground t-trunc max-w-[40ch]" title={ "branch " + v.Branch }>⑂ { v.Branch }</span>
+				}
+				for _, p := range v.PRs {
+					if prLinkable(p.URL) {
+						<a href={ httpsURL(p.URL) } target="_blank" rel="noopener noreferrer" hx-boost="false" class="t-sha" title={ p.Title } aria-label={ fmt.Sprintf("Pull request %d: %s (opens in new tab)", p.Number, p.Title) }><b>{ fmt.Sprintf("#%d", p.Number) }</b> { p.State }</a>
+					} else {
+						<span class="text-muted-foreground" title={ p.Title }>{ fmt.Sprintf("#%d", p.Number) } { p.State }</span>
+					}
+				}
+				if v.Commits > 0 {
+					<span class="tabular-nums text-muted-foreground">{ v.CommitsText() }</span>
+				}
+			</span>
+		}
+	</div>
+}

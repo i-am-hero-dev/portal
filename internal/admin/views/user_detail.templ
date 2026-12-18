@@ -1,0 +1,69 @@
+package views
+
+import (
+	"iamhero.dev/internal/apps/assets/layouts"
+	billingviews "iamhero.dev/internal/billing/views"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// UserPage is the page of one account: who it is, the counts, the sign-up
+// record and the plan use of today. Everything the visitor typed or sent
+// (e-mail, name, referrer, user agent, utm) is plain text, escaped by templ.
+templ UserPage(d UserPageData) {
+	@layouts.Dashboard("Admin · user") {
+		<section class="t-panel" aria-labelledby="admin-user-h">
+			<div class="t-h">
+				<a href="/admin" class="text-muted-foreground hover:text-primary" aria-label="Back to the admin page">← Admin</a>
+				<h1 id="admin-user-h" class="t-h-id">{ d.User.Email }</h1>
+				<span class="t-chip t-s-ink">{ string(d.User.Plan) }</span>
+				<span class="flex-1"></span>
+				@components.HelpButton("help-admin-user", "the user details")
+			</div>
+			<dl class="t-stats">
+				for _, s := range userStats(d.User) {
+					<div>
+						<dt>{ s.Label }</dt>
+						<dd class="tabular-nums">{ s.Value }</dd>
+						<dd class="t-stat-note">{ s.Note }</dd>
+					</div>
+				}
+			</dl>
+		</section>
+		<section class="t-panel mt-3" aria-labelledby="admin-signup-h">
+			<div class="t-h"><h2 id="admin-signup-h">Sign-up record</h2></div>
+			if len(signupRows(d.User)) > 0 {
+				<div class="t-kv t-kv-wide">
+					for _, r := range signupRows(d.User) {
+						<span class="t-kv-l">{ r.Label }</span>
+						<span class="[overflow-wrap:anywhere]">{ r.Value }</span>
+					}
+				</div>
+			}
+			if d.User.Signup == nil {
+				<p class="t-empty">no sign-up record (the account is older than the record)</p>
+			}
+		</section>
+		<section class="t-panel mt-3" aria-labelledby="admin-plan-h">
+			<div class="t-h"><h2 id="admin-plan-h">Plan use today</h2></div>
+			if d.User.Usage == nil {
+				<p class="t-empty">plan use could not be read</p>
+			} else {
+				<div class="t-kv t-kv-wide">
+					for _, r := range billingviews.PlanRows(d.User.Usage) {
+						<span class="t-kv-l">{ r.Label }</span>
+						<span class="tabular-nums">{ r.Value }</span>
+					}
+				</div>
+			}
+		</section>
+		@components.HelpSheet("help-admin-user", "A user's page") {
+			<p>Everything here is read-only and only you can open it.</p>
+			<ul class="grid gap-1">
+				<li><b>The numbers at the top</b>: tasks, projects, runners (not revoked) and API tokens (still valid) the account holds now, and when it signed up and was last seen.</li>
+				<li><b>Sign-up record</b>: where the person came from when the account was made: how they signed in, the address and country the hub saw, the browser, the page that linked here, the first page they opened and the utm tags. All of it came from their browser, so treat it as a guess. Accounts made before the record existed have none.</li>
+				<li><b>Plan use today</b>: the plan and how much of each limit the account uses, the same numbers the user sees on their Plan page.</li>
+			</ul>
+			<p>Nothing on this page changes the account. The request-rate level is switched from the Users list on the admin page.</p>
+		}
+	}
+}

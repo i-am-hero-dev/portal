@@ -1,0 +1,62 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+import "fmt"
+
+// CommentForm renders the comment input form with HTMX submission. Two
+// submit buttons choose what the text is: Comment (a note on the task) or
+// Command (also sent to the session working on the task). The pressed one
+// goes along as name="kind", the same way the scenario verdict pair does.
+templ CommentForm(taskID string) {
+	<form
+		hx-post={ fmt.Sprintf("/tasks/%s/comments", taskID) }
+		hx-target="#comment-list"
+		hx-swap="innerHTML"
+		hx-disabled-elt="find button[type=submit]"
+		data-reset-on-success
+		class="mt-2"
+	>
+		<label for={ "comment-" + taskID } class="sr-only">New comment or command</label>
+		<textarea
+			id={ "comment-" + taskID }
+			name="body"
+			required
+			minlength="1"
+			maxlength="10000"
+			rows="3"
+			placeholder="add a comment… (markdown)"
+			class="t-in t-in-area w-full resize-y"
+		></textarea>
+		<div class="flex flex-wrap items-center justify-end gap-2 mt-2">
+			@components.HelpButton("help-comment-form", "the comment form")
+			<span class="flex-1"></span>
+			@components.Button(components.ButtonProps{Type: "submit", Class: "disabled:opacity-50", Attrs: templ.Attributes{"name": "kind", "value": "command", "title": "Comment and send it to the session working on this task"}}) {
+				Command
+			}
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit", Class: "disabled:opacity-50", Attrs: templ.Attributes{"name": "kind", "value": "comment"}}) {
+				Comment
+			}
+		</div>
+	</form>
+}
+
+// commentFormHelp is the help sheet of the comment form.
+templ commentFormHelp() {
+	@components.HelpSheet("help-comment-form", "Comment and Command") {
+		<p>Type in the field, then press one of the two buttons.</p>
+		<ul class="grid gap-1">
+			<li><b>Comment</b> adds a note to the task. If an agent holds the task, it also sees the note as a message; nothing else happens.</li>
+			<li><b>Command</b> adds the same text as a <span class="t-chip t-c-yellow">command</span> comment and sends it to the Claude Code session working on the task, marked "owner's instruction". That is the session of the agent holding the task, else the session that worked on it last.</li>
+		</ul>
+		<p>A command needs a session that can receive messages (<span class="t-chip t-c-teal">instant</span> on the Sessions page). Without one, nothing is sent or saved, the error shows above the form and your text stays in the field: press Comment to keep it as a note instead. A command does not run anything by itself: the session's model reads it and decides within its own permissions. Its answer arrives as a comment on the task (and on the Sessions page).</p>
+		<p><b>Tab badges.</b> An orange number on the <b>comments</b> or <b>room</b> tab counts what agents wrote there since you last opened that tab, on any device. Your own comments and lines do not count, and the open tab never shows one. It updates by itself when a new comment or room line arrives. The <b>room</b> tab is the task's room (#KEY): its own <b>?</b> explains it.</p>
+	}
+}
+
+// CommentTab renders the full comments tab content (list + form).
+templ CommentTab(comments []CommentItem, taskID string) {
+	@CommentList(comments, taskID)
+	@CommentForm(taskID)
+	@commentFormHelp()
+}

@@ -1,0 +1,54 @@
+package views
+
+import (
+	"net/url"
+	"strconv"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/tasksearch"
+)
+
+// Results is the list under the search field, in the sheet and on the page
+// (no wrapper: each owns one): one row per task with key, title, status and project, open tasks first. A
+// task id comes from storage (an ObjectID hex); titles are agent-written and
+// go through templ escaping only.
+templ Results(q string, hits []tasksearch.Hit) {
+	if q == "" {
+		<p class="t-empty">Type a task key (HERO-520) or a few words.</p>
+	} else if len(hits) == 0 {
+		<p class="t-empty">No task matches "{ q }". Done tasks are searched too.</p>
+	} else {
+		<p class="t-sr-count">{ strconv.Itoa(len(hits)) } found · open first</p>
+		<ul class="t-sr-list">
+			for _, h := range hits {
+				<li>
+					<a href={ templ.SafeURL("/tasks/" + url.PathEscape(h.ID)) } class={ "t-sr-row", templ.KV("t-sr-closed", !h.Open) } hx-boost="false">
+						<span class="t-sr-key tabular-nums">{ h.Key }</span>
+						<span class="t-sr-title">{ h.Title }</span>
+						<span class="t-sr-meta"><span class={ "t-dot", h.StatusDot } aria-hidden="true"></span>{ h.StatusLabel }<span class="t-sr-proj">{ "· " + h.ProjectKey }</span></span>
+					</a>
+				</li>
+			}
+		</ul>
+	}
+}
+
+// Page is the full results page, where Enter on words lands. It has the same
+// field as the sheet so the query can be changed without opening anything.
+templ Page(q string, hits []tasksearch.Hit) {
+	@layouts.Dashboard("Search") {
+		<h1 class="sr-only">Search tasks</h1>
+		<section class="t-panel t-panel-main max-w-5xl" aria-labelledby="search-page-h">
+			<div class="t-h"><h2 id="search-page-h">Search</h2></div>
+			<form action="/search" method="get" role="search" hx-boost="false" class="p-3">
+				<label for="search-page-q" class="sr-only">Task key or words</label>
+				<input id="search-page-q" name="q" type="search" value={ q } maxlength="200" autocomplete="off" class="t-in w-full" placeholder="HERO-520 or a few words"/>
+			</form>
+			<div class="px-3 pb-3">
+				<div id="search-page-results" role="status" aria-live="polite">
+					@Results(q, hits)
+				</div>
+			</div>
+		</section>
+	}
+}

@@ -1,0 +1,19 @@
+package signupnotice
+
+// NoticeMail is the owner's email about a new user: a plain table of what the
+// sign-up told us. All values are escaped by templ. userURL is the link to
+// the user's admin page, "" when the hub address is not configured.
+templ NoticeMail(in *Input, userURL string) {
+	<div style="font-family:monospace;font-size:14px">
+		<p>A new user signed up on iamhero.</p>
+		<table cellpadding="4">
+			for _, r := range rows(in) {
+				<tr><td><b>{ r.Label }</b></td><td>{ r.Value }</td></tr>
+			}
+		</table>
+		if userURL != "" {
+			<p><a href={ templ.SafeURL(userURL) }>Open this user on the admin page</a></p>
+		}
+		<p style="color:#666">Direct visits have no "Came from"; the country is Cloudflare's guess from the IP.</p>
+	</div>
+}

@@ -1,0 +1,37 @@
+package views
+
+import "fmt"
+import "iamhero.dev/internal/shared/views/components"
+
+// RunLogFragment is #task-runlog on the task page: the tail of the newest
+// run's output, as the runner sent it (secrets masked there). It re-fetches
+// itself when the hub pushes run-log for the task. The text is untrusted
+// agent output: it is only ever interpolated, so templ escapes it. A task
+// that never ran renders an empty placeholder with the same triggers, so
+// the card appears when its first run starts.
+templ RunLogFragment(d RunLogData) {
+	<div id="task-runlog" hx-get={ fmt.Sprintf("/tasks/%s/runs/log", d.TaskID) } hx-trigger={ d.triggers() } hx-swap="outerHTML">
+		if d.Run != nil {
+			<div class="t-h">
+				<h2>Log</h2>
+				<span class="text-muted-foreground truncate">
+					· <span class={ "t-chip", runStateChip(d.Run.State) }>{ runStateLabel(d.Run) }</span>
+					if d.Text() == "" {
+						// Empty = one line (UI rule 4): the note sits in the header,
+						// right after the state so a phone does not cut it off.
+						{ d.emptyLine() } ·
+					}
+					{ d.Run.Mode } run
+				</span>
+				<span class="flex-1"></span>
+				@components.FreshDot("runlog", "#task-runlog")
+			</div>
+			if d.Text() != "" {
+				if d.Cut() {
+					<p class="t-empty">… earlier output not shown</p>
+				}
+				<pre class="t-raw t-runlog" tabindex="0" role="region" aria-label="Output of the run, newest at the bottom">{ d.Text() }</pre>
+			}
+		}
+	</div>
+}

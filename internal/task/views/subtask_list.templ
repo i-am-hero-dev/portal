@@ -1,0 +1,118 @@
+package views
+
+import (
+	"fmt"
+
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// SubtaskList renders the list of subtasks for a parent task.
+templ SubtaskList(parentID string, subtasks []TaskItem) {
+	<div id="subtask-list">
+		if len(subtasks) > 0 {
+			<ul class="t-list border-t border-border">
+				for i, st := range subtasks {
+					<li class={ "t-sub group", templ.KV("t-sub-done", st.Status == "done") } data-href={ fmt.Sprintf("/tasks/%s", st.ID) }>
+						<span class="text-muted-foreground tabular-nums whitespace-nowrap">{ st.Key }</span>
+						<a
+							href={ templ.SafeURL(fmt.Sprintf("/tasks/%s", st.ID)) }
+							class="min-w-0 truncate text-foreground hover:text-primary"
+						>
+							@TypeMark(st.Type)
+							{ st.Title }
+						</a>
+						@StatusBadge(st.Status)
+						if st.ClaimedBy != "" {
+							<span class={ "t-chip t-s-out", templ.KV("text-[var(--t-cyan)]", st.ClaimIsAgent) } title={ "Claimed by " + st.ClaimedBy }>
+								if st.ClaimIsAgent {
+									<span aria-hidden="true">◆ </span>
+								}
+								<span class="sr-only">claimed by </span>{ st.ClaimedBy }
+							</span>
+						}
+						if st.Live != nil && st.Live.State != "idle" {
+							@LiveMark(*st.Live)
+						}
+						if st.IsBlocked {
+							<span class="t-chip t-s-red" title="Blocked">BLOCKED</span>
+						}
+						<div class="flex gap-0.5 t-sub-act">
+							if i > 0 {
+								<button
+									hx-put={ fmt.Sprintf("/tasks/%s/reorder", st.ID) }
+									hx-vals={ fmt.Sprintf(`{"order": %d}`, i-1) }
+									hx-target="#subtask-section"
+									hx-swap="outerHTML"
+									class="min-w-7 min-h-7 text-muted-foreground hover:text-foreground"
+									title="Move up"
+									aria-label={ "Move " + st.Key + " up" }
+								>&#9650;</button>
+							}
+							if i < len(subtasks)-1 {
+								<button
+									hx-put={ fmt.Sprintf("/tasks/%s/reorder", st.ID) }
+									hx-vals={ fmt.Sprintf(`{"order": %d}`, i+1) }
+									hx-target="#subtask-section"
+									hx-swap="outerHTML"
+									class="min-w-7 min-h-7 text-muted-foreground hover:text-foreground"
+									title="Move down"
+									aria-label={ "Move " + st.Key + " down" }
+								>&#9660;</button>
+							}
+						</div>
+					</li>
+				}
+			</ul>
+		}
+	</div>
+}
+
+// SubtaskSection: heading, count, progress and the add field in one row;
+// the list appears below only when there are subtasks.
+templ SubtaskSection(parentID string, subtasks []TaskItem) {
+	<section id="subtask-section" class="t-panel mt-3" aria-labelledby="subtasks-h" hx-get={ fmt.Sprintf("/tasks/%s/subtasks", parentID) } hx-trigger={ panelTriggers("subtasks", parentID) } data-skip-while={ panelBusy("task-panel", "#subtask-section") } hx-swap="outerHTML">
+		<div class="t-h t-h-form">
+			<h2 id="subtasks-h">Subtasks</h2>
+			<span class="text-muted-foreground tabular-nums">{ fmt.Sprintf("%d", subtaskCount(subtasks).Total) }</span>
+			@subtaskProgress(subtasks)
+			@components.HelpButton("help-subtasks", "the subtasks")
+			<form hx-post={ fmt.Sprintf("/tasks/%s/subtasks", parentID) } hx-target="#subtask-section" hx-swap="outerHTML" class="t-h-add">
+				<label for={ "sub-" + parentID } class="sr-only">New subtask</label>
+				<input id={ "sub-" + parentID } type="text" name="title" placeholder="+ add a subtask…" required class="t-in" aria-label="New subtask title"/>
+				<button type="submit" class="t-chip t-s-out hover:text-foreground" aria-label="Add subtask">+</button>
+			</form>
+			@components.FreshDot("subtasks", "#subtask-section")
+		</div>
+		@SubtaskList(parentID, subtasks)
+		@subtaskHelp()
+	</section>
+}
+
+// subtaskHelp is the "?" sheet of the Subtasks section: what the count and the
+// bar mean and what the add field does.
+templ subtaskHelp() {
+	@components.HelpSheet("help-subtasks", "Subtasks") {
+		<p>Subtasks are the steps of this task.</p>
+		<ul class="grid gap-1">
+			<li><b>The number</b> and the <b>done/total</b> bar count the steps that are still in play. A cancelled subtask is dropped work: it stays in the list but is left out of both, so 3 done and 1 cancelled reads 3/3, and with only cancelled subtasks the number is 0 and there is no bar. The lists show the same numbers.</li>
+			<li><b>+ add a subtask</b> creates a step under this task from the title you type; the plus button or Enter saves it.</li>
+			<li><b>▲ ▼</b> on a row move that subtask up or down; the order is kept.</li>
+			<li>A row opens that subtask. A cyan mark shows an agent holding it; a dot shows a live session on it.</li>
+			<li>A done subtask is struck through and dim, as a done row in the task lists. This list is not the table of the lists: it has no checkbox, due date or flag. Open a row to change its status, due date or flag on its own page.</li>
+		</ul>
+		<p>Closing this task while steps are still open asks first. The section also refreshes by itself when a subtask changes.</p>
+	}
+}
+
+// subtaskProgress is the segmented bar "done of total" from the mockup.
+templ subtaskProgress(subtasks []TaskItem) {
+	{{ c := subtaskCount(subtasks) }}
+	if c.Total > 0 {
+		<span class="t-seg" role="img" aria-label={ fmt.Sprintf("%d of %d done", c.Done, c.Total) }>
+			for i := 0; i < c.Total; i++ {
+				<i class={ templ.KV("on", i < c.Done) }></i>
+			}
+		</span>
+		<span class="text-muted-foreground tabular-nums" aria-hidden="true">{ fmt.Sprintf("%d/%d", c.Done, c.Total) }</span>
+	}
+}

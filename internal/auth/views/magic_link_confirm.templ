@@ -1,0 +1,31 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+// MagicLinkConfirmPage asks the person to press a button before the link is
+// used up. Opening the link (GET) must not sign anyone in: mail scanners and
+// link previews open links too, and would burn the one-time token before the
+// person does. Only the POST from this form consumes it.
+templ MagicLinkConfirmPage(data MagicLinkConfirmData) {
+	@components.Layout(components.LayoutProps{Title: "Confirm sign-in", BodyClass: "t-grid min-h-screen flex items-start justify-center pt-[12vh] px-4"}) {
+		<main class="w-full max-w-[440px]">
+			<section class="t-panel" aria-labelledby="confirm-h">
+				<div class="t-h">
+					@components.Brand()
+					<h1 id="confirm-h">Confirm sign-in</h1>
+				</div>
+				<form action="/auth/magic-link/verify" method="POST" hx-boost="false">
+					<input type="hidden" name="token" value={ data.Token }/>
+					<input type="hidden" name="nonce" value={ data.Nonce }/>
+					<p class="px-3 py-3">Sign in to iamhero.dev on this device?</p>
+					<div class="flex items-center justify-between gap-2 px-3 pb-3">
+						<a href="/login" class="t-btn">Cancel</a>
+						@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+							Sign in
+						}
+					</div>
+				</form>
+			</section>
+		</main>
+	}
+}

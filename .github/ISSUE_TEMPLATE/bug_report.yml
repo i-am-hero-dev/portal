@@ -1,0 +1,47 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug, needs-triage]
+body:
+  - type: checkboxes
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the existing issues
+          required: true
+        - label: The report contains no secrets, tokens or personal data
+          required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: A release tag (v0.1.1) or a commit
+    validations:
+      required: true
+  - type: dropdown
+    id: deploy
+    attributes:
+      label: How it runs
+      options:
+        - docker compose (self-host)
+        - built from source
+        - other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant lines only. Remove anything private first.
+      render: shell

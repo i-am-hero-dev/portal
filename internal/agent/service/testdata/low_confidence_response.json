@@ -1,0 +1,28 @@
+[
+  {
+    "title": "Consider adding CI/CD pipeline",
+    "description": "No CI/CD configuration detected in the repository",
+    "priority": "low",
+    "rationale": "No .github/workflows, Jenkinsfile, or similar CI config found in repo structure",
+    "sourceRefs": [
+      {"nodeType": "doc", "nodeID": "readme-1", "uri": "doc:README.md", "label": "README.md"}
+    ],
+    "confidenceScore": 0.2,
+    "analysisNotes": {
+      "readme-1": "README mentions deployment but no CI configuration files found"
+    }
+  },
+  {
+    "title": "Review code complexity in utils package",
+    "description": "Several utility functions have high cyclomatic complexity",
+    "priority": "low",
+    "rationale": "utils/helpers.go has functions with complexity scores above 15",
+    "sourceRefs": [
+      {"nodeType": "code", "nodeID": "utils-1", "uri": "code:utils/helpers.go", "label": "helpers.go"}
+    ],
+    "confidenceScore": 0.35,
+    "analysisNotes": {
+      "utils-1": "High complexity detected but may be acceptable for utility functions"
+    }
+  }
+]

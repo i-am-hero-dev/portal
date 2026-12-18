@@ -1,0 +1,61 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+// LoginPage: one terminal panel with the sign-in methods that are
+// configured (OAuth buttons, magic link). No site nav — signing in is
+// the only thing to do here.
+templ LoginPage(errorMsg string, providers EnabledProviders) {
+	@components.Layout(components.LayoutProps{Title: "Sign in", BodyClass: "t-grid min-h-screen flex items-start justify-center pt-[12vh] px-4"}) {
+		<main class="w-full max-w-[440px]">
+			<section class="t-panel" aria-labelledby="login-h">
+				<div class="t-h">
+					@components.Brand()
+					<h1 id="login-h">Sign in</h1>
+				</div>
+				if errorMsg != "" {
+					<p class="t-form-error" role="alert">{ errorMsg }</p>
+				}
+				if !providers.HasAnyProvider() {
+					<p class="t-form-error" role="alert">No sign-in methods are configured.</p>
+				}
+				if providers.HasAnyOAuth() {
+					<div class="grid gap-2 px-3 py-3" hx-boost="false">
+						if providers.GitHub {
+							<a href="/auth/github" class="t-btn t-login">Continue with GitHub</a>
+						}
+						if providers.Google {
+							<a href="/auth/google" class="t-btn t-login">Continue with Google</a>
+						}
+						if providers.Apple {
+							<a href="/auth/apple" class="t-btn t-login">Continue with Apple</a>
+						}
+					</div>
+				}
+				if providers.MagicLink {
+					<form action="/auth/magic-link" method="POST" hx-boost="false" class={ templ.KV("border-t border-border", providers.HasAnyOAuth()) }>
+						<div class="t-kv">
+							<label for="login-email">email</label>
+							<input type="email" id="login-email" name="email" required autocomplete="email" placeholder="you@example.com"/>
+						</div>
+						<div class="flex items-center justify-between gap-2 px-3 py-2">
+							<span class="text-muted-foreground">we email you a one-time sign-in link</span>
+							@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+								Send link
+							}
+						</div>
+					</form>
+				}
+				<!-- Another way in: approve this browser from a phone that is already signed in (internal/devicelogin). -->
+				<form action="/auth/device/start" method="POST" hx-boost="false" class="border-t border-border">
+					<div class="flex items-center justify-between gap-2 px-3 py-2">
+						<span class="text-muted-foreground">approve from a phone that is signed in</span>
+						@components.Button(components.ButtonProps{Type: "submit"}) {
+							Sign in from another device
+						}
+					</div>
+				</form>
+			</section>
+		</main>
+	}
+}

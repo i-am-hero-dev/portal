@@ -1,0 +1,60 @@
+# Binaries
+bin/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Go (root only: static/js/vendor/ holds committed third-party JS)
+/vendor/
+*.test
+*.out
+coverage.txt
+coverage.html
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Node
+node_modules/
+
+# Build artifacts
+dist/
+tmp/
+# static/js/ holds source (app.js) and vendored htmx; it is embedded into the binary, so it is tracked.
+
+# Temporal
+temporal-data/
+
+# Docker volumes
+data/
+
+# Generated templ files are committed to allow CI to build without templ CLI
+
+log_files/
+/seed
+/hub
+
+/waiter
+/Makefile.local
+
+# Playwright generated artifacts
+tests/playwright/playwright-report/
+tests/playwright/test-results/
+
+# Native dependencies cache (ONNX, tokenizers, models)
+.cache/

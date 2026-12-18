@@ -1,0 +1,104 @@
+package model
+
+import (
+	"strings"
+	"time"
+)
+
+// A Question is something an agent (or the owner) needs the owner to decide
+// before the work can go on. It is data on the task, not a comment, so open
+// questions can be listed, counted and answered in a form: the asker gives
+// a recommended answer and why, and the owner either accepts it in one
+// click or writes their own answer (the "grill me" pattern). Every text is
+// untrusted (agents write them): templ escapes it.
+type Question struct {
+	// ID is "Q1", "Q2"… unique within the task and never reused.
+	ID          string    `bson:"id"                    json:"id"`
+	Text        string    `bson:"text"                  json:"text"`
+	Why         string    `bson:"why,omitempty"         json:"why,omitempty"`
+	Recommended string    `bson:"recommended,omitempty" json:"recommended,omitempty"`
+	AskedBy     string    `bson:"askedBy"               json:"askedBy"`
+	AskedAt     time.Time `bson:"askedAt"            json:"askedAt"`
+	// SessionID is the Claude Code session that asked (ask_owner session_id),
+	// so the owner's answer goes back to it. Empty when the asker did not
+	// say; never shown to the owner.
+	SessionID string `bson:"sessionID,omitempty" json:"sessionID,omitempty"`
+	// Ref ties the question to something code created it for (a tier split
+	// proposal): accepting the recommendation then makes the AnswerHook act.
+	// Only code sets it; no tool or form accepts it, so an agent cannot forge
+	// a question that creates tasks when answered.
+	Ref string `bson:"ref,omitempty" json:"-"`
+	// Answer is empty while the question is open.
+	Answer string `bson:"answer,omitempty" json:"answer,omitempty"`
+	// AnsweredWith is AnswerRecommended (the owner accepted the
+	// recommendation) or AnswerOwn (the owner wrote it).
+	AnsweredWith string     `bson:"answeredWith,omitempty" json:"answeredWith,omitempty"`
+	AnsweredAt   *time.Time `bson:"answeredAt,omitempty"   json:"answeredAt,omitempty"`
+}
+
+// How a question was answered.
+const (
+	AnswerRecommended = "recommended"
+	AnswerOwn         = "own"
+	// AnswerChat: the owner answered in a conversation with an agent (a
+	// grilling in the terminal) and the agent recorded question and answer
+	// together, so the decision lives on the task and not only in a chat.
+	AnswerChat = "chat"
+	// AnswerMoot: nobody answered; the system closed the question because it
+	// no longer applies (a split proposal for a task that got subtasks or was
+	// closed). It is not a decision of the owner.
+	AnswerMoot = "moot"
+)
+
+// SplitRefPrefix starts the Ref of a tier split proposal; the rest is the
+// prediction run's generation.
+const SplitRefPrefix = "tiersplit:"
+
+// IsSplitProposal reports whether the question is the system's offer to split
+// the task into subtasks. It does not hold the task back from done: if the
+// task gets subtasks or is closed the offer is moot.
+func (q *Question) IsSplitProposal() bool { return strings.HasPrefix(q.Ref, SplitRefPrefix) }
+
+// Question limits: a task is not a questionnaire, and a long text belongs
+// in the description.
+const (
+	MaxQuestions           = 30
+	MaxQuestionsPerAsk     = 10
+	MaxQuestionChars       = 1000
+	MaxQuestionWhyChars    = 1000
+	MaxRecommendedChars    = 2000
+	MaxQuestionAnswerChars = 4000
+	// MaxSessionIDChars is the same bound reply_to_owner puts on a session
+	// id (Claude Code uses UUIDs).
+	MaxSessionIDChars = 200
+)
+
+// Open reports whether the question still waits for the owner.
+func (q *Question) Open() bool { return q.AnsweredAt == nil }
+
+// OpenQuestions counts the task's questions without an answer.
+func (t *Task) OpenQuestions() int {
+	n := 0
+	for i := range t.Questions {
+		if t.Questions[i].Open() {
+			n++
+		}
+	}
+	return n
+}
+
+// BlockingQuestions are the open questions that hold the task back from done:
+// the owner's own, not the system's split offer (that one is moot once the
+// task is closed or has subtasks).
+func (t *Task) BlockingQuestions() []Question {
+	var out []Question
+	for i := range t.Questions {
+		if q := &t.Questions[i]; q.Open() && !q.IsSplitProposal() {
+			out = append(out, *q)
+		}
+	}
+	return out
+}
+
+// CleanQuestionText trims a question field; empty stays empty.
+func CleanQuestionText(s string) string { return strings.TrimSpace(s) }

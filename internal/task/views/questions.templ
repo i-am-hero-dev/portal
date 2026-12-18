@@ -1,0 +1,138 @@
+package views
+
+import "fmt"
+import "iamhero.dev/internal/shared/views/components"
+import "iamhero.dev/internal/task/model"
+
+// QuestionsPanel is the Questions and Decisions part of the task page.
+// Questions: what the agent (or the owner) needs decided; each open one
+// shows its text, why, the asker's recommendation with ACCEPT, and a field
+// for an own answer. Decisions: the answered ones, kept as the task's record
+// of question, recommendation, answer, who and when (a grilling session
+// ends up here). All text is agent-written: templ escapes it. No questions
+// at all = an empty anchor that refreshes on push, so a new question appears
+// without a reload. Both parts share one element, so one push refreshes both.
+templ QuestionsPanel(d QuestionsData) {
+	if d.Empty() {
+		<div id="task-questions" hx-get={ "/tasks/" + d.TaskID + "/questions" } hx-trigger={ questionsTriggers(d.TaskID) } hx-swap="outerHTML"></div>
+	} else {
+		<section id="task-questions" class="t-q-block" aria-label="Questions and decisions" hx-get={ "/tasks/" + d.TaskID + "/questions" } hx-trigger={ questionsTriggers(d.TaskID) } data-skip-while={ questionsSkip } hx-swap="outerHTML">
+			if len(d.Open) > 0 {
+				<div class="t-h">
+					<h2 id="questions-h">Questions</h2>
+					<span class="text-muted-foreground tabular-nums">{ d.countLine() }</span>
+					@components.HelpButton("help-questions", "the questions")
+					<span class="flex-1"></span>
+					@components.FreshDot("questions", "#task-questions")
+				</div>
+				for i := range d.Open {
+					@openQuestion(d.TaskID, &d.Open[i])
+				}
+				@questionsHelp()
+			}
+			if len(d.Answered)+len(d.Moot) > 0 {
+				<div class="t-h">
+					<h2 id="decisions-h">Decisions</h2>
+					if len(d.Answered) > 0 {
+						<span class="text-muted-foreground tabular-nums">{ fmt.Sprint(len(d.Answered)) }</span>
+					}
+					@components.HelpButton("help-decisions", "the decisions")
+					<span class="flex-1"></span>
+					if len(d.Open) == 0 {
+						@components.FreshDot("questions", "#task-questions")
+					}
+				</div>
+				<ul class="t-dec" role="region" tabindex="0" aria-labelledby="decisions-h">
+					for i := range d.Answered {
+						@decision(&d.Answered[i])
+					}
+					for i := range d.Moot {
+						@mootDecision(&d.Moot[i])
+					}
+				</ul>
+				@decisionsHelp()
+			}
+		</section>
+	}
+}
+
+// decision is one answered question: the question, the asker's
+// recommendation (when there was one), the answer, and who answered and when.
+templ decision(q *model.Question) {
+	<li>
+		<p class="t-dec-q"><b class="t-q-id">{ q.ID }</b> { q.Text }</p>
+		if q.Why != "" {
+			<p class="t-dec-meta">why: { q.Why }</p>
+		}
+		if q.Recommended != "" && q.AnsweredWith != model.AnswerRecommended {
+			<p class="t-dec-rec"><span class="t-q-rl">Recommended:</span> { q.Recommended }</p>
+		}
+		<p class="t-dec-a"><span class="t-q-rl">Answer:</span> { q.Answer }</p>
+		<p class="t-dec-meta">{ decisionMeta(q) }</p>
+	</li>
+}
+
+// mootDecision is a question the system closed because it no longer applies:
+// one dim line, no answer, so it does not read as a decision of the owner.
+templ mootDecision(q *model.Question) {
+	<li class="t-dec-moot">
+		<p class="t-dec-meta"><b class="t-q-id">{ q.ID }</b> { q.Text } · { decisionMeta(q) }</p>
+	</li>
+}
+
+// openQuestion is one open question with its two forms; each answer
+// re-renders the whole block.
+templ openQuestion(taskID string, q *model.Question) {
+	<article class="t-q" id={ qDomID("q", taskID, q.ID) } aria-labelledby={ qDomID("q-t", taskID, q.ID) }>
+		<p class="t-q-text" id={ qDomID("q-t", taskID, q.ID) }><b class="t-q-id">{ q.ID }</b> { q.Text }</p>
+		if q.Why != "" {
+			<p class="t-q-why">why: { q.Why } · asked by { q.AskedBy }</p>
+		} else {
+			<p class="t-q-why">asked by { q.AskedBy }</p>
+		}
+		if q.Recommended != "" {
+			<form class="t-q-rec" hx-post={ answerURL(taskID, q.ID) } hx-target="#task-questions" hx-swap="outerHTML">
+				<input type="hidden" name="accept" value="1"/>
+				<p class="t-q-rt"><span class="t-q-rl">Recommended:</span> { q.Recommended }</p>
+				@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit", Class: "disabled:opacity-50", Attrs: templ.Attributes{"hx-disabled-elt": "this", "aria-label": "Accept the recommendation for " + q.ID}}) {
+					ACCEPT
+				}
+			</form>
+		}
+		<form class="t-q-own" hx-post={ answerURL(taskID, q.ID) } hx-target="#task-questions" hx-swap="outerHTML">
+			<label class="sr-only" for={ qDomID("q-ans", taskID, q.ID) }>{ "Your answer to " + q.ID }</label>
+			<textarea id={ qDomID("q-ans", taskID, q.ID) } name="answer" rows="3" maxlength="4000" required class="t-in" placeholder={ ownPlaceholder(q) }></textarea>
+			@components.Button(components.ButtonProps{Type: "submit", Class: "disabled:opacity-50", Attrs: templ.Attributes{"hx-disabled-elt": "this", "aria-label": "Send your answer to " + q.ID}}) {
+				ANSWER
+			}
+		</form>
+	</article>
+}
+
+// questionsHelp is the help sheet of the Questions block.
+templ questionsHelp() {
+	@components.HelpSheet("help-questions", "Questions") {
+		<p>An agent that needs a decision from you asks it here instead of burying it in a comment. Each open question shows why it matters and the agent's recommended answer.</p>
+		<ul class="grid gap-1">
+			<li><b>ACCEPT</b> takes the recommendation as your answer.</li>
+			<li><b>Your own answer</b> field plus the send button stores what you typed (up to 4000 characters). An empty answer is refused.</li>
+			<li>An answered question cannot be answered again; it moves to Decisions.</li>
+			<li>A task with an open question cannot be set to done, from Status → Done, the X key or an agent's update; the refusal names the questions. When the last subtask of a parent finishes, the parent stays open and gets a comment listing them.</li>
+			<li>The system's "Split it into subtasks?" offer never blocks done: it closes itself when the task gets subtasks or is closed, and shows dim under Decisions as "closed by the system".</li>
+		</ul>
+		<p>After you answer, the answer is posted as a comment on the task and sent to the session that asked, as a message "KEY Qn answered: ...". If that session cannot receive messages it goes to the agent holding the task, else to the session that worked on the task last; if none can receive it, nothing is sent and the agent reads it in get_task. Sending runs nothing by itself: the agent decides what to do.</p>
+	}
+}
+
+// decisionsHelp is the help sheet of the Decisions block.
+templ decisionsHelp() {
+	@components.HelpSheet("help-decisions", "Decisions") {
+		<p>Decisions are the answered questions of this task: what was asked, what the asker recommended, what the answer was, who gave it and when. It is the record to read later instead of searching comments or the chat.</p>
+		<ul class="grid gap-1">
+			<li><b>Answer</b> is what counts as decided. A question answered here (ACCEPT or your own text) moves into this list at once.</li>
+			<li><b>owner, in chat</b> marks a decision you gave an agent in the terminal; the agent recorded it with the question, and its name is shown as "recorded by".</li>
+			<li>Nothing here can be edited or removed. To change a decision, ask a new question; both stay on the task.</li>
+		</ul>
+		<p>It does not start any work. Agents read the same list in get_task (questions with status answered).</p>
+	}
+}

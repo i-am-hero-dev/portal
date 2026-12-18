@@ -1,0 +1,17 @@
+# The app as the runner's browser check sees it (HERO-303), named in
+# .iamhero/run.yaml verify.browser. The runner adds its own override: an
+# internal network with no way out, no published ports, a memory cap. The
+# hub binaries come from the verify step (go build -o bin/...), so nothing
+# is built or fetched here; the images are the ones docker-compose.yml uses.
+services:
+  mongo:
+    image: mongo:7
+  redis:
+    image: redis:7-alpine
+  hub:
+    image: alpine:3.22
+    depends_on: [mongo, redis]
+    env_file: deploy/ui-check/ui.env
+    volumes: ["./bin:/app/bin:ro"]
+    working_dir: /app
+    command: ["sh", "-c", "/app/bin/seed && exec /app/bin/hub"]

@@ -1,0 +1,20 @@
+# Known test fixtures (fake keys) that gitleaks flags. A new finding fails
+# scripts/oss-export.sh; add it here only after checking it is not a secret.
+internal/agentevent/model/transcript_test.go:curl-auth-header:50
+internal/apps/hub_demo_routes_test.go:generic-api-key:43
+internal/runner/service/endpoints_integration_test.go:generic-api-key:50
+internal/task/model/tag_test.go:generic-api-key:21
+internal/task/model/tag_test.go:generic-api-key:21
+internal/webhook/webhook_integration_test.go:generic-api-key:33
+pkg/logmask/logmask_test.go:generic-api-key:24
+pkg/logmask/logmask_test.go:generic-api-key:29
+pkg/logmask/logmask_test.go:private-key:42
+pkg/logmask/logmask_test.go:private-key:51
+internal/agentevent/model/redact_legacy_test.go:generic-api-key:18
+internal/hookcli/redact_legacy_test.go:generic-api-key:17
+internal/hookcli/transcript_test.go:curl-auth-header:73
+internal/webhook/webhook_integration_test.go:generic-api-key:36
+pkg/logmask/logmask_test.go:private-key:46
+pkg/logmask/logmask_test.go:private-key:55
+pkg/logmask/logmask_test.go:generic-api-key:28
+pkg/logmask/logmask_test.go:generic-api-key:33

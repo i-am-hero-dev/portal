@@ -1,0 +1,190 @@
+package views
+
+import (
+	"iamhero.dev/internal/shared/views/components"
+	"iamhero.dev/internal/tasktier"
+)
+
+// TaskBlock is the Tier panel of the task page: the tier in force with its
+// flags, the three values (predicted, actual, the owner's), the owner's
+// picker and the history. It reloads itself on the task's live push, because
+// the actual tier is written by the system, not by anyone looking at the page.
+// A task of a project with no confirmed repo has no tier: nothing is shown,
+// unless values were stored before the repo went away (then greyed, no gating).
+templ TaskBlock(v *TaskBlockView) {
+	if !v.Shown() {
+		<div id="task-tier" hidden></div>
+	} else {
+		<div id="task-tier" hx-get={ v.URL() } hx-trigger={ taskTierTriggers(v) } data-skip-while="task-changed|busy|#task-tier" hx-swap="outerHTML" hx-disinherit="hx-select hx-target hx-swap">
+			<section class={ v.PanelClass() } aria-labelledby="task-tier-h">
+				<div class="t-h flex-wrap">
+					<h2 id="task-tier-h">Tier</h2>
+					<span class="flex-1"></span>
+					@components.HelpButton("help-task-tier", "the task tier")
+					@components.FreshDot("tier", "#task-tier")
+				</div>
+				<div class="flex flex-wrap items-center gap-1 px-3 py-1 border-b border-border">
+					@effectiveChips(v)
+				</div>
+				if !v.View.Effective.Applies {
+					<p class="px-3 py-1 border-b border-border text-muted-foreground">This project has no confirmed repo, so the tier does not apply. The values below are kept.</p>
+				}
+				@valueRows(v)
+				if v.CanPredict {
+					@predictRow(v)
+				}
+				if v.View.Effective.Applies {
+					@ownerForm(v)
+				}
+				@history(v)
+				@TaskTierHelp("help-task-tier")
+			</section>
+			if v.View.Effective.Mismatch {
+				<p class="t-note"><b>Note</b> The tier guessed from the text ({ v.View.Values.Predicted }) differs from the one found in the diff. This blocks nothing; it only shows how good the guess was.</p>
+			}
+		</div>
+	}
+}
+
+// effectiveChips: the tier in force, its flags, and the warnings.
+templ effectiveChips(v *TaskBlockView) {
+	<span class="sr-only">Tier in force:</span>
+	if len(v.View.Effective.Names) == 0 && !v.View.Effective.Applies {
+		<span class="t-chip t-s-out">NONE</span>
+	}
+	for _, n := range v.View.Effective.Names {
+		<b class="t-chip t-c-gray">{ n }</b>
+	}
+	if v.View.Effective.Known {
+		if v.View.Effective.Flags.Split {
+			<span class="t-chip t-s-out">SPLIT</span>
+		}
+		if v.View.Effective.Flags.Automerge {
+			<span class="t-chip t-s-out">AUTOMERGE</span>
+		}
+		if v.View.Effective.Flags.PersonCheck {
+			<span class="t-chip t-s-amber">PERSON CHECKS</span>
+		}
+	} else if v.View.Effective.Applies {
+		<span class="t-chip t-s-amber">UNKNOWN</span>
+	}
+	if len(v.View.Effective.NotInSet) > 0 {
+		<span class="t-chip t-s-red">NOT IN THE CURRENT SET</span>
+	}
+	if v.View.Effective.Mismatch {
+		<span class="t-chip t-s-amber">MISMATCH</span>
+	}
+}
+
+// valueRows lists the three values, one per line, as label · value · detail.
+templ valueRows(v *TaskBlockView) {
+	<dl class="px-3 py-1 border-b border-border grid grid-cols-[6rem_minmax(0,1fr)] gap-x-2 gap-y-1">
+		<dt class="text-muted-foreground">from</dt>
+		<dd>{ v.FromText() }</dd>
+		<dt class="text-muted-foreground">predicted</dt>
+		<dd class="[overflow-wrap:anywhere]">
+			if v.View.Values.Predicted != "" {
+				<b>{ v.View.Values.Predicted }</b>
+			} else {
+				<span class="text-muted-foreground">none</span>
+			}
+		</dd>
+		<dt class="text-muted-foreground">actual</dt>
+		<dd class="[overflow-wrap:anywhere]">
+			<span class="t-chip t-s-out">{ v.ActualState() }</span>
+			for _, n := range v.View.Values.Actual.Names {
+				<b>{ n }</b>
+			}
+			if v.ActualDetail() != "" {
+				<span class="text-muted-foreground">{ v.ActualDetail() }</span>
+			}
+		</dd>
+		<dt class="text-muted-foreground">owner's</dt>
+		<dd class="[overflow-wrap:anywhere]">
+			if v.View.Values.Owner != "" {
+				<b>{ v.View.Values.Owner }</b>
+			} else {
+				<span class="text-muted-foreground">none</span>
+			}
+		</dd>
+	</dl>
+}
+
+// predictRow says where the prediction stands (why a task has no predicted
+// tier, or that a split waits for an answer) and lets the owner ask again.
+// The new prediction replaces a running or waiting one; it never overwrites
+// the owner's own tier.
+templ predictRow(v *TaskBlockView) {
+	<form hx-post={ v.PredictURL() } hx-target="#task-tier" hx-swap="outerHTML" hx-params="none" class="px-3 py-2 border-b border-border">
+		<div class="flex flex-wrap items-center gap-2">
+			<span class="t-label">prediction</span>
+			if v.Prediction != "" {
+				<span class="min-w-0 [overflow-wrap:anywhere]">{ v.Prediction }</span>
+			} else {
+				<span class="text-muted-foreground">none yet</span>
+			}
+			@components.Button(components.ButtonProps{Type: "submit", Class: "ml-auto"}) {
+				PREDICT AGAIN
+			}
+		</div>
+	</form>
+}
+
+// ownerForm is the owner's picker. It posts the chosen name ("" clears); a
+// refusal (a name outside the set) comes back as the form error above it.
+templ ownerForm(v *TaskBlockView) {
+	<form hx-post={ v.URL() } hx-target="#task-tier" hx-swap="outerHTML" class="px-3 py-2 border-b border-border">
+		<div class="flex flex-wrap items-center gap-2">
+			<label for="task-tier-pick" class="t-label">set the owner's tier</label>
+			<select id="task-tier-pick" name="tier" class="t-in">
+				<option value="">none</option>
+				for _, n := range v.PickNames() {
+					<option value={ n } selected?={ n == v.View.Values.Owner }>{ n }</option>
+				}
+			</select>
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+				SET TIER
+			}
+		</div>
+	</form>
+}
+
+// history lists every recorded change, newest first. It is folded, because it
+// is a record to look up, not something to read each time.
+templ history(v *TaskBlockView) {
+	if len(v.View.Values.History) > 0 {
+		<details class="px-3 py-1">
+			<summary class="cursor-pointer py-3 md:py-1">history · <span class="tabular-nums">{ v.HistoryCount() }</span> changes</summary>
+			<ul class="t-list">
+				for _, c := range v.HistoryNewestFirst() {
+					@historyRow(c)
+				}
+			</ul>
+		</details>
+	}
+}
+
+templ historyRow(c *tasktier.Change) {
+	<li class="flex flex-wrap items-baseline gap-x-2 gap-y-1 py-1 border-b border-border min-w-0 [overflow-wrap:anywhere]">
+		<span class="text-muted-foreground tabular-nums">{ clock(c.At) }</span>
+		<span class="t-chip t-s-out">{ c.Kind }</span>
+		if len(c.Names) > 0 {
+			<b>{ joinNames(c.Names) }</b>
+		} else {
+			<span class="text-muted-foreground">cleared</span>
+		}
+		if c.State != "" {
+			<span class="text-muted-foreground">{ c.State }</span>
+		}
+		<span class="text-muted-foreground">by { c.By }{ byName(c) }</span>
+		if c.Reason != "" {
+			<span>{ c.Reason }</span>
+		}
+		if c.Version != "" {
+			<code class="text-muted-foreground">set { c.Version }</code>
+		}
+		for _, s := range c.SHAs {
+			<code class="text-muted-foreground">{ shortSHA(s) }</code>
+		}
+	</li>
+}

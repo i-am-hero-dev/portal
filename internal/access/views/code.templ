@@ -1,0 +1,103 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+// CodePanel is the swappable "Approve a code" part: the answer to the last
+// Approve or Deny, the card with the code field, and below it the confirm
+// card of whatever the code belongs to. The person never says which flow a
+// code is for: the server looks it up.
+templ CodePanel(d CodeData) {
+	if d.Notice != "" {
+		<p class="t-panel px-3 py-2 mb-3 scroll-mt-16" role="status" data-testid="access-notice">{ d.Notice }</p>
+	}
+	<section class="t-panel" aria-labelledby="code-h">
+		<div class="t-h">
+			<h2 id="code-h">Approve a code</h2>
+			<span class="flex-1"></span>
+			@components.HelpButton("help-access", "the Access page")
+		</div>
+		@accessHelp()
+		<!-- One slot for every line about the code: the server's, and the browser's "A code has 8 characters" (it stops the request before it is sent). -->
+		<p class="t-form-error" role="alert" data-code-msg data-testid="code-error" hidden?={ d.Error == "" }>{ d.Error }</p>
+		<!-- The lookup runs by itself when the field holds a whole code (static/js/handlers.js, data-code-lookup); Enter does the same lookup and never approves. -->
+		<div data-scan>
+			<form data-code-form hx-get="/settings/access/code" hx-trigger="submit, lookup" hx-target="#access-code" hx-swap="innerHTML" hx-sync="this:replace" class="flex flex-wrap gap-2 items-center px-3 py-2">
+				<label for="access-code-in" class="text-muted-foreground">code</label>
+				<input id="access-code-in" name="code" type="text" required maxlength="12" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" value={ d.Code } placeholder="XXXX-XXXX" class="t-in font-mono uppercase" style="letter-spacing:.12em;width:11em" data-code-lookup data-testid="access-code-input" data-autofocus?={ d.Focus && len(d.Cards) == 0 && len(d.Pairs) == 0 }/>
+				@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+					Continue
+				}
+				@components.Button(components.ButtonProps{Type: "button", Attrs: templ.Attributes{"data-scan-open": true}}) {
+					Scan QR
+				}
+			</form>
+			<div data-scan-box hidden class="px-3 pb-3">
+				<video data-scan-video playsinline muted class="aspect-square w-full max-w-[360px] bg-black object-cover" aria-label="Camera view"></video>
+				@components.Button(components.ButtonProps{Type: "button", Class: "mt-3", Attrs: templ.Attributes{"data-scan-close": true}}) {
+					Close camera
+				}
+			</div>
+			<p data-scan-msg role="status" class="px-3 pb-2 text-muted-foreground empty:hidden"></p>
+		</div>
+	</section>
+	<p class="t-note"><b>Note</b> Type the code a new <b>browser</b>, a <b>computer running Claude Code</b> or a <b>runner</b> shows; iamhero finds which it is. Typing the whole code looks it up; nothing is let in until you press Approve.</p>
+	for _, c := range d.Cards {
+		<div class="mt-3" data-testid="confirm-card" data-confirm-code={ d.Shown }>
+			@c
+		</div>
+	}
+	for _, p := range d.Pairs {
+		<div class="mt-3" data-testid="confirm-card" data-confirm-code={ d.Shown }>
+			@pairCard(p)
+		</div>
+	}
+}
+
+// pairCard is the confirm card of a computer or runner pairing: what asks
+// (name, host, address, age) to compare with the machine's own screen, then
+// Deny and Approve. Approve gets the focus, so Enter approves and Tab then
+// Enter denies.
+templ pairCard(p Pair) {
+	<section class="t-panel" aria-label={ kindTitle(p.Kind) }>
+		<div class="t-h">
+			<h2>{ kindTitle(p.Kind) }</h2>
+			<span class="t-chip t-s-amber">{ pairCode(p.Pairing) }</span>
+		</div>
+		<div class="t-kv">
+			<span class="t-kv-l">from</span><b data-testid="pair-kind">
+				if p.Kind == KindRunner {
+					runner
+				} else {
+					computer with Claude Code
+				}
+			</b>
+			<span class="t-kv-l">name</span><b>{ p.Pairing.Name }</b>
+			<span class="t-kv-l">host</span><span>{ p.Pairing.Host }</span>
+			<span class="t-kv-l">address</span><span class="tabular-nums">{ pairIP(p.Pairing) }</span>
+			<span class="t-kv-l">asked</span><span class="tabular-nums" title={ p.Pairing.CreatedAt.UTC().Format("2006-01-02 15:04:05 UTC") }>{ pairAge(p.Pairing) }</span>
+		</div>
+		<div class="flex flex-wrap justify-end gap-2 px-3 py-2 border-t border-border">
+			@components.Button(components.ButtonProps{Kind: components.KindDanger, Attrs: templ.Attributes{"hx-post": "/settings/access/decide", "hx-vals": decideVals(p.Kind, p.Pairing.Code, false), "hx-target": "#access-code", "hx-swap": "innerHTML"}}) {
+				Deny
+			}
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Attrs: templ.Attributes{"hx-post": "/settings/access/decide", "hx-vals": decideVals(p.Kind, p.Pairing.Code, true), "hx-target": "#access-code", "hx-swap": "innerHTML", "data-autofocus": true}}) {
+				Approve
+			}
+		</div>
+	</section>
+	<p class="t-note"><b>Note</b> { kindNote(p.Kind) }</p>
+}
+
+// accessHelp is the help sheet of the whole page.
+templ accessHelp() {
+	@components.HelpSheet("help-access", "Access") {
+		<p>This page is everything that can get into your account: browsers signed in, computers running Claude Code, and API tokens.</p>
+		<ul class="grid gap-1">
+			<li><b>Approve a code</b>: a new browser, a computer (<code>iamhero login</code>) or a runner (<code>iamhero connect</code>) shows a code. Type it here, or scan a browser's QR code. When the whole code is typed it is looked up by itself (Enter does the same), and the card of what is asking appears with focus on <b>Approve</b>: Enter approves, Tab then Enter denies. Looking a code up lets nobody in.</li>
+			<li><b>Browsers</b> lists where you are signed in. <b>Revoke</b> signs that browser out at once; revoking <span class="t-chip t-s-green">THIS DEVICE</span> signs you out.</li>
+			<li><b>Computers</b> lists the computers holding a token from <code>iamhero login</code>. <b>Revoke</b> takes the token away: its hook, channel and MCP stop until it logs in again. Nothing on the machine is deleted.</li>
+			<li><b>API tokens</b> shows the other active tokens. <b>Manage</b> opens the page where you create and revoke them.</li>
+		</ul>
+		<p>It does not sign anything in by itself, and a code lasts only a few minutes. A sign-in limited to areas sees its own browser and can approve browsers only: computers, runners and tokens need a full sign-in.</p>
+	}
+}

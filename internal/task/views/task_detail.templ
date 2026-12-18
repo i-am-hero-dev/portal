@@ -1,0 +1,191 @@
+package views
+
+import (
+	"fmt"
+
+	"iamhero.dev/internal/shared/views/components"
+	"iamhero.dev/internal/apps/assets/layouts"
+)
+
+// TaskDetailPage renders the task detail page. Ancestors (root first) form
+// the breadcrumb; the subtask section is shown while the task is above the
+// nesting limit (canNest), so action groups can hold action groups.
+templ TaskDetailPage(t TaskItem, ancestors []Crumb, subtasks []TaskItem, canNest bool) {
+	@taskDetailContent(t, ancestors, subtasks, canNest)
+}
+
+templ taskDetailContent(t TaskItem, ancestors []Crumb, subtasks []TaskItem, showSubtasks bool) {
+	@layouts.Dashboard(t.Key + " - " + t.Title) {
+		<div class="t-task">
+		<div class="t-task-main">
+		<section class="t-panel" aria-labelledby="task-title">
+			<!-- The header is the breadcrumb: project › parent tasks › this task. -->
+			<nav class="t-h t-crumbs" aria-label="Breadcrumb">
+				<a href={ templ.SafeURL("/projects/" + t.ProjectID) } class="t-crumb-prj" hx-boost="false" aria-label="Project page" title="Project page"></a>
+				<a href={ templ.SafeURL("/all?project=" + t.ProjectID) } class="t-crumb-key hover:text-foreground" aria-label={ "Tasks of project " + projectKeyOf(t.Key) }><b>{ projectKeyOf(t.Key) }</b></a>
+				<span aria-hidden="true" class="text-muted-foreground">›</span>
+				for _, a := range ancestors {
+					<a href={ templ.SafeURL("/tasks/" + a.ID) } class="tabular-nums whitespace-nowrap text-muted-foreground hover:text-foreground" title={ a.Title } aria-label={ a.Key + ": " + a.Title }>{ a.Key }</a>
+					<span aria-hidden="true" class="text-muted-foreground">›</span>
+				}
+				<span class="t-inv tabular-nums" aria-current="page">{ t.Key }</span>
+				<span class="flex-1"></span>
+				if t.OpenQuestions > 0 {
+					<button type="button" class="t-chip t-sheet-toggle t-sheet-q" data-sheet-toggle aria-expanded="false" aria-controls="task-sheet-wrap" title="Questions waiting for your answer">{ questionsChip(t.OpenQuestions) } ›</button>
+				}
+				<button type="button" class="t-chip t-s-out t-sheet-toggle hover:text-foreground" data-sheet-toggle aria-expanded="false" aria-controls="task-sheet-wrap" title="Schedule, activity, agent and sessions">SHEET <span data-sheet-count class="tabular-nums"></span> ›</button>
+				<a href={ templ.SafeURL(fmt.Sprintf("/tasks/%s/edit", t.ID)) } class="t-chip t-s-out hover:text-foreground">EDIT</a>
+				<button
+					hx-delete={ fmt.Sprintf("/tasks/%s", t.ID) }
+					hx-confirm="Are you sure you want to delete this task?"
+					class="t-chip t-s-out hover:text-destructive"
+				>DELETE</button>
+			</nav>
+			@TaskHead(t)
+			<div id="task-tags" hx-get={ fmt.Sprintf("/tasks/%s/tags", t.ID) } hx-trigger="load" hx-swap="outerHTML"></div>
+			<div id="task-runs" hx-get={ fmt.Sprintf("/tasks/%s/runs", t.ID) } hx-trigger="load" hx-swap="outerHTML"></div>
+			<div id="task-runlog" hx-get={ fmt.Sprintf("/tasks/%s/runs/log", t.ID) } hx-trigger="load" hx-swap="outerHTML"></div>
+			<div id="task-source" hx-get={ fmt.Sprintf("/tasks/%s/source", t.ID) } hx-trigger="load" hx-swap="outerHTML"></div>
+			<div id="task-live" hx-get={ fmt.Sprintf("/tasks/%s/live", t.ID) } hx-trigger="load" hx-swap="outerHTML"></div>
+			<div class="px-3 py-2 border-b border-border">
+				<div class="flex items-center gap-2">
+					<h2 class="t-label">description</h2>
+					<button
+						type="button"
+						hx-get={ fmt.Sprintf("/tasks/%s/inline/desc/edit", t.ID) }
+						hx-target="#task-desc"
+						hx-swap="outerHTML"
+						class="t-chip t-s-out ml-auto hover:text-foreground"
+						aria-label="Edit description"
+					>✎ EDIT</button>
+				</div>
+				<div class="contents" hx-get={ fmt.Sprintf("/tasks/%s/inline/desc", t.ID) } hx-trigger={ headTriggers(t.ID) } data-skip-while={ headSkip("form#task-desc") } hx-target="#task-desc" hx-swap="outerHTML">
+					@TaskDescDisplay(t)
+				</div>
+			</div>
+		</section>
+		<div id="task-review" hx-get={ fmt.Sprintf("/tasks/%s/review", t.ID) } hx-trigger="load" hx-swap="outerHTML"></div>
+		<div id="task-tier" hx-get={ fmt.Sprintf("/tasks/%s/tier", t.ID) } hx-trigger="load" hx-swap="outerHTML"></div>
+		<div id="task-scenarios" hx-get={ fmt.Sprintf("/tasks/%s/scenarios", t.ID) } hx-trigger="load" hx-swap="outerHTML"></div>
+		<div id="task-report" hx-get={ fmt.Sprintf("/tasks/%s/report", t.ID) } hx-trigger="load" hx-swap="outerHTML"></div>
+		<div id="task-links" hx-get={ fmt.Sprintf("/tasks/%s/links", t.ID) } hx-trigger="load" hx-swap="outerHTML"></div>
+		<p id="att-status" class="sr-only" role="status"></p>
+		<div id="task-attachments" hx-get={ fmt.Sprintf("/tasks/%s/attachments", t.ID) } hx-trigger="load" hx-swap="outerHTML"></div>
+		<div id="task-pages" hx-get={ fmt.Sprintf("/tasks/%s/pages", t.ID) } hx-trigger="load" hx-swap="outerHTML"></div>
+		if showSubtasks {
+			@SubtaskSection(t.ID, subtasks)
+		}
+		<!-- Comments open first (HERO-107); the list loads right after the page. -->
+		<section class="t-panel mt-3" id="task-tabs" hx-get={ fmt.Sprintf("/tasks/%s/tab/comments", t.ID) } hx-trigger="load" hx-swap="innerHTML">
+			@taskTabNav(t, "comments")
+			<div id="tab-content" class="min-h-[120px]"><p class="t-empty px-3 py-2">loading…</p></div>
+		</section>
+		</div>
+		<div class="t-sheet-backdrop" data-sheet-backdrop aria-hidden="true"></div>
+		<aside id="task-sheet-wrap" class="t-sheet t-panel" aria-label="Schedule, activity and debug">
+			<button type="button" class="t-chip t-s-out t-sheet-x hover:text-foreground" data-sheet-close aria-label="Close sheet">×</button>
+			<!-- Questions to the owner sit next to the task, at the top of the right
+			     column, so they are answered with the task in view. -->
+			<div id="task-questions" hx-get={ fmt.Sprintf("/tasks/%s/questions", t.ID) } hx-trigger="load" hx-swap="outerHTML"></div>
+			<div id="task-sheet" hx-get={ fmt.Sprintf("/tasks/%s/sheet?tab=activity", t.ID) } hx-trigger="load" hx-swap="outerHTML">
+				<p class="px-3 py-2 text-muted-foreground">loading…</p>
+			</div>
+		</aside>
+		</div>
+		<script src={ components.StaticURL("/static/js/task-sheet.js") }></script>
+	}
+}
+
+// TaskTabsSection renders the tab navigation and content for the task detail page.
+// activeTab controls which tab is highlighted and which content panel is displayed.
+// The entire section is swapped via HTMX when switching tabs (HATEOAS pattern).
+templ TaskTabsSection(t TaskItem, activeTab string) {
+	@taskTabNav(t, activeTab)
+	@taskTabContent(t, activeTab, nil)
+}
+
+// TaskTabsSectionWithComments renders the tab section with comment data.
+// Used by the comment handler to inject pre-loaded comments into the tab content.
+templ TaskTabsSectionWithComments(t TaskItem, activeTab string, comments []CommentItem) {
+	@taskTabNav(t, activeTab)
+	@taskTabContent(t, activeTab, comments)
+}
+
+// taskTabNav is the nav as part of a tab section: no badges yet, and a
+// hidden loader that fetches the nav with its badges right after (which
+// also marks the open tab as seen).
+templ taskTabNav(t TaskItem, activeTab string) {
+	@tabNav(t, activeTab, nil, true)
+}
+
+// TaskTabNav is the nav with its badges, the answer of /tasks/:id/tab/nav.
+templ TaskTabNav(t TaskItem, activeTab string, badges map[string]int) {
+	@tabNav(t, activeTab, badges, false)
+}
+
+// tabNav renders the tab buttons. A badge after a tab counts the comments or
+// room lines others wrote since the owner last opened that tab. The nav
+// refetches itself on a new comment or room line of this task, so a badge
+// appears without a reload; the open tab never has one.
+templ tabNav(t TaskItem, activeTab string, badges map[string]int, lazy bool) {
+	<nav id="task-tab-nav" aria-label="Task sections" class="t-h relative pr-6" hx-get={ tabNavFirstURL(t.ID, activeTab) } hx-trigger={ tabNavTriggers(t.ID, t.Key) } hx-swap="outerHTML">
+		if lazy {
+			<span hidden hx-get={ tabNavFirstURL(t.ID, activeTab) } hx-trigger="load" hx-target="#task-tab-nav" hx-swap="outerHTML"></span>
+		}
+		for _, tab := range taskTabs {
+			if activeTab == tab {
+				<b aria-current="true">{ tab }</b>
+			} else {
+				<button
+					hx-get={ fmt.Sprintf("/tasks/%s/tab/%s", t.ID, tab) }
+					hx-target="#task-tabs"
+					hx-swap="innerHTML"
+					hx-indicator="#tab-spinner"
+					class="min-h-[30px] px-1 uppercase tracking-normal sm:tracking-[.06em] text-[11.5px] text-muted-foreground hover:text-foreground"
+				>
+					{ tab }
+					if n := badges[tab]; n > 0 {
+						<span class="t-tab-badge tabular-nums" aria-hidden="true">{ badgeText(n) }</span>
+						<span class="sr-only">{ badgeTitle(tab, n) }</span>
+					}
+				</button>
+			}
+		}
+		<!-- Out of the flow: an invisible indicator still took ~60px and pushed
+		     the page 3px wider than a 390px phone (HERO-28). -->
+		<span id="tab-spinner" class="htmx-indicator text-muted-foreground absolute right-1 top-1/2 -translate-y-1/2" aria-hidden="true">…</span>
+	</nav>
+}
+
+// taskTabContent renders the content area for the currently active tab.
+templ taskTabContent(t TaskItem, activeTab string, comments []CommentItem) {
+	<div id="tab-content">
+		<!-- Live: re-fetches the active tab when this tab's part changes (push). It
+		     is replaced with the tab, so it always names the tab being shown. -->
+		<span hidden hx-get={ fmt.Sprintf("/tasks/%s/tab/%s", t.ID, activeTab) } hx-trigger={ tabPanel(activeTab, t.ID) } data-skip-while={ panelBusy("task-panel task-changed", "#task-tabs") } hx-target="#task-tabs" hx-swap="innerHTML"></span>
+		if activeTab == "comments" {
+			<div class="px-3 py-2">
+				@CommentTab(comments, t.ID)
+			</div>
+		} else if activeTab == "room" {
+			<!-- The room panel belongs to the room domain; it loads into the tab.
+			     Its answer raises room-shown-KEY, and only then is the room tab
+			     marked seen: a log that failed to load keeps the unread count. -->
+			<span hidden hx-get={ tabNavURL(t.ID, "room") } hx-trigger={ roomShownTrigger(t.Key) } hx-target="#task-tab-nav" hx-swap="outerHTML"></span>
+			<div hx-get={ fmt.Sprintf("/tasks/%s/room?embed=1", t.ID) } hx-trigger="load" hx-swap="outerHTML">
+				<p class="t-empty px-3 py-2">loading…</p>
+			</div>
+		} else if activeTab == "history" {
+			<div class="px-3 py-2">
+				@StatusHistoryList(t.StatusHistory)
+				<!-- Answers saved on the task's pages belong to the page domain; the list
+				     loads when the tab opens and is empty for a task with none. -->
+				<div hx-get={ fmt.Sprintf("/tasks/%s/pages/answers-log", t.ID) } hx-trigger="load" hx-target="this" hx-swap="innerHTML" hx-disinherit="hx-select hx-target hx-swap"></div>
+			</div>
+		} else if activeTab == "related" {
+			<div class="px-3 py-2">
+				@ReferenceTab(t.References, t.ID)
+			</div>
+		}
+	</div>
+}

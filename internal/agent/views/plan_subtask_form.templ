@@ -1,0 +1,43 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+import "fmt"
+
+// PlanSubtaskForm renders an inline edit form for a subtask.
+// Replaces the card via HTMX for in-place editing. Save submits to the
+// view handler which calls the service and returns the updated card HTML.
+templ PlanSubtaskForm(st PlanSubtaskProps, taskID string, planID string) {
+	<section id={ fmt.Sprintf("subtask-%d", st.Order) } class="t-panel">
+		<form
+			hx-patch={ fmt.Sprintf("/tasks/%s/plan/%s/subtasks/%d", taskID, planID, st.Order) }
+			hx-target={ fmt.Sprintf("#subtask-%d", st.Order) }
+			hx-swap="outerHTML"
+		>
+			<div class="t-h">
+				<span class="t-inv tabular-nums">{ fmt.Sprintf("%d", st.Order) }</span>
+				<h3>Edit subtask</h3>
+			</div>
+			<div class="t-kv">
+				<label for={ fmt.Sprintf("st-title-%d", st.Order) }>title</label>
+				<input type="text" id={ fmt.Sprintf("st-title-%d", st.Order) } name="title" value={ st.Title }/>
+				<label for={ fmt.Sprintf("st-desc-%d", st.Order) }>description</label>
+				<textarea id={ fmt.Sprintf("st-desc-%d", st.Order) } name="description" rows="3">{ st.Description }</textarea>
+				<label for={ fmt.Sprintf("st-cx-%d", st.Order) }>complexity</label>
+				<select id={ fmt.Sprintf("st-cx-%d", st.Order) } name="complexity">
+					<option value="low" selected?={ st.Complexity == "low" }>Low</option>
+					<option value="medium" selected?={ st.Complexity == "medium" }>Medium</option>
+					<option value="high" selected?={ st.Complexity == "high" }>High</option>
+				</select>
+			</div>
+			<div class="flex gap-2 justify-end px-3 py-2">
+				@components.Button(components.ButtonProps{Attrs: templ.Attributes{"hx-get": fmt.Sprintf("/tasks/%s/plan/subtasks/%d/card", taskID, st.Order), "hx-target": fmt.Sprintf("#subtask-%d", st.Order), "hx-swap": "outerHTML"}}) {
+					Cancel
+				}
+				@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+					Save
+				}
+			</div>
+		</form>
+	</section>
+}

@@ -1,0 +1,245 @@
+package views
+
+import (
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/shared/views/components"
+	"iamhero.dev/internal/tiercalib"
+)
+
+// CalibrationPage is a project's tier calibration: how often the guess from
+// the task text met the tier the diff showed, and what the owner changed. It
+// is read in a retrospective, to rewrite tier descriptions; nothing here
+// blocks or asks anything. Every number is a link to the list of the tasks behind it.
+templ CalibrationPage(v *CalibrationView) {
+	@layouts.Dashboard("Tier calibration") {
+		<nav aria-label="Breadcrumb" class="mb-2 text-muted-foreground">
+			<a href="/projects" class="inline-block py-1 hover:text-foreground">projects</a>
+			<span aria-hidden="true">›</span>
+			<a href={ templ.SafeURL("/projects/" + v.ProjectID) } class="inline-block py-1 hover:text-foreground">{ v.ProjectName }</a>
+			<span aria-hidden="true">›</span>
+			<span aria-current="page" class="text-foreground">tier calibration</span>
+		</nav>
+		<div class="max-w-[880px] flex flex-col gap-3">
+			<section class="t-panel" aria-labelledby="cal-h">
+				<div class="t-h">
+					<h1 id="cal-h">Tier calibration</h1>
+					<span class="text-muted-foreground tabular-nums">{ v.ProjectKey } · @num(v.ProjectID, tiercalib.Group{Kind: tiercalib.KindCoverage, A: "done"}, itoa(v.Report.Done.N)+" done", v.Report.Done.N)</span>
+					<span class="flex-1"></span>
+					@components.HelpButton("help-tier-calibration", "tier calibration")
+				</div>
+				if v.Report.Done.N == 0 {
+					<p class="t-empty">no done tasks yet · nothing to measure</p>
+				} else {
+					@coverageRows(v.ProjectID, &v.Report)
+				}
+			</section>
+			if v.Report.Done.N > 0 {
+				@agreementPanel(v.ProjectID, &v.Report)
+			}
+			@ownerPanel(v.ProjectID, &v.Report)
+			@splitPanel(v.ProjectID, &v.Report.Splits)
+			@labelsPanel(v.ProjectID, v.Report.Labels)
+			@CalibrationHelp("help-tier-calibration")
+		</div>
+	}
+}
+
+// coverageRows: how much of the done work the diff could judge. Three groups
+// that add up to the done tasks, so a reader sees what the rest is.
+templ coverageRows(pid string, r *tiercalib.Report) {
+	@covRow(pid, "decided by paths", "", "decided", &r.Coverage.Decided, r.Done.N)
+	@covRow(pid, "neutral", "diff touched no tier's paths", "neutral", &r.Coverage.Neutral, r.Done.N)
+	@covRow(pid, "unknown", "diff unavailable, no code, or never read", "unknown", &r.Coverage.Unknown, r.Done.N)
+}
+
+templ covRow(pid, label, note, group string, t *tiercalib.Tasks, total int) {
+	<div class="flex flex-wrap items-baseline gap-x-2 gap-y-1 px-3 py-1 border-b border-border">
+		<span class="w-40 shrink-0 text-muted-foreground">{ label }</span>
+		<span class="flex flex-1 min-w-0 flex-wrap items-baseline gap-x-2">
+			@num(pid, tiercalib.Group{Kind: tiercalib.KindCoverage, A: group}, pct(t.N, total), t.N)
+			if note != "" {
+				<span class="text-muted-foreground">{ note }</span>
+			}
+		</span>
+	</div>
+}
+
+templ agreementPanel(pid string, r *tiercalib.Report) {
+	<section class="t-panel" aria-labelledby="cal-agree-h">
+		<div class="t-h"><h2 id="cal-agree-h">Prediction against the diff</h2></div>
+		if r.Coverage.Decided.N == 0 {
+			<p class="t-empty">no task has a complete diff that touched a tier's paths yet · agreement cannot be judged</p>
+		} else {
+			<div class="overflow-x-auto">
+				<table class="t-table tabular-nums">
+					<thead>
+						<tr>
+							<th>Predicted</th>
+							<th class="text-right">Exact</th>
+							<th class="text-right">Contains</th>
+							<th class="text-right">Miss</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, row := range r.ByTier {
+							<tr>
+								<td class="min-w-0" style="overflow-wrap:anywhere">{ row.Predicted }</td>
+								<td class="text-right">@num(pid, tiercalib.Group{Kind: tiercalib.KindAgree, A: row.Predicted, B: "exact"}, itoa(row.Exact.N), row.Exact.N)</td>
+								<td class="text-right">@num(pid, tiercalib.Group{Kind: tiercalib.KindAgree, A: row.Predicted, B: "contains"}, itoa(row.Contains.N), row.Contains.N)</td>
+								<td class="text-right">@num(pid, tiercalib.Group{Kind: tiercalib.KindAgree, A: row.Predicted, B: "miss"}, itoa(row.Miss.N), row.Miss.N)</td>
+							</tr>
+						}
+						<tr>
+							<td><b>@num(pid, tiercalib.Group{Kind: tiercalib.KindTotal, B: "all"}, "all predicted ("+itoa(r.Total.N())+")", r.Total.N())</b></td>
+							<td class="text-right" title="the actual set is exactly the predicted tier">@num(pid, tiercalib.Group{Kind: tiercalib.KindTotal, B: "exact"}, pct(r.Total.Exact.N, r.Total.N()), r.Total.Exact.N)</td>
+							<td class="text-right" title="the predicted tier is in the actual set, with others">@num(pid, tiercalib.Group{Kind: tiercalib.KindTotal, B: "contains"}, pct(r.Total.Contains.N, r.Total.N()), r.Total.Contains.N)</td>
+							<td class="text-right">@num(pid, tiercalib.Group{Kind: tiercalib.KindTotal, B: "miss"}, pct(r.Total.Miss.N, r.Total.N()), r.Total.Miss.N)</td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
+			<div class="flex flex-wrap items-baseline gap-x-2 gap-y-1 px-3 py-1 border-t border-border">
+				<span class="w-40 shrink-0 text-muted-foreground">no prediction</span>
+				<span class="flex flex-1 min-w-0 flex-wrap items-baseline gap-x-2">
+					@num(pid, tiercalib.Group{Kind: tiercalib.KindNoPred}, itoa(r.Unpredicted.N), r.Unpredicted.N)
+					<span class="text-muted-foreground">decided by paths, nothing predicted: neither a hit nor a miss</span>
+				</span>
+			</div>
+		}
+	</section>
+	if r.Coverage.Decided.N > 0 {
+		<p class="t-note"><b>Note</b> "all predicted" counts only decided tasks that had a prediction. Those without one are on the "no prediction" line, never in a Miss column.</p>
+	}
+}
+
+templ ownerPanel(pid string, r *tiercalib.Report) {
+	<section class="t-panel" aria-labelledby="cal-owner-h">
+		<div class="t-h"><h2 id="cal-owner-h">Your changes of the tier</h2></div>
+		if len(r.OwnerChanges) == 0 {
+			<p class="t-empty">you have not changed a tier on this project's tasks</p>
+		} else {
+			<ul class="t-list">
+				for _, c := range r.OwnerChanges {
+					<li class="flex flex-wrap items-baseline gap-x-2 px-3 py-1 border-b border-border">
+						<b>{ c.From.Label() }</b><span aria-label="to">→</span><b>{ c.To.Label() }</b>
+						@num(pid, tiercalib.Group{Kind: tiercalib.KindOwner, A: tiercalib.EncodeRef(c.From), B: tiercalib.EncodeRef(c.To)}, itoa(c.N), c.N)
+					</li>
+				}
+			</ul>
+		}
+	</section>
+}
+
+templ splitPanel(pid string, s *tiercalib.Splits) {
+	<section class="t-panel" aria-labelledby="cal-split-h">
+		<div class="t-h"><h2 id="cal-split-h">Split proposals</h2></div>
+		if s.Accepted.N+s.Refused.N+s.Waiting.N+s.Replaced.N == 0 {
+			<p class="t-empty">no split was proposed on this project</p>
+		} else {
+			@splitRow(pid, "accepted", &s.Accepted)
+			@splitRow(pid, "refused", &s.Refused)
+			@splitRow(pid, "waiting", &s.Waiting)
+			@splitRow(pid, "replaced", &s.Replaced)
+		}
+	</section>
+}
+
+templ splitRow(pid, state string, t *tiercalib.Tasks) {
+	<div class="flex flex-wrap items-baseline gap-x-2 gap-y-1 px-3 py-1 border-b border-border">
+		<span class="w-40 shrink-0 text-muted-foreground">{ state }</span>
+		@num(pid, tiercalib.Group{Kind: tiercalib.KindSplit, A: state}, itoa(t.N), t.N)
+	</div>
+}
+
+// labelsPanel: agreement with the owner's labelled sample, apart from the diff
+// numbers. Without a sample it says why the diff numbers are not enough.
+templ labelsPanel(pid string, l *tiercalib.LabelReport) {
+	<section class="t-panel" aria-labelledby="cal-label-h">
+		<div class="t-h"><h2 id="cal-label-h">Prediction against your labels</h2></div>
+		if l == nil {
+			<p class="t-empty">no labelled sample for this project yet · paths cannot tell tiers like fix and addition apart, your labels can tell them apart</p>
+		} else {
+			if l.Labelled == 0 {
+				<p class="t-empty">{ itoa(l.Sample) } labelled tasks · none has a predicted tier yet, so there is nothing to compare · results appear once the tasks get a prediction</p>
+			} else {
+				<p class="px-3 py-1 border-b border-border">The prediction matched your label on { pct(l.Agree, l.Labelled) }. { itoa(l.Labelled) } of { itoa(l.Sample) } labelled tasks had a prediction.</p>
+			}
+			<ul class="t-list">
+				for _, row := range l.ByTier {
+					<li class="flex flex-wrap items-baseline gap-x-2 px-3 py-1 border-b border-border">
+						<b>{ row.Label }</b>
+						<span class="text-muted-foreground">agree</span> @num(pid, tiercalib.Group{Kind: tiercalib.KindLabel, A: row.Label, B: "agree"}, itoa(row.Agree.N), row.Agree.N)
+						<span class="text-muted-foreground">predicted otherwise</span> @num(pid, tiercalib.Group{Kind: tiercalib.KindLabel, A: row.Label, B: "other"}, itoa(row.Other.N), row.Other.N)
+					</li>
+				}
+			</ul>
+		}
+	</section>
+}
+
+// num is a number that opens the list of the tasks behind it. Zero is plain
+// text: there is nothing to open.
+templ num(pid string, g tiercalib.Group, text string, n int) {
+	if n == 0 {
+		<span class="text-muted-foreground">{ text }</span>
+	} else {
+		<a href={ calibHref(pid, g, 1) } class="underline inline-flex items-center min-h-11 min-w-11 justify-center md:min-h-0 md:min-w-0">{ text }</a>
+	}
+}
+
+// CalibrationTasksPage lists the tasks behind one number, a page at a time,
+// so a group of any size can be reached to its last task. A task that is gone
+// is a dim row without a link: there is no page to open.
+templ CalibrationTasksPage(v *CalibrationTasksView) {
+	@layouts.Dashboard("Tier calibration: tasks") {
+		<nav aria-label="Breadcrumb" class="mb-2 text-muted-foreground">
+			<a href="/projects" class="inline-block py-1 hover:text-foreground">projects</a>
+			<span aria-hidden="true">›</span>
+			<a href={ templ.SafeURL("/projects/" + v.ProjectID) } class="inline-block py-1 hover:text-foreground">{ v.ProjectName }</a>
+			<span aria-hidden="true">›</span>
+			<a href={ templ.SafeURL("/projects/" + v.ProjectID + "/tiers/calibration") } class="inline-block py-1 hover:text-foreground">tier calibration</a>
+			<span aria-hidden="true">›</span>
+			<span aria-current="page" class="text-foreground">tasks</span>
+		</nav>
+		<section class="t-panel max-w-[880px]" aria-labelledby="cal-tasks-h">
+			<div class="t-h flex-wrap">
+				<h1 id="cal-tasks-h" class="min-w-0 [overflow-wrap:anywhere]">{ v.Title }</h1>
+				<span class="flex-1"></span>
+				<span class="shrink-0 text-muted-foreground tabular-nums">{ taskCount(v.Total) }</span>
+			</div>
+			if v.Total == 0 {
+				<p class="t-empty">no tasks in this group</p>
+			} else {
+				<ul class="t-sr-list">
+					for _, r := range v.Rows {
+						<li>
+							if r.Title != "" {
+								<a href={ taskHref(r.Key) } class="t-sr-row" hx-boost="false">
+									<span class="t-sr-key tabular-nums">{ r.Key }</span>
+									<span class="t-sr-title">{ r.Title }</span>
+									<span class="t-sr-meta"><span class={ "t-dot", r.StatusDot } aria-hidden="true"></span>{ r.StatusLabel }</span>
+								</a>
+							} else {
+								<div class="t-sr-row t-sr-closed">
+									<span class="t-sr-key tabular-nums">{ r.Key }</span>
+									<span class="t-sr-title">no longer found</span>
+								</div>
+							}
+						</li>
+					}
+				</ul>
+				if v.Pages > 1 {
+					<nav aria-label="Pages" class="flex flex-wrap items-center gap-2 px-3 py-2 border-t border-border">
+						if v.Page > 1 {
+							<a href={ calibHref(v.ProjectID, v.Group, v.Page-1) } class="t-chip t-s-out hover:text-foreground">PREVIOUS</a>
+						}
+						<span class="text-muted-foreground tabular-nums">page { itoa(v.Page) } of { itoa(v.Pages) }</span>
+						if v.Page < v.Pages {
+							<a href={ calibHref(v.ProjectID, v.Group, v.Page+1) } class="t-chip t-s-out hover:text-foreground">NEXT</a>
+						}
+					</nav>
+				}
+			}
+		</section>
+	}
+}

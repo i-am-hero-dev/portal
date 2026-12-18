@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/i-am-hero-dev/portal/security/advisories/new
+    about: Private report. Do not open a public issue for a vulnerability.
+  - name: Questions and usage help
+    url: https://github.com/i-am-hero-dev/portal/blob/main/SUPPORT.md
+    about: Where to ask, and what to expect.
+  - name: Hosted service
+    url: https://iamhero.dev
+    about: Problems with the hosted service at iamhero.dev, not with the code.

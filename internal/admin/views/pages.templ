@@ -1,0 +1,57 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+// PagesPanel is the takedown of published pages: one form to switch a page or
+// every page of an account off, and the list of what is off now, each with a
+// button to switch it on again. It is also the answer of both POSTs, so htmx
+// swaps the whole panel and the line at its top says what happened.
+templ PagesPanel(d PagesData) {
+	<section id="admin-pages" class="t-panel mt-3" aria-labelledby="admin-pages-h">
+		<div class="t-h">
+			<h2 id="admin-pages-h">Pages</h2>
+			<span class="text-muted-foreground tabular-nums">{ countText(len(d.Items)) } off</span>
+			<span class="flex-1"></span>
+			@components.HelpButton("help-admin-pages", "the pages takedown")
+		</div>
+		<form hx-post="/admin/pages/disable" hx-target="#admin-pages" hx-swap="outerHTML" hx-disabled-elt="find button" class="grid gap-2 px-3 py-2" hx-confirm="Switch this off? A page answers not found at once. For an account, every page of it goes dark and it cannot publish new ones.">
+			<label for="pages-target" class="sr-only">Page address or account e-mail</label>
+			<input id="pages-target" name="target" type="text" required maxlength="300" autocomplete="off" placeholder="page address or account e-mail" class="t-in w-full"/>
+			<label for="pages-reason" class="sr-only">Reason</label>
+			<input id="pages-reason" name="reason" type="text" maxlength="300" autocomplete="off" placeholder="reason (private note)" class="t-in w-full"/>
+			<div class="flex flex-wrap items-center gap-2">
+				<button type="submit" class="t-btn t-btn-sm whitespace-nowrap">Switch off</button>
+				<span class="text-muted-foreground min-w-0 [overflow-wrap:anywhere]" role="status">{ d.Msg }</span>
+			</div>
+		</form>
+		if len(d.Items) == 0 {
+			<p class="t-empty">nothing is switched off</p>
+		} else {
+			<ul class="t-list max-w-5xl">
+				for _, t := range d.Items {
+					<li class="t-wh" data-testid="admin-takedown-row">
+						<div class="min-w-0">
+							<p class="min-w-0 [overflow-wrap:anywhere]"><span class="t-chip t-s-red">{ t.Scope }</span> <b>{ takedownName(t) }</b></p>
+							<p class="text-muted-foreground [overflow-wrap:anywhere]">{ t.At.Format("2006-01-02 15:04") } UTC · { reasonText(t.Reason) }</p>
+						</div>
+						<form hx-post="/admin/pages/enable" hx-target="#admin-pages" hx-swap="outerHTML" hx-disabled-elt="find button" class="t-wh-act flex-wrap">
+							<input type="hidden" name="scope" value={ t.Scope }/>
+							<input type="hidden" name="value" value={ t.Value }/>
+							<button type="submit" class="t-btn t-btn-sm" aria-label={ "Switch " + takedownName(t) + " on again" }>Switch on</button>
+						</form>
+					</li>
+				}
+			</ul>
+		}
+	</section>
+	@components.HelpSheet("help-admin-pages", "Switching pages off") {
+		<p>For a report about a published page (abuse, phishing, something illegal). Nothing is deleted: a switched-off page keeps its record, its bytes and its answers, and you can switch it on again.</p>
+		<ul class="grid gap-1">
+			<li><b>A page</b>: paste its address (…/p/… or …/q/…) or its slug. The address answers "not found" for everyone at once. The owner of the page still sees it in their list, marked DISABLED, and can unpublish it.</li>
+			<li><b>An account</b>: type its e-mail. Every page of the account goes dark and the account cannot publish new pages until you switch it on again. Pages that were switched off one by one stay off.</li>
+			<li><b>The reason</b> is a note for you; it is not shown to visitors or to the account.</li>
+			<li><b>Switch on</b> undoes one line of the list.</li>
+		</ul>
+		<p>Related: public pages show an abuse contact address in their strip when one is set, and an account can publish at most 20 pages an hour.</p>
+	}
+}

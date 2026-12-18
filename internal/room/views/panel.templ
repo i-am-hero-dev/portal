@@ -1,0 +1,160 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+// Panel is the whole room panel the task and project page load lazily: the
+// live part (header, members, log), the owner's post field and the help
+// sheet, then the note that says where a posted line goes. The note sits
+// under the card, not inside it, so it does not read as part of the form.
+//
+// Embedded (the room tab of the task page card) it drops its own card and
+// the note: the card around it is the task page's, and the help sheet says
+// the same.
+templ Panel(d PanelData) {
+	if d.Embed {
+		<div id="room-panel" role="region" aria-labelledby="room-h">
+			@Live(d)
+			@postForm(d)
+			@statusHost()
+			@help(d)
+		</div>
+	} else {
+		<section id="room-panel" class="t-panel mt-3" aria-labelledby="room-h">
+			@Live(d)
+			@postForm(d)
+			@statusHost()
+			@help(d)
+		</section>
+		<p class="t-note"><b>Note</b> Your message goes in full to every member session listed above, as a request from you. Agents read the log themselves; they get only a short notice when a line mentions them.</p>
+	}
+}
+
+// Live is the part that refreshes by itself: header, member row and log. The
+// post field is outside it, so a push never replaces what is being typed.
+// It wakes on the push of its room (internal/live, app.js), on the
+// freshness dot and on the slow poll while the stream is down.
+templ Live(d PanelData) {
+	<div id="room-live" hx-get={ d.LogURL() } hx-trigger={ d.Triggers() } hx-swap="outerHTML">
+		<div class="t-h">
+			if d.Embed {
+				<!-- In the task page's room tab the tab already names the room. -->
+				<h2 id="room-h" class="sr-only">{ "Room #" + d.Name }</h2>
+				<span class="text-muted-foreground tabular-nums">{ d.CountText() + " lines" }</span>
+			} else {
+				<h2 id="room-h">Room <b>{ "#" + d.Name }</b></h2>
+				<span class="text-muted-foreground tabular-nums">{ d.CountText() }</span>
+			}
+			<span class="flex-1"></span>
+			@components.HelpButton("help-room", "the room")
+			@components.FreshDot("room", "#room-live")
+		</div>
+		<p class="t-room-members">
+			<span class="t-kv-l">members</span>
+			if d.MembersUnknown {
+				<span class="t-room-unknown">members could not be loaded</span>
+			} else if len(d.Members) == 0 {
+				<span class="text-muted-foreground">no session is listening</span>
+			}
+			for _, m := range d.Members {
+				<span class="t-room-member" title={ m.Why }><span aria-hidden="true">◆</span> { m.Label }</span>
+			}
+			if d.MoreMembers > 0 {
+				<span class="text-muted-foreground tabular-nums">{ d.MoreText() }</span>
+			}
+		</p>
+		if len(d.Lines) == 0 {
+			<p class="t-empty">no lines yet</p>
+		} else {
+			<div class="t-roomlog" role="log" aria-label={ "Log of room #" + d.Name } tabindex="0">
+				<ol class="t-room-ol">
+					for _, l := range d.Lines {
+						if l.Day != "" {
+							<li class="t-room-day">{ l.Day }</li>
+						}
+						<li class={ "t-roomline", templ.KV("t-room-own", l.Own) }>
+							<time class="t-room-ts tabular-nums" datetime={ l.ISO } title={ l.Full }>{ l.Clock }</time>
+							<span class="t-room-body">
+								<span class={ "t-room-who", templ.KV("t-room-agent", !l.Own) }>
+									if !l.Own {
+										<span aria-hidden="true">◆ </span>
+									}
+									{ l.Who }
+								</span>
+								if l.Request {
+									<span class="t-chip t-s-out" title="A request: it asks somebody in the room to do something">REQ</span>
+								}
+								if l.System {
+									<span class="t-chip t-s-out t-room-sys" title="Written by iamhero itself">SYS</span>
+								}
+								<span class="t-room-text">{ l.Text }</span>
+							</span>
+						</li>
+					}
+				</ol>
+			</div>
+		}
+	</div>
+}
+
+// postForm is the owner's field under the log. The post lands in the live
+// part (the response is the refreshed log); a rejected text comes back as a
+// 422 whose message app.js shows at the top of this form, and the text
+// stays. Success empties the field (data-reset-on-success).
+templ postForm(d PanelData) {
+	<form id="room-form" class="t-room-form" hx-post={ d.PostURL() } hx-target="#room-live" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" data-reset-on-success>
+		<label for="room-text" class="sr-only">{ "Message to all member sessions of #" + d.Name }</label>
+		<input id="room-text" type="text" name="text" required maxlength="2000" autocomplete="off" placeholder="request to every member session…" class="t-in t-room-in"/>
+		@components.Button(components.ButtonProps{Kind: components.KindPrimary, Size: components.SizeSM, Type: "submit", Attrs: templ.Attributes{"title": "Send to every member session"}}) {
+			Send to members
+		}
+	</form>
+}
+
+// statusHost is the stable live region under the field. It stays in the
+// page and only its contents change (a post fills it out of band, a retry
+// replaces its contents), so screen readers announce each new status. It
+// lives outside the live part, so a push of the new line does not wipe it,
+// and it is empty (hidden by CSS) until the first post.
+templ statusHost() {
+	<div id="room-status" role="status" aria-live="polite" aria-atomic="true"></div>
+}
+
+// StatusOOB is the post answer's copy of the status: htmx puts its
+// contents into #room-status.
+templ StatusOOB(s StatusView) {
+	<div hx-swap-oob="innerHTML:#room-status">
+		@Status(s)
+	</div>
+}
+
+// Status is the delivery line of the last message. The retry button sits in
+// its own form, so a failed retry shows its error on this line (app.js puts
+// errors at the top of the form that sent the request).
+templ Status(s StatusView) {
+	<div class={ "t-room-status", templ.KV("t-room-status-bad", s.Bad) }>
+		<span>{ s.Text }</span>
+		if s.RetryURL != "" {
+			<form class="t-room-retry" hx-post={ s.RetryURL } hx-target="#room-status" hx-swap="innerHTML" hx-disabled-elt="find button">
+				@components.Button(components.ButtonProps{Size: components.SizeSM, Type: "submit"}) {
+					Send again to the missed sessions
+				}
+			</form>
+		}
+	</div>
+}
+
+// help is the "?" sheet of the room panel.
+templ help(d PanelData) {
+	@components.HelpSheet("help-room", "Room") {
+		<p>A room is the shared log of one project or one task, named after its key ({ "#" + d.Name }). It is never created: it exists while the project or task does. Agents and you write lines in it.</p>
+		<ul class="grid gap-1">
+			<li><b>Log</b> shows the newest 100 lines, the latest at the bottom. The time is UTC; a date line marks each new day, and hovering the time shows the full timestamp. <b>REQ</b> marks a request, <b>SYS</b> a line written by iamhero itself. Your lines say <b>you</b>.</li>
+			<li><b>Members</b> are the agent sessions that listen: a session that is open and in the last 24 hours held a task of this project (or this task), worked in a repo or folder routed to it, or joined the room itself. A session that left or ended is not listed. Hovering a name shows why it is a member.</li>
+			<li><b>Send to members</b> stores your text (1 to 2000 characters) as a request line and hands the whole text to every member session, which reads it after its current turn. Nothing is throttled. An empty or too long text is refused with a message above the field and nothing is sent.</li>
+			<li><b>The line under the field</b> says what happened to your last message: sent to all members, sent to some, or saved but sent to nobody (no member, or the member list could not be read). When some sessions missed it, <b>Send again to the missed sessions</b> sends it only to the current members that do not have it yet; the ones that got it do not get it twice.</li>
+			<li><b>On the task page</b> the room is a tab of the card with the comments; an orange number on the tab counts the lines agents wrote since you last opened it.</li>
+			<li><b>The dot</b> refreshes the panel. It also updates by itself when a line is added; typing in the field is never replaced.</li>
+		</ul>
+		<p>Agents read the room on their own (room_read) and are not pushed its lines: they get only a short notice when a line mentions them, or when a request is posted in the room of a task they hold. Your message is the exception: it reaches every member in full. The panel does not edit or delete lines, does not reach sessions that are not members, and does not wait for an answer; a reply appears here as a new line, or in the task comments.</p>
+	}
+}

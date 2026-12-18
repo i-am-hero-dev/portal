@@ -1,0 +1,236 @@
+package web
+
+import (
+	"iamhero.dev/internal/shared/views/components"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/gtd"
+)
+
+// valueRow is one value of a key:value tag (person:sasha) under its key:
+// a link to every open task with it — "what to discuss with Sasha". Its
+// count sits in the "open" column, the same unit as a context's.
+templ valueRow(v gtd.ValueCount) {
+	<li class="t-ctx" data-href={ "/all?tag=" + url.QueryEscape(v.Ref()) }>
+		<a href={ templ.SafeURL("/all?tag=" + url.QueryEscape(v.Ref())) } class="t-ctx-name" style={ contextIndent(1) } title={ v.Ref() }>
+			<span class="text-muted-foreground" aria-hidden="true">└─</span>
+			<span class="sr-only">{ v.Key }, </span>
+			<span class={ "t-chip", layouts.TagClass(v.Key) }>{ v.Value }</span>
+		</a>
+		<span></span>
+		<span class="t-ctx-count tabular-nums">{ strconv.Itoa(v.Open) } open</span>
+		<span class="t-ctx-act"></span>
+	</li>
+}
+
+// ReviewPage is the weekly review: projects past their review interval,
+// as one terminal panel.
+templ ReviewPage(waits []OwnerWait, check ReviewTasks, waiting []WaitingRun, rows []ReviewRow, someday ReviewTasks) {
+	@layouts.Dashboard("Review") {
+		<h1 class="sr-only">Review</h1>
+		// Every block uses the full width like Next actions. A narrower project list
+		// next to full-width task tables looked broken on a wide screen.
+		<div class="flex flex-col gap-3">
+			@reviewWaits(waits)
+			@reviewToCheck(check, waiting)
+			<section class="t-panel t-panel-main" aria-labelledby="projects-h">
+				<div class="t-h">
+					<h2 id="projects-h">Projects to review</h2>
+					<span class="text-muted-foreground tabular-nums">{ strconv.Itoa(len(rows)) }</span>
+					if len(rows) == 0 {
+						<span class="text-muted-foreground truncate">· all reviewed</span>
+					} else {
+						<span class="hidden sm:inline text-muted-foreground truncate">· still active? has a next action? on hold? then mark it reviewed</span>
+					}
+					<span class="flex-1"></span>
+					if check.Count + len(waiting) == 0 {
+						@components.HelpButton("help-review", "the weekly review")
+					}
+				</div>
+				@reviewHelp()
+				if len(rows) > 0 {
+					<ul class="t-list">
+						for _, r := range rows {
+							<li id={ "review-" + r.ID } class="t-wh" data-href={ "/projects/" + r.ID }>
+								<div class="min-w-0">
+									<p>
+										<span class="t-inv">{ r.Key }</span>
+										<a href={ templ.SafeURL("/projects/" + r.ID) } class="font-bold hover:text-primary">{ r.Name }</a>
+									</p>
+									<p class="text-muted-foreground">
+										{ strings.ReplaceAll(r.Type, "_", " ") } · { strings.ReplaceAll(r.Status, "_", " ") }
+										if r.Area != "" {
+											· { r.Area }
+										}
+										· reviewed { r.LastReviewed }
+									</p>
+								</div>
+								<div class="t-wh-act">
+									if r.Available == 0 {
+										<span class="t-chip t-s-red">NO NEXT ACTION</span>
+									} else {
+										<span class="t-chip t-c-gray tabular-nums">{ strconv.Itoa(r.Available) } available</span>
+									}
+									<a href={ templ.SafeURL("/projects/" + r.ID + "/edit") } class="t-btn">Edit</a>
+									@components.Button(components.ButtonProps{Kind: components.KindPrimary, Attrs: templ.Attributes{"hx-post": "/review/" + r.ID, "hx-target": "#review-" + r.ID, "hx-swap": "outerHTML"}}) {
+										Reviewed
+									}
+								</div>
+							</li>
+						}
+					</ul>
+				}
+			</section>
+			@reviewSomeday(someday)
+		</div>
+	}
+}
+
+// reviewSomeday lists parked ideas (HERO-147): "Do it" moves one to todo,
+// "Drop" cancels it with the typed reason. Not rendered when empty.
+templ reviewSomeday(b ReviewTasks) {
+	// Live container, always present like #check-panel: a checkbox or flag
+	// click on a row, or an agent's change, redraws the block so the count
+	// and the decision lines stay true. Not while a reason is being typed.
+	// hx-disinherit keeps this block's hx-select off the row links: without
+	// it a boosted title link loaded the task page, found no #someday-panel
+	// in it and swapped in nothing (an empty screen).
+	<div id="someday-panel" class="contents" hx-get="/review" hx-select="#someday-panel" hx-swap="outerHTML" hx-disinherit="hx-select hx-target hx-swap" hx-trigger="gtd-changed from:body" data-skip-while="gtd-changed|busy|#someday-panel">
+	if b.Count > 0 {
+		<section class="t-panel t-panel-main" aria-labelledby="someday-h">
+			<div class="t-h">
+				<h2 id="someday-h">Someday</h2>
+				<span class="text-muted-foreground tabular-nums">{ strconv.Itoa(b.Count) }</span>
+				<span class="hidden sm:inline text-muted-foreground truncate">· still worth it? do it, keep it, or drop it</span>
+			</div>
+			<div class="t-split-main">
+				@taskTable("Someday", b.Groups, "", dropReason)
+			</div>
+		</section>
+	}
+	</div>
+}
+
+// dropReason is the reason row under a Someday task, hidden until the drop
+// icon of the row is clicked: Drop needs a typed reason, so the field only
+// takes room when someone actually drops something.
+templ dropReason(r TaskRow) {
+	<tr id={ "drop-" + r.ID } class="t-row-decide" hidden>
+		<td colspan="7">
+			<form class="t-wh-act flex-wrap" hx-post={ "/review/someday/" + r.ID + "/drop" } hx-target={ "#drop-" + r.ID } hx-swap="outerHTML" data-reason-form>
+				<input type="text" name="reason" required maxlength="500" placeholder="why drop" aria-label={ "Why drop " + r.Key } class="t-in flex-1 min-w-[6rem] max-w-md"/>
+				@components.Button(components.ButtonProps{Type: "submit"}) {
+					Drop
+				}
+				@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-reason-close": "#drop-" + r.ID}}) {
+					Cancel
+				}
+			</form>
+		</td>
+	</tr>
+}
+
+// reviewToCheck lists tasks handed over for the owner's check (HERO-149):
+// Done accepts the work, Back returns it to in_progress. Not rendered when
+// nothing waits.
+templ reviewToCheck(b ReviewTasks, waiting []WaitingRun) {
+	<div id="check-panel" class="contents" hx-get="/review" hx-select="#check-panel" hx-swap="outerHTML" hx-disinherit="hx-select hx-target hx-swap" hx-trigger="run-changed from:body, gtd-changed from:body" data-skip-while="gtd-changed run-changed|busy|#check-panel">
+	if b.Count + len(waiting) > 0 {
+		<section class="t-panel t-panel-main" aria-labelledby="check-h">
+			<div class="t-h">
+				<h2 id="check-h">To check</h2>
+				<span class="text-muted-foreground tabular-nums">{ strconv.Itoa(b.Count + len(waiting)) }</span>
+				<span class="hidden sm:inline text-muted-foreground truncate">· handed over or waiting for your answer</span>
+				<span class="flex-1"></span>
+				@components.HelpButton("help-review", "the weekly review")
+			</div>
+			if len(waiting) > 0 {
+				<ul class="t-list">
+					for _, w := range waiting {
+						<li class="t-wh">
+							<p class="min-w-0">
+								<span class="t-inv">{ w.TaskKey }</span>
+								<a href={ templ.SafeURL("/t/" + url.PathEscape(w.TaskKey)) } class="hover:text-primary">{ w.Title }</a>
+								<span class="t-chip t-s-amber">waiting for you</span>
+							</p>
+							<span class="t-wh-act text-muted-foreground">answer in herdr on { w.Machine }</span>
+						</li>
+					}
+				</ul>
+			}
+			if b.Count > 0 {
+				<div class="t-split-main">
+					@taskTable("To check", b.Groups, "", nil)
+				</div>
+			}
+		</section>
+	}
+	</div>
+}
+
+// reviewWaits is the "Waiting on you" block: tasks that stand still until a
+// person acts. It is shown only when it has rows, and refreshes like To check.
+templ reviewWaits(rows []OwnerWait) {
+	<div id="waits-panel" class="contents" hx-get="/review" hx-select="#waits-panel" hx-swap="outerHTML" hx-disinherit="hx-select hx-target hx-swap" hx-trigger="run-changed from:body, gtd-changed from:body" data-skip-while="gtd-changed run-changed|busy|#waits-panel">
+		if len(rows) > 0 {
+			<section class="t-panel t-panel-main" aria-labelledby="waits-h">
+				<div class="t-h">
+					<h2 id="waits-h">Waiting on you</h2>
+					<span class="text-muted-foreground tabular-nums">{ strconv.Itoa(len(rows)) }</span>
+					<span class="hidden sm:inline text-muted-foreground truncate">· only a person can move these on</span>
+					<span class="flex-1"></span>
+					@components.HelpButton("help-waits", "waiting tasks")
+				</div>
+				<ul class="t-list">
+					for _, w := range rows {
+						<li class="t-wh" data-href={ "/t/" + url.PathEscape(w.TaskKey) }>
+							<div class="min-w-0 [overflow-wrap:anywhere]">
+								<p>
+									<span class="t-inv">{ w.TaskKey }</span>
+									<a href={ templ.SafeURL("/t/" + url.PathEscape(w.TaskKey)) } class="font-bold hover:text-primary">{ w.Title }</a>
+									for _, it := range w.Items {
+										<span class="t-chip t-s-amber">{ strings.ToUpper(it.Reason) }</span>
+									}
+								</p>
+								for _, it := range w.Items {
+									<p class="text-muted-foreground">{ it.Detail }</p>
+								}
+							</div>
+							<div class="t-wh-act text-muted-foreground tabular-nums" title={ w.AgeTitle() }>{ w.Age() }</div>
+						</li>
+					}
+				</ul>
+				@waitsHelp()
+			</section>
+		}
+	</div>
+}
+
+// waitsHelp is the help sheet of the block.
+templ waitsHelp() {
+	@components.HelpSheet("help-waits", "Waiting on you") {
+		<p>Tasks that stand still until you act. Person-only steps are meant to be rare, so the few there are sit here, at the top. One row per task: a task that waits on several things shows a chip and a line for each. The figure on the right is how long it has waited, the oldest reason first in the list. The block is not shown when nothing waits.</p>
+		<ul class="grid gap-1">
+			<li><b>PERSON CHECK</b>: the task is in review and its tier asks for a person to close it (tier gates on for the project). An agent cannot close it. Open it and accept or send it back; closing it clears the row.</li>
+			<li><b>MERGE HELD</b>: an agent's pull request is open and the tier gates are holding its auto-merge (the tier does not allow it, no tier is known, or the diff could not be read). The line says why. Open the task: change its tier on the task page, merge the PR yourself, or send it back. A new push is judged again.</li>
+			<li><b>QUESTION</b>: an agent asked you something and waits. Answer it on the task; the row goes when no question is open. Oldest first.</li>
+		</ul>
+		<p>Nothing here changes anything by itself and nothing is sent to you: it is a list. Rows come back when the reason does.</p>
+	}
+}
+
+// reviewHelp is the help sheet of the whole weekly review page.
+templ reviewHelp() {
+	@components.HelpSheet("help-review", "Weekly review") {
+		<p>Up to four blocks, top to bottom. <b>Waiting on you</b> comes first and appears only when a task waits for you (see its own help). The two task blocks list tasks exactly as Next actions does: same columns, badges, checkbox and flag, same one-line cards on a phone. Click a task to open it.</p>
+		<ul class="grid gap-1">
+			<li><b>To check</b>: tasks an agent or a person handed over (status review), oldest hand-over first. The checkbox accepts the work and closes the task; if it has open subtasks you are asked first. The <b>↩</b> icon next to the flag (Back to work) returns it to in progress. The grey figure in the due column is how many days it has waited, when it has no due date; hover for the date.</li>
+			<li><b>Projects to review</b>: projects past their review interval. <b>Edit</b> opens the project; <b>Reviewed</b> stamps today and takes it off the list. NO NEXT ACTION means nothing in the project can be started now.</li>
+			<li><b>Someday</b>: parked ideas. The <b>▶</b> icon (Do it) moves one to todo. The <b>✕</b> icon (Drop) opens a reason field under the task; Drop there cancels it and needs the reason. Leaving one alone keeps it parked.</li>
+		</ul>
+		<p>A block with nothing in it is not shown. Nothing here deletes a task: Drop and Done change its status, and the history keeps it.</p>
+	}
+}

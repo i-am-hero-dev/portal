@@ -1,0 +1,48 @@
+package page
+
+// Wrapper is what a page's address shows when opened directly in a tab: a
+// fixed one-line strip of our own and the agent's page in a sandboxed frame.
+// The strip names no task, author or account: the address may be shared with
+// people outside the account, so nothing about the task leaks past the page
+// itself. A public page gets a warning strip instead of the read-only one: a
+// page opened on its own could otherwise pass for a sign-in form of ours. The
+// wrapper has no script, and the frame has no allow-top-navigation, so the
+// page cannot replace the strip or send the whole tab elsewhere on its own.
+// The strip is not injected into the agent's HTML, so that HTML cannot alter
+// or hide it.
+templ Wrapper(v WrapperView) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<meta name="robots" content="noindex"/>
+			<title>{ v.Title }</title>
+			<style>
+				html, body { height: 100%; margin: 0; }
+				body { display: flex; flex-direction: column; font: 14px/1.4 ui-monospace, Menlo, Consolas, monospace; background: #fffdf7; color: #1a1a1a; }
+				.bar { padding: 8px 12px; border-bottom: 1px solid #c9c4b3; background: #e9e5d9; overflow-wrap: anywhere; }
+				.bar a { color: #8a3b00; }
+				iframe { flex: 1; width: 100%; border: 0; background: #fff; }
+				@media (max-width: 480px) { .bar { font-size: 13px; padding: 6px 10px; } }
+				@media (prefers-color-scheme: dark) {
+					body { background: #15140f; color: #eee; }
+					.bar { background: #24221a; border-color: #3d3a2c; }
+					.bar a { color: #ffb066; }
+				}
+			</style>
+		</head>
+		<body>
+			if v.Public {
+				<div class="bar"><b>Never enter passwords here.</b> Made with <a href="https://iamhero.dev" target="_blank" rel="noopener noreferrer">iamhero</a> by one of its users; we have not reviewed it.
+					if v.AbuseContact != "" {
+						<span> Report abuse: <a href={ templ.SafeURL("mailto:" + v.AbuseContact) }>{ v.AbuseContact }</a></span>
+					}
+				</div>
+			} else {
+				<div class="bar">A shared page from <a href="https://iamhero.dev" rel="noopener noreferrer">iamhero</a>, written by an AI agent. Read-only: nothing typed here is saved. Do not type secrets.</div>
+			}
+			<iframe src={ templ.SafeURL(v.FramePath) } title={ v.Title } sandbox="allow-scripts allow-popups" referrerpolicy="no-referrer"></iframe>
+		</body>
+	</html>
+}

@@ -1,0 +1,17 @@
+[
+  {"title": "Suggestion 1", "description": "d1", "priority": "high", "rationale": "r1", "sourceRefs": [{"nodeType": "code", "nodeID": "1", "uri": "u1", "label": "l1"}]},
+  {"title": "Suggestion 2", "description": "d2", "priority": "high", "rationale": "r2", "sourceRefs": [{"nodeType": "code", "nodeID": "2", "uri": "u2", "label": "l2"}]},
+  {"title": "Suggestion 3", "description": "d3", "priority": "medium", "rationale": "r3", "sourceRefs": [{"nodeType": "code", "nodeID": "3", "uri": "u3", "label": "l3"}]},
+  {"title": "Suggestion 4", "description": "d4", "priority": "medium", "rationale": "r4", "sourceRefs": [{"nodeType": "code", "nodeID": "4", "uri": "u4", "label": "l4"}]},
+  {"title": "Suggestion 5", "description": "d5", "priority": "medium", "rationale": "r5", "sourceRefs": [{"nodeType": "code", "nodeID": "5", "uri": "u5", "label": "l5"}]},
+  {"title": "Suggestion 6", "description": "d6", "priority": "low", "rationale": "r6", "sourceRefs": [{"nodeType": "code", "nodeID": "6", "uri": "u6", "label": "l6"}]},
+  {"title": "Suggestion 7", "description": "d7", "priority": "low", "rationale": "r7", "sourceRefs": [{"nodeType": "code", "nodeID": "7", "uri": "u7", "label": "l7"}]},
+  {"title": "Suggestion 8", "description": "d8", "priority": "low", "rationale": "r8", "sourceRefs": [{"nodeType": "code", "nodeID": "8", "uri": "u8", "label": "l8"}]},
+  {"title": "Suggestion 9", "description": "d9", "priority": "low", "rationale": "r9", "sourceRefs": [{"nodeType": "code", "nodeID": "9", "uri": "u9", "label": "l9"}]},
+  {"title": "Suggestion 10", "description": "d10", "priority": "low", "rationale": "r10", "sourceRefs": [{"nodeType": "code", "nodeID": "10", "uri": "u10", "label": "l10"}]},
+  {"title": "Suggestion 11", "description": "d11", "priority": "low", "rationale": "r11", "sourceRefs": [{"nodeType": "code", "nodeID": "11", "uri": "u11", "label": "l11"}]},
+  {"title": "Suggestion 12", "description": "d12", "priority": "low", "rationale": "r12", "sourceRefs": [{"nodeType": "code", "nodeID": "12", "uri": "u12", "label": "l12"}]},
+  {"title": "Suggestion 13", "description": "d13", "priority": "low", "rationale": "r13", "sourceRefs": [{"nodeType": "code", "nodeID": "13", "uri": "u13", "label": "l13"}]},
+  {"title": "Suggestion 14", "description": "d14", "priority": "low", "rationale": "r14", "sourceRefs": [{"nodeType": "code", "nodeID": "14", "uri": "u14", "label": "l14"}]},
+  {"title": "Suggestion 15", "description": "d15", "priority": "low", "rationale": "r15", "sourceRefs": [{"nodeType": "code", "nodeID": "15", "uri": "u15", "label": "l15"}]}
+]

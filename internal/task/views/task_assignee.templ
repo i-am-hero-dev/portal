@@ -1,0 +1,71 @@
+package views
+
+import (
+	"fmt"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// TaskAssigneeDisplay shows who is responsible for the task, with
+// click-to-edit. The assignee is a person of the workspace and is separate
+// from the agent claim: the claim says who works on it right now, the
+// assignee says whose task it is.
+templ TaskAssigneeDisplay(t TaskItem) {
+	<button
+		type="button"
+		id="task-assignee"
+		hx-get={ fmt.Sprintf("/tasks/%s/assignee/edit", t.ID) }
+		hx-swap="outerHTML"
+		class="cursor-pointer bg-transparent p-0 text-left underline decoration-dotted underline-offset-2 min-h-[24px] max-md:min-h-[44px]"
+		title="Click to change the assignee"
+	>
+		if t.AssigneeID == "" {
+			<span class="text-muted-foreground">unassigned</span>
+		} else {
+			<span>{ t.AssigneeName }</span>
+		}
+	</button>
+}
+
+// TaskAssigneeEdit is the inline picker: one option per member, plus
+// "unassigned". Choosing an option saves at once, like priority.
+templ TaskAssigneeEdit(t TaskItem, people []PersonOption) {
+	<form
+		id="task-assignee"
+		hx-put={ fmt.Sprintf("/tasks/%s/assignee", t.ID) }
+		hx-swap="outerHTML"
+		class="flex flex-wrap items-center gap-2 min-w-0"
+	>
+		<label for="task-assignee-select" class="sr-only">Assignee</label>
+		<select
+			id="task-assignee-select"
+			name="assignee"
+			autofocus
+			class="t-in border-[color:var(--t-orange)] min-w-0 flex-1"
+			data-change-submit
+			data-key-escape="cancel" data-cancel-target="#task-assignee"
+			data-cancel-url={ fmt.Sprintf("/tasks/%s/assignee", t.ID) }
+		>
+			<option value="" selected?={ t.AssigneeID == "" }>unassigned</option>
+			for _, p := range people {
+				<option value={ p.ID } selected?={ p.ID == t.AssigneeID }>{ p.Name }</option>
+			}
+		</select>
+		@components.Button(components.ButtonProps{Type: "button", Attrs: cancelAttrs(fmt.Sprintf("/tasks/%s/assignee", t.ID), "#task-assignee")}) {
+			Cancel
+		}
+	</form>
+}
+
+// assigneeHelp is the help sheet of the assignee field.
+templ assigneeHelp() {
+	@components.HelpSheet("help-assignee", "Assignee") {
+		<p>The assignee is the person responsible for the task. It is not the agent working on it: the claim says who works on it right now, the assignee says whose task it is.</p>
+		<ul class="grid gap-1">
+			<li><b>Click the name</b> to pick another member of this workspace, or <b>unassigned</b>. The change is saved as soon as you pick.</li>
+			<li>Only members of this workspace can be chosen. Agents can set it too, by member name or user id. A name that is not a member of this workspace is refused, with the list of members.</li>
+			<li>A task assigned to someone else is <b>not in your Next actions</b>. It stays in every other list (All, Overdue, its project) so you can still see it.</li>
+			<li>The <b>mine</b> chip on a list keeps only the tasks assigned to you. It appears once any task has an assignee.</li>
+		</ul>
+		<p>The assignee gets a push, if they enabled push on a device (Profile → Push notifications), when the task is assigned to them, its status moves, or a person comments. Their own changes never push. An agent's comments do not push, but an agent's status moves do. It does not claim the task and does not start an agent.</p>
+	}
+}

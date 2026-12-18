@@ -1,0 +1,69 @@
+[
+  {
+    "title": "Add error handling to checkout flow",
+    "description": "The checkout handler has no error recovery for payment failures",
+    "priority": "high",
+    "rationale": "3 functions in checkout_handler.go lack error handling, and HERO-45 is blocked",
+    "sourceRefs": [
+      {"nodeType": "code", "nodeID": "abc123", "uri": "code:checkout_handler.go#ProcessPayment", "label": "ProcessPayment()"},
+      {"nodeType": "pm", "nodeID": "def456", "uri": "pm:HERO-45", "label": "Task HERO-45 blocked"}
+    ],
+    "confidenceScore": 0.85,
+    "analysisNotes": {
+      "abc123": "No error handling in payment flow — 3 error paths unchecked",
+      "def456": "Blocked task depends on checkout flow reliability"
+    }
+  },
+  {
+    "title": "Write tests for user registration",
+    "description": "Registration endpoint has zero test coverage",
+    "priority": "high",
+    "rationale": "register_handler.go has 0% coverage per analysis; critical user-facing path",
+    "sourceRefs": [
+      {"nodeType": "code", "nodeID": "ghi789", "uri": "code:register_handler.go#Register", "label": "Register()"}
+    ],
+    "confidenceScore": 0.92,
+    "analysisNotes": {
+      "ghi789": "Zero test coverage on critical registration path"
+    }
+  },
+  {
+    "title": "Remove dead code in billing module",
+    "description": "calculateLegacyDiscount is never called after migration to Stripe",
+    "priority": "medium",
+    "rationale": "Dead code detected: calculateLegacyDiscount has zero incoming calls",
+    "sourceRefs": [
+      {"nodeType": "code", "nodeID": "jkl012", "uri": "code:billing.go#calculateLegacyDiscount", "label": "calculateLegacyDiscount()"}
+    ],
+    "confidenceScore": 0.6,
+    "analysisNotes": {
+      "jkl012": "Dead code — no callers detected in symbol graph"
+    }
+  },
+  {
+    "title": "Resolve blocked task HERO-12",
+    "description": "HERO-12 depends on auth middleware which was completed yesterday",
+    "priority": "medium",
+    "rationale": "HERO-12 has been blocked for 5 days; its dependency HERO-8 is now done",
+    "sourceRefs": [
+      {"nodeType": "pm", "nodeID": "mno345", "uri": "pm:HERO-12", "label": "HERO-12: API rate limiting"}
+    ],
+    "confidenceScore": 0.75,
+    "analysisNotes": {
+      "mno345": "Blocked for 5 days, dependency now resolved"
+    }
+  },
+  {
+    "title": "Document public API endpoints",
+    "description": "5 exported API handlers lack godoc comments",
+    "priority": "low",
+    "rationale": "Undocumented API: 5 handlers in api/ directory have no doc comments",
+    "sourceRefs": [
+      {"nodeType": "code", "nodeID": "pqr678", "uri": "code:api/handlers.go", "label": "api/handlers.go"}
+    ],
+    "confidenceScore": 0.45,
+    "analysisNotes": {
+      "pqr678": "5 exported handlers missing godoc comments"
+    }
+  }
+]

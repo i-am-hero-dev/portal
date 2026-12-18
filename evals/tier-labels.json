@@ -1,0 +1,6 @@
+{
+ "project_key": "DEMO",
+ "tier_set": "built-in (fix, addition, multi, security, infra, runtime, contract)",
+ "note": "Empty in the public tree: the owner's labels name private tasks. Put your own owner labels here to see label agreement on the calibration page.",
+ "labels": []
+}

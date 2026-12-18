@@ -1,0 +1,46 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+// TaskTags is the tags row of the task page, in the main column under the
+// status/type/priority fields: every tag as a chip with a remove ×, and one
+// field to add a tag. It is its own fragment (#task-tags) so a head refresh
+// does not reload it and a typed tag survives a push. Errors of an add (a
+// bad key) come back as 422 and show above the field (app.js).
+templ TaskTags(v TagsView) {
+	<div id="task-tags" hx-get={ "/tasks/" + v.TaskID + "/tags" } hx-trigger={ tagsTriggers(v.TaskID) } data-skip-while={ tagsSkip() } hx-swap="outerHTML">
+		<div class="t-kv">
+			<span class="t-kv-l gap-1">tags @components.HelpButton("help-tags", "the tags")</span>
+			<span class="t-tags-col">
+				<span class="t-tags-list">
+					for _, c := range v.Tags {
+						<span class="t-tag">
+							<a href={ templ.SafeURL(c.FilterURL) } hx-boost="false" class={ "t-chip", c.Class } title="Open tasks with this tag">{ c.Label }</a>
+							<button type="button" hx-delete={ c.RemoveURL } hx-target="#task-tags" hx-swap="outerHTML" class={ "t-chip", c.Class } aria-label={ "Remove tag " + c.Label }>×</button>
+						</span>
+					}
+				</span>
+				<form hx-post={ "/tasks/" + v.TaskID + "/tags" } hx-target="#task-tags" hx-swap="outerHTML" class="t-tags-add">
+					<label for="task-tag-input" class="sr-only">Add tag</label>
+					<input id="task-tag-input" name="tag" required maxlength="200" autocomplete="off" placeholder="add a tag…" class="t-in"/>
+					<button type="submit" class="t-chip t-s-out hover:text-foreground" aria-label="Add tag">+</button>
+				</form>
+			</span>
+		</div>
+		@tagsHelp()
+	</div>
+}
+
+// tagsHelp is the "?" sheet of the tags row.
+templ tagsHelp() {
+	@components.HelpSheet("help-tags", "Tags") {
+		<p>A tag is a label on the task. It is one word, <b>home</b>, or a name with a value, <b>pipeline:review@v1</b>.</p>
+		<ul class="grid gap-1">
+			<li><b>Add</b> saves what you typed: <b>name</b> or <b>name:value</b>. The name is lowercased; a name may repeat with different values (person:ann, person:bo); adding a tag the task already has changes nothing.</li>
+			<li><b>A tag</b> opens the list of open tasks with that tag.</li>
+			<li><b>×</b> removes that one tag from this task. It does not delete the name from other tasks.</li>
+			<li>A one-word tag such as <b>home</b> is also a context: it shows in the sidebar and on the Contexts page, and you can pause it there. A <b>name:value</b> tag is a plain label; agents and runs use it (for example the pipeline a run follows).</li>
+		</ul>
+		<p>A wrong name is refused with a message above the field and nothing is saved. The row also updates by itself when an agent adds or removes a tag; it waits while the field has focus.</p>
+	}
+}

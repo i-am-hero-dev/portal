@@ -1,0 +1,301 @@
+package views
+
+import (
+	"strconv"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// AllSessionsPage is /sessions: every hooked Claude Code session of the last
+// week, with a field to send it a message.
+templ AllSessionsPage(v AllSessionsView) {
+	@layouts.Dashboard("Sessions") {
+		if v.Dispatch {
+			@DispatchPanel(DispatchView{})
+		}
+		@AllSessions(v)
+	}
+}
+
+// AllSessions is the list: a Live panel (active and paused sessions, full
+// rows) and a collapsed Idle panel (one line per session). The wrapper is
+// also the fragment the refresh and the forms swap in.
+templ AllSessions(v AllSessionsView) {
+	<div id="sessions-list" class={ "flex flex-col gap-3 max-w-[980px]", templ.KV("mt-3", v.Dispatch) } hx-get="/sessions" hx-select="#sessions-list" hx-swap="outerHTML" hx-disinherit="hx-select hx-target hx-swap" hx-trigger="fresh-refresh, poll-30s from:body, sessions-sent from:body" data-skip-while="poll sessions-sent fresh-refresh|busy|#sessions-list" data-keep-focus>
+		<section class="t-panel" aria-labelledby="sessions-h">
+			<div class="t-h">
+				<h2 id="sessions-h">Live</h2>
+				<span class="text-muted-foreground tabular-nums" role="status">{ strconv.Itoa(len(v.Live())) }</span>
+				<span class="hidden sm:inline text-muted-foreground truncate">{ liveNote(v) }</span>
+				<span class="flex-1"></span>
+				@components.HelpButton("help-sessions", "sessions and messages")
+				@components.FreshDot("sessions", "#sessions-list")
+			</div>
+			@sessionsHelp()
+			if len(v.Rows) == 0 {
+				<p class="t-empty">No sessions yet · they appear once the iamhero hook is installed on a computer</p>
+			} else if len(v.Live()) > 0 {
+				<ul class="t-list">
+					for _, r := range v.Live() {
+						@sessionRow(r, v)
+					}
+				</ul>
+			}
+		</section>
+		if idle := v.Idle(); len(idle) > 0 {
+			<section class="t-panel" aria-labelledby="idle-h">
+				<details id="sessions-idle" class="t-idle" data-keep-open>
+					<summary class="t-h" id="sessions-idle-btn">
+						<span class="t-caret" aria-hidden="true">▸</span>
+						<h2 id="idle-h">Idle</h2>
+						<span class="text-muted-foreground tabular-nums">{ strconv.Itoa(len(idle)) }</span>
+						<span class="text-muted-foreground truncate"><span class="hidden sm:inline">· quiet for over an hour or ended, last 7 days</span><span class="sm:hidden">· tap to open</span></span>
+					</summary>
+					<ul class="t-list t-idle-list">
+						for _, r := range idle {
+							@idleRow(r, v)
+						}
+					</ul>
+				</details>
+			</section>
+		}
+	</div>
+}
+
+// idleRow is one line for a session nobody is working in; a click opens
+// its rename form, its messages and, if its channel still runs, the
+// message field.
+templ idleRow(r AllSessionRow, v AllSessionsView) {
+	<li class="t-srow t-srow-idle" id={ "sess-" + shortSession(r.SessionID) }>
+		<details id={ "sidle-" + shortSession(r.SessionID) } data-keep-open>
+			<summary class="t-srow-1" id={ "sidle-btn-" + shortSession(r.SessionID) }>
+				if name := r.DisplayName(); name != "" {
+					<b title={ name }>{ name }</b>
+				} else {
+					<b class="tabular-nums" title={ r.SessionID }>{ shortSession(r.SessionID) }</b>
+				}
+				if r.Machine != "" {
+					<span>{ r.Machine }</span>
+				}
+				if r.Cwd != "" {
+					<span class="truncate max-w-[16em]" title={ r.Cwd }>{ dirName(r.Cwd) }</span>
+				}
+				if r.TaskKey != "" {
+					<span>{ r.TaskKey }</span>
+				}
+				if r.HasLiveChannel(v.Now) {
+					<span class="t-chip t-c-teal" title="a channel is connected: a message wakes this session within seconds">instant</span>
+				}
+				<time class="tabular-nums" datetime={ r.LastEventAt.UTC().Format("2006-01-02T15:04:05Z") } title={ r.LastEventAt.UTC().Format("2006-01-02 15:04 UTC") }>{ ago(v.Now, r.LastEventAt) }</time>
+			</summary>
+			<div class="t-srow-idle-body">
+				<p class="text-muted-foreground [overflow-wrap:anywhere]">
+					<span title={ r.SessionID }>{ shortSession(r.SessionID) }</span>
+					if r.GitBranch != "" {
+						· { r.GitBranch }
+					}
+					if r.Cwd != "" {
+						· { r.Cwd }
+					}
+					if r.TaskKey != "" {
+						· <a href={ templ.SafeURL("/t/" + r.TaskKey) } class="t-key-link">{ r.TaskKey }</a>
+					}
+				</p>
+				@titleForm(r)
+				@sessionMessages(r, v)
+				if r.HasLiveChannel(v.Now) {
+					@sendForm(r)
+				} else {
+					<p class="text-muted-foreground mt-1">no channel: it cannot receive messages until restarted with the channel</p>
+				}
+			</div>
+		</details>
+	</li>
+}
+
+templ sessionRow(r AllSessionRow, v AllSessionsView) {
+	<li class="t-srow" id={ "sess-" + shortSession(r.SessionID) }>
+		<p class="flex flex-wrap items-center gap-2">
+			<span class={ stateChip(r.State) }><span class="sr-only">state: </span>{ string(r.State) }</span>
+			if name := r.DisplayName(); name != "" {
+				<!-- Phone: up to two lines (no hover there); wider: one line, cut, full text in title. -->
+				<b class="min-w-0 [overflow-wrap:anywhere] line-clamp-2 md:line-clamp-none md:truncate md:max-w-[24em]" title={ name }>{ name }</b>
+				<span class="text-muted-foreground tabular-nums" title={ r.SessionID }>{ shortSession(r.SessionID) }</span>
+			} else {
+				<b class="tabular-nums" title={ r.SessionID }>{ shortSession(r.SessionID) }</b>
+			}
+			if r.Machine != "" {
+				<span>{ r.Machine }</span>
+			}
+			if r.Cwd != "" {
+				<span class="text-muted-foreground truncate max-w-[16em]" title={ r.Cwd }>{ dirName(r.Cwd) }</span>
+			}
+			if r.GitBranch != "" {
+				<span class="t-chip t-c-gray truncate max-w-[16em]" title={ r.GitBranch }>{ r.GitBranch }</span>
+			}
+			if r.TaskKey != "" {
+				<a href={ templ.SafeURL("/t/" + r.TaskKey) } class="t-key-link">{ r.TaskKey }</a>
+			}
+			if r.HasLiveChannel(v.Now) {
+				<span class="t-chip t-c-teal" title="a channel is connected: a message wakes this session within seconds">instant</span>
+			} else {
+				<span class="t-chip t-s-out" title={ NoChannelHint }>no channel</span>
+			}
+			<span class="text-muted-foreground tabular-nums">
+				<time datetime={ r.LastEventAt.UTC().Format("2006-01-02T15:04:05Z") } title={ r.LastEventAt.UTC().Format("2006-01-02 15:04 UTC") }>{ ago(v.Now, r.LastEventAt) }</time>
+			</span>
+		</p>
+		@titleForm(r)
+		@sessionMessages(r, v)
+		if r.HasLiveChannel(v.Now) {
+			@sendForm(r)
+		} else {
+			<!-- No live channel: a message could never be read, so the form is shown but off, with the reason in view. -->
+			<form class="t-srow-form mt-1" aria-describedby={ formID(r.SessionID) + "-why" }>
+				<label class="sr-only" for={ formID(r.SessionID) }>Message to session { shortSession(r.SessionID) }</label>
+				<input id={ formID(r.SessionID) } disabled placeholder="message to this session…" class="t-in flex-1 min-w-0"/>
+				@components.Button(components.ButtonProps{Type: "submit", Attrs: templ.Attributes{"disabled": true}}) {
+					Send
+				}
+			</form>
+			<p id={ formID(r.SessionID) + "-why" } class="text-muted-foreground mt-1">{ NoChannelHint }</p>
+		}
+	</li>
+}
+
+// DispatchPanel is the "tell my sessions" box: one instruction in plain
+// words, Claude Haiku picks the sessions. It sits outside #sessions-list so
+// the list's poll never wipes the answer.
+templ DispatchPanel(d DispatchView) {
+	<section id="sessions-dispatch" class="t-panel max-w-[980px]" aria-labelledby="dispatch-h" data-keep-focus>
+		<div class="t-h">
+			<h2 id="dispatch-h">Dispatch</h2>
+			<span class="hidden sm:inline text-muted-foreground truncate">· say what to tell which session; Claude Haiku picks the sessions and sends</span>
+		</div>
+		<form hx-post="/sessions/dispatch" hx-target="#sessions-dispatch" hx-swap="outerHTML" class="t-srow-form p-3">
+			<label class="sr-only" for="dispatch-in">Instruction for the dispatcher</label>
+			<input id="dispatch-in" name="instruction" maxlength="2000" required autocomplete="off" value={ d.Instruction } placeholder="e.g. tell HERO-2 to run the tests" class="t-in flex-1 min-w-0"/>
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+				Dispatch
+			}
+		</form>
+		<!-- Always rendered, so screen readers announce the reply when it lands. -->
+		<div class={ templ.KV("px-3 pb-3", d.Reply != "" || len(d.Sent) > 0) } role="status">
+		if d.Reply != "" || len(d.Sent) > 0 {
+			<div>
+				if d.Reply != "" {
+					<p class="whitespace-pre-wrap [overflow-wrap:anywhere]">{ d.Reply }</p>
+				}
+				if len(d.Sent) > 0 {
+					<ul class="t-srow-msgs mt-1">
+						for _, x := range d.Sent {
+							<li>
+								<span class="t-chip t-s-amber" title="waits for the session's channel to pick it up (within seconds)">waiting</span>
+								<b class="tabular-nums" title={ x.SessionID }>{ shortSession(x.SessionID) }</b>
+								if x.Machine != "" {
+									<span>{ x.Machine }</span>
+								}
+								if x.TaskKey != "" {
+									<span>{ x.TaskKey }</span>
+								}
+								<span class="whitespace-pre-wrap min-w-0 [overflow-wrap:anywhere]">{ x.Text }</span>
+							</li>
+						}
+					</ul>
+				}
+			</div>
+		}
+		</div>
+	</section>
+}
+
+// sessionsHelp explains the page: what a session is, what sending does,
+// what the chips mean and how a session answers.
+templ sessionsHelp() {
+	@components.HelpSheet("help-sessions", "Sessions and messages") {
+		<p>Claude Code sessions with the iamhero plugin or hook, seen in the last 7 days. <b>Live</b> lists the active and paused ones with their messages, newest first. <b>Idle</b> (quiet for over an hour, or ended) is folded: open it, then click a line to rename that session, read its messages, or message it if it shows <span class="t-chip t-c-teal">instant</span>. What you opened stays open when the list refreshes.</p>
+		<ul class="grid gap-1">
+			<li><b>Name</b>: Claude Code names each session after what it works on; the hook sends that name. "rename" sets your own name, which stays until you press Reset or save it empty. While a rename form is open the list stops refreshing, so it does not close under you.</li>
+			<li><span class="t-chip t-c-teal">instant</span> the session has an iamhero channel: a message wakes it within seconds.</li>
+			<li><span class="t-chip t-s-out">no channel</span> sending is off until the session is restarted with the channel.</li>
+			<li><span class="t-chip t-s-amber">waiting</span> queued; the channel has not picked it up yet.</li>
+			<li><span class="t-chip t-c-gray">sent</span> the machine's runner wrote it into the session; the session reads it after its current step.</li>
+			<li><span class="t-chip t-s-amber">not picked up</span> it was written into the session over { SeenTimeoutText() } ago and the session still has not picked it up. Nothing sends it again by itself: check that the session is running (its row above), or send the message again. It turns read if the session picks it up later.</li>
+			<li><span class="t-chip t-s-green">read</span> the session's model got it (its hook found the message in the session).</li>
+			<li><span class="t-chip t-s-green">delivered</span> older channel: it handed the message to the session's model.</li>
+			<li><span class="t-chip t-s-amber">unsure</span> the write into the session broke off, so it may not have arrived. It is not sent again by itself: send it again if the session does not react.</li>
+			<li><span class="t-chip t-s-out">not delivered</span> the session had no channel, so the message stays queued until the session is restarted with the channel.</li>
+			<li><b>Codex · …</b> a thread in a Codex TUI on a machine where <code>iamhero codex on</code> was run. Your message starts a turn there; its final answer comes back as the reply. <code>iamhero codex off</code> stops it.</li>
+			<li><b>Pi · …</b> a Pi session on a machine where <code>iamhero pi install</code> was run (open sessions need <code>/reload</code>). Your message goes in as a prompt; the final answer comes back as the reply. <code>iamhero pi uninstall</code> stops it.</li>
+			<li><span class="t-chip t-chip-reply"><span aria-hidden="true">◆ </span>reply</span> the session's answer (iamhero tool reply_to_owner). Newest first, so it sits above your message; it shows on the next refresh (30 s).</li>
+		</ul>
+		<p>Sending runs nothing by itself: the session's model reads the text and decides within its own permissions. A reply is not sent back to any session.</p>
+	}
+}
+
+// titleForm lets the owner name a session: the name wins over the one
+// Claude Code gave it until it is reset.
+templ titleForm(r AllSessionRow) {
+	<details class="t-srow-title mt-1" data-busy-open>
+		<summary id={ "stitle-btn-" + shortSession(r.SessionID) }>rename<span class="sr-only"> session { shortSession(r.SessionID) }</span></summary>
+		if r.Name != "" {
+			<p class="text-muted-foreground mt-1 [overflow-wrap:anywhere]">Claude Code's name: { r.Name }</p>
+		}
+		<form hx-post={ titleURL(r.SessionID) } hx-target="#sessions-list" hx-select="#sessions-list" hx-swap="outerHTML" class="t-srow-form mt-1">
+			<label class="sr-only" for={ "stitle-" + shortSession(r.SessionID) }>Title of session { shortSession(r.SessionID) }</label>
+			<input id={ "stitle-" + shortSession(r.SessionID) } name="title" maxlength="200" autocomplete="off" value={ r.Title } placeholder="your name for this session (empty = Claude Code's)" class="t-in flex-1 min-w-0"/>
+			@components.Button(components.ButtonProps{Type: "submit"}) {
+				Save
+			}
+			if r.Title != "" {
+				@components.Button(components.ButtonProps{Type: "submit", Attrs: templ.Attributes{"name": "reset", "value": "1", "title": "Show the name Claude Code gave this session again"}}) {
+					Reset
+				}
+			}
+		</form>
+	</details>
+}
+
+// sessionMessages is the newest messages of a session, newest first.
+templ sessionMessages(r AllSessionRow, v AllSessionsView) {
+	if len(r.Messages) > 0 {
+		<ul class="t-srow-msgs mt-1">
+			for _, m := range r.Messages {
+				<li class={ templ.KV("t-srow-reply", m.Reply) }>
+					<time class="text-muted-foreground tabular-nums" datetime={ m.CreatedAt.UTC().Format("2006-01-02T15:04:05Z") } title={ m.CreatedAt.UTC().Format("2006-01-02 15:04 UTC") }>{ m.CreatedAt.UTC().Format("15:04") } UTC</time>
+					if m.Reply {
+						<span class="t-chip t-chip-reply" title="the session's answer, sent with reply_to_owner"><span aria-hidden="true">◆ </span>reply</span>
+					} else if m.Seen != nil {
+						<span class="t-chip t-s-green" title={ "the session's model received it at " + m.Seen.UTC().Format("15:04:05") + " UTC" }>read</span>
+					} else if m.Uncertain != nil {
+						<span class="t-chip t-s-amber" title="the write into the session broke off: it may not have arrived, and it is not sent again by itself. Send it again if the session does not react.">unsure</span>
+					} else if m.Unread(v.Now) {
+						<span class="t-chip t-s-amber" title={ "written into the session at " + m.Delivered.UTC().Format("15:04:05") + " UTC, but the session has not picked it up for over " + SeenTimeoutText() + ". Nothing sends it again by itself: check that the session is running, or send the message again." }>not picked up</span>
+					} else if m.Delivered != nil && m.Via == "runner" {
+						<span class="t-chip t-c-gray" title={ "written into the session at " + m.Delivered.UTC().Format("15:04:05") + " UTC; it turns read when the model gets it" }>sent</span>
+					} else if m.Delivered != nil {
+						<span class="t-chip t-s-green" title={ "delivered via " + m.Via + " at " + m.Delivered.UTC().Format("15:04:05") }>delivered</span>
+					} else if r.HasLiveChannel(v.Now) {
+						<span class="t-chip t-s-amber" title="waits for the session's channel to pick it up (within seconds)">waiting</span>
+					} else {
+						<span class="t-chip t-s-out" title="not delivered: the session has no channel, so it stays queued until the session is restarted with the channel">not delivered</span>
+					}
+					<span class="whitespace-pre-wrap min-w-0 [overflow-wrap:anywhere]">{ m.Text }</span>
+					<span class="text-muted-foreground">— { m.By }</span>
+				</li>
+			}
+		</ul>
+	}
+}
+
+// sendForm is the message field of a session whose channel is live.
+templ sendForm(r AllSessionRow) {
+	<form hx-post={ sendURL(r.SessionID) } hx-target="#sessions-list" hx-select="#sessions-list" hx-swap="outerHTML" class="t-srow-form mt-1">
+		<label class="sr-only" for={ formID(r.SessionID) }>Message to session { shortSession(r.SessionID) }</label>
+		<input id={ formID(r.SessionID) } name="text" maxlength="4000" required autocomplete="off" placeholder="message to this session…" class="t-in flex-1 min-w-0"/>
+		@components.Button(components.ButtonProps{Type: "submit"}) {
+			Send
+		}
+	</form>
+}

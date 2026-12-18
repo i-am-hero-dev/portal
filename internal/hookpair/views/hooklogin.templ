@@ -1,0 +1,101 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+import "iamhero.dev/internal/apps/assets/layouts"
+
+// HookLoginPage is the "Connect a computer" page (/settings/hook-login):
+// the card where the owner types the code `iamhero login` printed, compares
+// the machine and approves. The list of connected computers (and Revoke) is
+// on the Access page.
+templ HookLoginPage(data PageData) {
+	@layouts.Dashboard("Connect a computer") {
+		<div class="max-w-[880px]">
+			@components.AccessBackLink()
+			<h1 class="sr-only">Connect a computer</h1>
+			<div id="hooklogin-panel" aria-live="polite">
+				@HookLoginPanel(data)
+			</div>
+		</div>
+	}
+}
+
+// connectHelp is the help sheet of the connect page.
+templ connectHelp() {
+	@components.HelpSheet("help-connect", "Connect a computer") {
+		<p>A computer here is a machine running Claude Code that you connect with <code>iamhero login</code>. It gets a token for the iamhero hook, channel and MCP: it can read and change your tasks, and nothing else.</p>
+		<ul class="grid gap-1">
+			<li><b>Continue</b> only looks the code up; nothing is connected yet.</li>
+			<li><b>Approve</b> gives that machine its token: do it only if the name, host and code match the machine's screen. <b>Deny</b> refuses it.</li>
+			<li><b>runner</b> appears when the computer also asks to be a runner: Approve then registers it as one too (runs, and your messages reach its Claude, Codex and Pi sessions). Revoke it on Runners. If your plan has no runner slots left, you get only the token.</li>
+		</ul>
+		<p>Nothing is installed or changed on the machine, and no browser signs in: to let a phone or another browser into your account use Access. The connected computers, and Revoke, are listed on Access.</p>
+	}
+}
+
+// HookLoginPanel is the swappable connect card.
+templ HookLoginPanel(data PageData) {
+	if data.Notice != "" {
+		<p class="t-panel px-3 py-2 mb-3" role="status">{ data.Notice }</p>
+	}
+	if data.Pending != nil {
+		@pendingPanel(data)
+	} else {
+		@codePanel(data)
+	}
+}
+
+// codePanel takes the code the machine printed. Same shape as the Browsers
+// code card: one row with the field and Continue.
+templ codePanel(data PageData) {
+	<section class="t-panel" aria-labelledby="hooklogin-h">
+		<div class="t-h">
+			<h2 id="hooklogin-h">Connect a computer</h2>
+			<span class="flex-1"></span>
+			@components.HelpButton("help-connect", "connecting a computer")
+		</div>
+		@connectHelp()
+		if data.Error != "" {
+			<p class="t-form-error" role="alert">{ data.Error }</p>
+		}
+		<form hx-get="/settings/hook-login/code" hx-target="#hooklogin-panel" hx-swap="innerHTML" class="flex flex-wrap gap-2 items-center px-3 py-2">
+			<label for="hooklogin-code" class="text-muted-foreground">code</label>
+			<input id="hooklogin-code" name="code" type="text" required maxlength="12" autocomplete="off" autocapitalize="characters" value={ data.Code } placeholder="XXXX-XXXX" class="t-in font-mono uppercase" style="letter-spacing:.12em;width:11em"/>
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+				Continue
+			}
+		</form>
+	</section>
+	<p class="t-note"><b>Note</b> Enter the code <code>iamhero login</code> shows on the computer. This gives a <b>computer running Claude Code</b> a token for the iamhero hook, channel and MCP; no browser signs in. To let a phone or another browser into your account, use <a href="/settings/access">Access</a>.</p>
+}
+
+// pendingPanel shows what asks for a token, so the owner compares it with
+// the machine's screen before approving.
+templ pendingPanel(data PageData) {
+	<section class="t-panel" aria-labelledby="hooklogin-pending-h">
+		<div class="t-h">
+			<h2 id="hooklogin-pending-h">Give this computer a hook token?</h2>
+			<span class="t-chip t-s-amber">{ data.PendingCode }</span>
+		</div>
+		<div class="t-kv">
+			<span class="t-kv-l">name</span><b>{ data.Pending.Name }</b>
+			<span class="t-kv-l">host</span><span>{ data.Pending.Host }</span>
+			<span class="t-kv-l">address</span><span class="tabular-nums">{ pendingIP(data.Pending) }</span>
+			<span class="t-kv-l">asked</span><span class="tabular-nums" title={ data.Pending.CreatedAt.UTC().Format("2006-01-02 15:04:05 UTC") }>{ pendingAge(data.Pending) }</span>
+			if data.Pending.RunnerName != "" {
+				<span class="t-kv-l">runner</span><b class="min-w-0 [overflow-wrap:anywhere]">{ data.Pending.RunnerName }</b>
+			}
+		</div>
+		<div class="flex flex-wrap justify-end gap-2 px-3 py-2 border-t border-border">
+			@components.Button(components.ButtonProps{Kind: components.KindDanger, Attrs: templ.Attributes{"hx-post": "/settings/hook-login/decide", "hx-vals": decideVals(data.PendingCode, false), "hx-target": "#hooklogin-panel", "hx-swap": "innerHTML"}}) {
+				Deny
+			}
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Attrs: templ.Attributes{"hx-post": "/settings/hook-login/decide", "hx-vals": decideVals(data.PendingCode, true), "hx-target": "#hooklogin-panel", "hx-swap": "innerHTML"}}) {
+				Approve
+			}
+		</div>
+	</section>
+	if data.Pending != nil && data.Pending.RunnerName != "" {
+		<p class="t-note"><b>Runner</b> Approve also registers this computer as runner <b class="[overflow-wrap:anywhere]">{ data.Pending.RunnerName }</b>. <a href="/settings/runners">Runners</a> lists it; Revoke there removes it.</p>
+	}
+	<p class="t-note"><b>Note</b> Approve only if the computer shows the same code. The token can read and change your tasks; you can revoke it on <a href="/settings/access">Access</a>, in the Computers card.</p>
+}

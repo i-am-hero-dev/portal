@@ -1,0 +1,261 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+import "fmt"
+import "iamhero.dev/internal/apps/assets/layouts"
+import "iamhero.dev/internal/runner/model"
+
+// RunnersPage is Settings → Runners: approve a pairing code, list machines.
+templ RunnersPage(data PageData) {
+	@layouts.Dashboard("Runners") {
+		<h1 class="sr-only">Runners</h1>
+		<div class="max-w-[880px]" id="runners-panel" aria-live="polite">
+			@RunnersPanel(data)
+		</div>
+	}
+}
+
+// RunnersPanel is the swappable part of the page.
+templ RunnersPanel(data PageData) {
+	if data.Notice != "" {
+		<p class="t-panel px-3 py-2 mb-3" role="status">{ data.Notice }</p>
+	}
+	if data.Pending != nil {
+		@pendingPanel(data)
+	} else {
+		@codePanel(data)
+	}
+	@endpointsPanel(data)
+	@defaultsPanel(data)
+	@removePoll(data)
+	<section class="t-panel mt-3" aria-labelledby="runners-h">
+		<div class="t-h">
+			<h2 id="runners-h">Runners</h2>
+			<span class="text-muted-foreground tabular-nums">{ fmt.Sprint(len(data.Runners)) } paired</span>
+			if data.ShowRevoked && data.RevokedCount > 0 {
+				<a href="/settings/runners" class="underline text-muted-foreground inline-flex items-center min-h-11 md:min-h-0">hide revoked</a>
+			} else if data.RevokedCount > 0 {
+				<a href="/settings/runners?revoked=1" class="underline text-muted-foreground inline-flex items-center min-h-11 md:min-h-0">revoked ({ fmt.Sprint(data.RevokedCount) })</a>
+			}
+			<span class="hidden sm:inline text-muted-foreground truncate">· your machines that run tasks with an agent</span>
+			<span class="flex-1"></span>
+			@components.HelpButton("help-runners", "the runner rows")
+		</div>
+		if len(data.Runners) == 0 && len(data.Revoked) == 0 {
+			<p class="t-empty">no runners yet · on the machine run <code>iamhero connect</code></p>
+		} else {
+			<ul class="t-list">
+				for _, r := range data.Runners {
+					@runnerRow(r, data)
+				}
+				for _, r := range data.Revoked {
+					@runnerRow(r, data)
+				}
+			</ul>
+		}
+	</section>
+	@components.HelpSheet("help-runners", "The runners list") {
+		<p>A runner is one of your computers that can run tasks with an agent. Each row is one runner.</p>
+		<ul class="grid gap-1">
+			<li><b>Name and prefix</b>: the short name and the first characters of its secret token, so you can tell tokens apart without seeing the secret.</li>
+			<li><b>on computer as user</b>: the computer's name, the account the runner runs as, the hardware and the system version, as the machine reported them. Use it to tell apart two runners with the same name, or two runners on one computer. A runner that has not reported them yet (an old version, or just paired) shows no line.</li>
+			<li><b>Claude profiles</b>: the Claude config folders (logins) of that computer, by the name you gave with <code>iamhero profile add</code>; the runner also finds <code>~/.claude</code> and <code>CLAUDE_CONFIG_DIR</code> itself. Next to each: who is signed in (masked e-mail, plan, organisation) or "not signed in"; nothing if the runner could not tell. "default" marks the login a session starts on when you pick none on the task page; press <b>Make default</b> next to another login to change it (the runner applies it with its next hello, a few seconds, and the row then says changed, or why the runner refused; a request nobody answered stays shown as waiting, with its age; or on that computer: <code>iamhero profile default &lt;name&gt;</code>, and <code>-</code> goes back to the folder Claude itself uses). "folder gone" means the folder no longer exists; a start on it is refused. The runner warns when two profiles use the same account.</li>
+			<li><b>Limit bars</b> under a profile: how much of that login's <b>weekly</b> and <b>5-hour</b> limit is used, with when the window resets (UTC). The numbers are what Claude Code last cached in the profile's folder: the runner only reads that file, it makes no model call and no request of its own, so they are as fresh as the last time Claude Code fetched them. <b>stale · 3h ago</b> means the reading is older than an hour (the computer is off, or Claude Code has not run since). <b>unknown</b> means no number is known (not signed in, nothing fetched yet, or the account has no such window): it is never shown as 0%. The hub keeps one reading per 10 minutes for 35 days.</li>
+			<li><b>ESTIMATE warning</b> under the bars: when the weekly use so far, at its recent pace, would reach 100% before the window resets, the line says when it may run out and when the window resets. It is a straight-line guess from the last 24 hours and the week so far, never a promise: a quiet weekend or a busy day changes it. The same line shows in Today, with the runner's name.</li>
+			<li><b>No warning</b> does not mean the limit will last. A warning needs a reading from the last hour, at least 6 hours since the window started and readings for at least half of that time; without them there is nothing to say. You also get one push per profile per week, again only if the estimate moves 12 hours or more earlier.</li>
+			<li><b>Sent to the hub</b> about a profile: the name, whether the folder exists, the masked e-mail (like <code>a***@example.com</code>), the plan and the organisation name (any address in it masked), and the usage percentages with their reset and measured times. <b>Never sent</b>: the folder's path, the real e-mail, account or organisation ids, a token.</li>
+			<li><b>ONLINE or OFFLINE, version, seen</b>: whether it called the hub in the last 90 seconds, which version it runs, and when it last did.</li>
+			<li><b>Doctor lines</b>: what the machine found wrong or fine with itself, and how to fix it.</li>
+			<li><b>Revoke</b>: stops this runner taking work at once.</li>
+		</ul>
+		<p>The computer details are what the machine says about itself: they are shown as text and are not proof of who it is. They update when the runner restarts.</p>
+	}
+}
+
+// codePanel takes the code the machine printed.
+templ codePanel(data PageData) {
+	<section class="t-panel" aria-labelledby="pair-h">
+		<div class="t-h">
+			<h2 id="pair-h">Pair a machine</h2>
+			<span class="hidden sm:inline text-muted-foreground truncate">· enter the code <code>iamhero connect</code> shows</span>
+		</div>
+		if data.Error != "" {
+			<p class="t-form-error" role="alert">{ data.Error }</p>
+		}
+		<form hx-get="/settings/runners/code" hx-target="#runners-panel" hx-swap="innerHTML" class="flex flex-wrap gap-2 items-center px-3 py-2">
+			<label for="runner-code" class="text-muted-foreground">code</label>
+			<input id="runner-code" name="code" type="text" required maxlength="12" autocomplete="off" autocapitalize="characters" value={ data.Code } placeholder="XXXX-XXXX" class="t-in font-mono uppercase" style="letter-spacing:.12em;width:11em"/>
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+				Check
+			}
+		</form>
+	</section>
+}
+
+// pendingPanel shows what asks to pair, so the owner compares it with the
+// machine's screen before approving.
+templ pendingPanel(data PageData) {
+	<section class="t-panel" aria-labelledby="pending-h">
+		<div class="t-h">
+			<h2 id="pending-h">Pair this machine?</h2>
+			<span class="t-chip t-s-amber">{ data.PendingCode }</span>
+		</div>
+		<div class="t-kv">
+			<span class="t-kv-l">name</span><b>{ data.Pending.Name }</b>
+			<span class="t-kv-l">host</span><span>{ data.Pending.Host }</span>
+			<span class="t-kv-l">address</span><span class="tabular-nums">{ pendingIP(data.Pending) }</span>
+			<span class="t-kv-l">asked</span><span class="tabular-nums" title={ data.Pending.CreatedAt.UTC().Format("2006-01-02 15:04:05 UTC") }>{ pendingAge(data.Pending) }</span>
+		</div>
+		<div class="flex flex-wrap justify-end gap-2 px-3 py-2 border-t border-border">
+			@components.Button(components.ButtonProps{Attrs: templ.Attributes{"hx-post": "/settings/runners/decide", "hx-vals": decideVals(data.PendingCode, false), "hx-target": "#runners-panel", "hx-swap": "innerHTML"}}) {
+				Deny
+			}
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Attrs: templ.Attributes{"hx-post": "/settings/runners/decide", "hx-vals": decideVals(data.PendingCode, true), "hx-target": "#runners-panel", "hx-swap": "innerHTML"}}) {
+				Approve
+			}
+		</div>
+	</section>
+	<p class="t-note"><b>Note</b> Approve only if the machine shows the same code. A paired runner can take your tasks marked for an agent.</p>
+}
+
+templ runnerRow(r *model.Runner, data PageData) {
+	<li class={ "t-wh", templ.KV("opacity-60", r.RevokedAt != nil) }>
+		<div class="min-w-0">
+			<p>
+				<b class={ templ.KV("line-through", r.RevokedAt != nil) }>{ r.Name }</b>
+				<span class="text-muted-foreground">{ r.Host }</span>
+				<code class="text-muted-foreground">{ r.TokenPrefix }…</code>
+			</p>
+			if line := machineLine(r.Status.Machine); line != "" {
+				<p class="text-muted-foreground [overflow-wrap:anywhere]" data-testid="runner-machine" title="Which computer this runner is">{ line }</p>
+			}
+			if len(r.Status.Profiles) > 0 {
+				<div data-testid="runner-profiles" style="margin-top:2px;margin-bottom:8px">
+					<span class="text-muted-foreground">Claude profiles</span>
+					if r.SetDefault != "" {
+						<span class="block text-muted-foreground" role="status" tabindex="-1" data-focus-here data-testid="runner-default-pending">{ defaultPending(r, data.Now) }</span>
+					}
+					if res := r.DefaultResult; res != nil && r.SetDefault == "" {
+						if res.Applied {
+							<span class="block text-muted-foreground" role="status" data-testid="runner-default-result">{ defaultResultLine(r, data.Now) }</span>
+						} else {
+							<span class="block t-form-error" role="status" data-testid="runner-default-result">{ defaultResultLine(r, data.Now) }</span>
+						}
+					}
+					if data.RowNote != "" && data.RowNoteRunner == r.ID.Hex() {
+						<span class="block t-form-error" role="alert" tabindex="-1" data-focus-here data-testid="runner-default-note">{ data.RowNote }</span>
+					}
+					<ul class="mt-1" aria-label={ "Claude profiles of " + r.Name }>
+						for _, p := range r.Status.Profiles {
+							<li class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-1 items-baseline mt-1.5">
+								<span class={ "t-chip", profileChip(p) } title={ profileTitle(p) }>{ profileLabel(p) }</span>
+								<span class="flex flex-wrap items-baseline gap-x-2 gap-y-1 min-w-0">
+									if line := accountLine(p); line != "" {
+										<span class="text-muted-foreground [overflow-wrap:anywhere]">{ line }</span>
+									}
+									if p.Exists && !p.Default && r.RevokedAt == nil {
+										@components.Button(components.ButtonProps{Attrs: templ.Attributes{"hx-post": "/settings/runners/" + r.ID.Hex() + "/default-login", "hx-vals": profileVals(p.Name), "hx-target": "#runners-panel", "hx-swap": "innerHTML", "hx-disabled-elt": "this", "aria-label": "Make " + p.Name + " the default login of " + r.Name, "title": "Sessions started on " + r.Name + " use this login unless you pick another for that start"}}) {
+											Make default
+										}
+									}
+								</span>
+								if p.Exists {
+									<div style="grid-column:1 / -1">
+										@profileLimits(r, p, data)
+									</div>
+								}
+							</li>
+						}
+					</ul>
+				</div>
+			}
+			<p class="flex flex-wrap gap-1 items-center" style="margin-top:2px">
+				if r.Online(data.Now) {
+					<span class="t-chip t-c-green">ONLINE</span>
+				} else if r.RevokedAt == nil {
+					<span class="t-chip t-c-gray">OFFLINE</span>
+				}
+				if r.Status.Version != "" {
+					<span class="t-chip t-c-gray">{ r.Status.Version }</span>
+					<span class="text-muted-foreground">{ limits(&r.Status) }</span>
+				}
+				<span class="text-muted-foreground tabular-nums">· seen { lastSeen(r, data.Now) }</span>
+			</p>
+			if len(r.Status.Doctor) > 0 && r.RevokedAt == nil {
+				<ul class="mt-1" aria-label={ "Doctor checks of " + r.Name }>
+					for _, ch := range r.Status.Doctor {
+						<li class="flex flex-wrap gap-1 items-baseline">
+							<span class={ "t-chip", checkChip(ch.Level) }>{ ch.Level }</span>
+							<span>{ ch.Name }</span>
+							<span class="text-muted-foreground">{ ch.Detail }</span>
+							if ch.Fix != "" {
+								<span class="text-muted-foreground">→ { ch.Fix }</span>
+							}
+						</li>
+					}
+				</ul>
+			}
+			@runnerFolders(r)
+		</div>
+		<div class="t-wh-act">
+			if r.RevokedAt != nil {
+				<span class="t-chip t-c-gray">REVOKED</span>
+			} else {
+				@components.Button(components.ButtonProps{Kind: components.KindDanger, Attrs: templ.Attributes{"hx-post": "/settings/runners/" + r.ID.Hex() + "/revoke", "hx-target": "#runners-panel", "hx-swap": "innerHTML", "hx-confirm": "Revoke this runner? It stops taking work at once.", "aria-label": "Revoke runner " + r.Name}}) {
+					Revoke
+				}
+			}
+		</div>
+	</li>
+}
+
+// endpointsPanel: where agent runs of each project reach the model
+// (cerber base URL + client key). The key is write-only: the page shows
+// its last 4 characters.
+templ endpointsPanel(data PageData) {
+	<section class="t-panel mt-3" aria-labelledby="endpoints-h">
+		<div class="t-h">
+			<h2 id="endpoints-h">Model endpoints</h2>
+			<span class="hidden sm:inline text-muted-foreground truncate">· where agent runs of a project reach Claude (else the runner's own)</span>
+		</div>
+		<p class="sm:hidden px-3 pt-1 text-muted-foreground">Where agent runs of a project reach Claude; without one the runner's own is used.</p>
+		if len(data.Endpoints) > 0 {
+			<ul class="t-list">
+				for _, e := range data.Endpoints {
+					<li class="t-wh">
+						<div class="min-w-0">
+							<p><b>{ e.ProjectKey }</b> <span class="text-muted-foreground break-all">{ e.BaseURL }</span> <code class="text-muted-foreground">••••{ e.KeyLast4 }</code></p>
+						</div>
+						<div class="t-wh-act">
+							@components.Button(components.ButtonProps{Kind: components.KindDanger, Attrs: templ.Attributes{"hx-post": "/settings/runners/endpoint/" + e.ProjectKey + "/clear", "hx-target": "#runners-panel", "hx-swap": "innerHTML", "hx-confirm": "Remove this model endpoint? Agent runs of the project then use the runner's own.", "aria-label": "Remove the model endpoint of " + e.ProjectKey}}) {
+								Remove
+							}
+						</div>
+					</li>
+				}
+			</ul>
+		}
+		if data.EndpointErr != "" {
+			<p class="t-form-error" role="alert">{ data.EndpointErr }</p>
+		}
+		<form hx-post="/settings/runners/endpoint" hx-target="#runners-panel" hx-swap="innerHTML" class="t-kv">
+			<label for="ep-project">project</label>
+			<select id="ep-project" name="project" class="t-in" required>
+				for _, k := range data.ProjectKeys {
+					<option value={ k } selected?={ k == data.EndpointProject }>{ k }</option>
+				}
+			</select>
+			<label for="ep-base">base URL</label>
+			<input id="ep-base" name="base" type="url" class="t-in" required placeholder="https://cerber.example.com" autocomplete="off" value={ data.EndpointBase }/>
+			<label for="ep-key">key</label>
+			<input id="ep-key" name="key" type="password" class="t-in" required minlength="8" maxlength="500" autocomplete="off"/>
+			<span></span>
+			<span class="flex justify-end">
+				@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+					Save endpoint
+				}
+			</span>
+		</form>
+	</section>
+}

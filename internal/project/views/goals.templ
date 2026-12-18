@@ -1,0 +1,159 @@
+package views
+
+import (
+	"fmt"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// GoalsPage shows the project PRD (why the project exists, its users, how it
+// earns), an editor for the owner, and the history of saved versions.
+templ GoalsPage(d GoalsData) {
+	@layouts.Dashboard(d.Project.Name + " - Goals") {
+		<nav aria-label="Breadcrumb" class="mb-2 text-muted-foreground">
+			<a href="/projects" class="inline-block py-1 hover:text-foreground">projects</a>
+			<span aria-hidden="true">›</span>
+			<a href={ templ.SafeURL("/projects/" + d.Project.ID.Hex()) } class="inline-block py-1 hover:text-foreground">{ d.Project.Key }</a>
+			<span aria-hidden="true">›</span>
+			<span aria-current="page" class="text-foreground">goals</span>
+		</nav>
+		<div class="flex flex-col gap-3 max-w-[880px]">
+			<section class="t-panel" aria-labelledby="goals-h">
+				<div class="t-h t-prd-h">
+					<h1 id="goals-h">{ d.Project.Key } · goals</h1>
+					<span class="t-prd-h-meta text-muted-foreground tabular-nums">{ prdUpdated(d.Project) }</span>
+					<span class="flex-1"></span>
+					if !d.Editing && !d.Chat {
+						<a href={ templ.SafeURL(goalsURL(d) + "?chat=1") } class="t-chip t-s-out hover:text-foreground">INTERVIEW</a>
+					}
+					if !d.Editing && d.Project.PRD != "" {
+						<a href={ templ.SafeURL(fmt.Sprintf("/projects/%s/goals?edit=1", d.Project.ID.Hex())) } class="t-chip t-s-out hover:text-foreground">EDIT</a>
+					}
+				</div>
+				if d.Editing {
+					@goalsEditor(d)
+				} else if d.Project.PRD != "" {
+					<div class="px-3 py-2 message-content break-words">
+						@templ.Raw(descHTML(d.Project.PRD))
+					</div>
+				} else {
+					<p class="t-empty">no PRD yet · <a href={ templ.SafeURL(fmt.Sprintf("/projects/%s/goals?edit=1", d.Project.ID.Hex())) } class="t-chip t-s-out hover:text-foreground">WRITE ONE</a></p>
+				}
+			</section>
+			// The draft slot re-fetches itself after a chat turn (app.js fires
+			// task-changed), so a draft the interview proposed shows up at once.
+			@goalsDraftSlot(d)
+			if d.Chat {
+				<section class="t-panel" aria-label="Goals chat">
+					<div id="assistant" hx-get={ goalsURL(d) + "/chat" } hx-trigger="load" hx-swap="outerHTML"><p class="t-empty">loading the chat…</p></div>
+				</section>
+			}
+			if len(d.Versions) > 0 {
+				@goalsHistory(d.Versions)
+			}
+		</div>
+	}
+}
+
+// goalsEditor is the owner's PRD form; saving makes a new version. The PRD
+// field takes the full width (a label column would leave a narrow strip on
+// phones); Escape leaves the editor, Cmd/Ctrl+Enter saves. The key
+// attributes sit on each field because handlers.js reads the nearest one.
+templ goalsEditor(d GoalsData) {
+	<form
+		class="t-prd-editor"
+		hx-put={ fmt.Sprintf("/projects/%s/goals", d.Project.ID.Hex()) }
+	>
+		<input type="hidden" name="base" value={ d.Project.PRDToken() }/>
+		<div class="t-sec">
+			<label for="prd" class="t-label">PRD</label>
+			<textarea id="prd" name="prd" rows="24" class="t-in t-editor w-full" aria-describedby="prd-hint" data-key-mod-enter="submit" data-key-escape="leave" data-cancel-url={ goalsURL(d) }>{ d.EditText }</textarea>
+			<p id="prd-hint" class="mt-1 text-muted-foreground">Markdown. Agents read it before they create tasks; only you can change it. Write under at least one heading.</p>
+		</div>
+		<div class="t-kv">
+			<label for="reason">why changed</label>
+			<input type="text" id="reason" name="reason" class="t-in" maxlength="300" placeholder="optional, shown in history" data-key-mod-enter="submit" data-key-escape="leave" data-cancel-url={ goalsURL(d) }/>
+		</div>
+		<div class="flex justify-end gap-2 px-3 py-2">
+			<a href={ templ.SafeURL("/projects/" + d.Project.ID.Hex() + "/goals") } class="t-btn">Cancel</a>
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+				Save version
+			}
+		</div>
+	</form>
+}
+
+// goalsDraft shows a proposed PRD (from the goals interview or another
+// agent) with its diff against the PRD in force; it is not in force until
+// the owner accepts it.
+templ goalsDraft(d GoalsData) {
+	<section class="t-panel" aria-labelledby="goals-draft-h">
+		<form class="t-h t-prd-draft-h">
+			<h2 id="goals-draft-h">draft</h2>
+			<span class="t-prd-draft-meta text-muted-foreground tabular-nums">
+				{ d.Draft.When } ·
+				<span class="text-[var(--t-cyan-text)]">◆ { d.Draft.Author }</span>
+				· +{ fmt.Sprint(d.Draft.Added) } −{ fmt.Sprint(d.Draft.Removed) }
+			</span>
+			<span class="flex-1"></span>
+			<button type="button" class="t-chip t-s-out hover:text-foreground" hx-post={ goalsURL(d) + "/draft/reject" } hx-params="token" hx-vals={ d.Draft.Vals }>REJECT</button>
+			<button type="button" class="t-chip t-s-ink" hx-post={ goalsURL(d) + "/draft/accept" } hx-params="token" hx-vals={ d.Draft.Vals }>ACCEPT</button>
+		</form>
+		<p class="px-3 pt-2 text-muted-foreground">Proposed, not in force. Accept makes it the PRD as a new version.</p>
+		if d.Draft.Note != "" {
+			<p class="px-3 pt-1 break-words">{ d.Draft.Note }</p>
+		}
+		<pre class="t-prd-diff t-prd-draft-body mx-3" role="group" aria-label="Draft against the current PRD">
+			for _, r := range d.Draft.Rows {
+				<span class={ diffClass(r.Op, r.Mark) }>{ r.Mark } { r.Text }</span>
+			}
+		</pre>
+	</section>
+}
+
+// goalsHistory lists saved versions, newest first; each opens its diff.
+templ goalsHistory(versions []VersionView) {
+	<section class="t-panel" aria-labelledby="goals-hist-h">
+		<div class="t-h"><h2 id="goals-hist-h">history</h2><span class="text-muted-foreground tabular-nums">{ fmt.Sprint(len(versions)) }</span></div>
+		for _, v := range versions {
+			<details class="t-sec t-prd-ver">
+				<summary class="cursor-pointer">
+					<span class="tabular-nums">{ v.When }</span>
+					<span class="text-muted-foreground">· { v.Author }</span>
+					<span class="tabular-nums text-muted-foreground">· +{ fmt.Sprint(v.Added) } −{ fmt.Sprint(v.Removed) }</span>
+					if v.Reason != "" {
+						<span>· { v.Reason }</span>
+					}
+				</summary>
+				<pre class="t-prd-diff" role="group" aria-label="Changes in this version">
+					for _, r := range v.Rows {
+						<span class={ diffClass(r.Op, r.Mark) }>{ r.Mark } { r.Text }</span>
+					}
+				</pre>
+			</details>
+		}
+	</section>
+}
+
+// GoalsDraftSlot is the draft slot alone: the page re-fetches it after a
+// chat turn, so a new proposal shows up without re-rendering the history.
+templ GoalsDraftSlot(d GoalsData) {
+	@goalsDraftSlot(d)
+}
+
+// goalsDraftSlot is the refresh target of the draft: it fetches its own
+// fragment after a chat turn (app.js fires task-changed).
+templ goalsDraftSlot(d GoalsData) {
+	// The editor shows no draft and does not refresh one: a draft popping
+	// in above the form would move the text being edited.
+	if d.Editing {
+		<div id="goals-draft"></div>
+	} else {
+		<div id="goals-draft" hx-get={ goalsURL(d) + "/draft" } hx-swap="outerHTML" hx-trigger="task-changed from:body">
+			if d.Draft != nil {
+				@goalsDraft(d)
+			}
+		</div>
+	}
+}

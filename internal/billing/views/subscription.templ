@@ -1,0 +1,60 @@
+package views
+
+import (
+	"fmt"
+	"strings"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+)
+
+// SubscriptionPage shows the account's plan and every limit in ONE panel
+// (owner, 2026-12-02: two panels with two different "plans" — the old
+// pricing tier and the HERO-260 plan — read as a contradiction). The header
+// chip is the plan that limits the account; the pricing tier is one row.
+templ SubscriptionPage(data SubscriptionPageData) {
+	@layouts.Dashboard("Billing") {
+		<section class="t-panel max-w-[640px]" aria-labelledby="billing-h">
+			<div class="t-h">
+				<h1 id="billing-h">Plan &amp; limits</h1>
+				<span class="flex-1"></span>
+				if data.Usage != nil {
+					<span class="t-chip t-s-ink">{ strings.ToUpper(string(data.Usage.Plan)) }</span>
+				}
+			</div>
+			<div class="t-kv t-kv-wide">
+				<span class="t-kv-l">projects</span>
+				<span class="tabular-nums">
+					if data.Limits.MaxProjects == 0 {
+						{ fmt.Sprintf("%d · unlimited", data.ProjectCount) }
+					} else {
+						{ fmt.Sprintf("%d of %d", data.ProjectCount, data.Limits.MaxProjects) }
+					}
+				</span>
+				if data.Usage != nil {
+					for _, r := range PlanRows(data.Usage) {
+						<span class="t-kv-l">{ r.Label }</span>
+						<span class="tabular-nums flex-wrap gap-2 py-1">
+							if r.Muted {
+								<span class="text-muted-foreground">{ r.Value }</span>
+							} else {
+								<span>{ r.Value }</span>
+							}
+							if r.Full {
+								<span class="t-chip t-s-red">limit reached</span>
+							}
+						</span>
+					}
+				}
+				<span class="t-kv-l">auto plan</span>
+				<span class="flex-wrap gap-2 py-1">
+					if data.Limits.AutonomousPlanning {
+						<span class="t-chip t-s-green">ON</span>
+					} else {
+						<span class="t-chip t-c-gray">OFF</span>
+						<span class="text-muted-foreground">agents break new tasks into subtasks · Pro, coming soon</span>
+					}
+				</span>
+			</div>
+		</section>
+	}
+}

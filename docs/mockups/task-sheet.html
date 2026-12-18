@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>iamhero — task page with side sheet</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* iamhero.dev mockup v2 — dense, 1px, colour as a marker.
+   Ideas taken from the references:
+   - inverted labels (ink block + paper text) for group headers;
+   - one orange accent: a 3px bar before section titles and solid fills;
+   - corner ticks on panels;
+   - every context has its own highlighter hue, used as a filled chip;
+   - status as filled chips / dots, progress as segmented bars;
+   - light theme = squared paper, dark theme = control-room black. */
+:root {
+  --paper: #f2efe6; --panel: #faf8f2; --ink: #141414; --ink2: #3d3d3a; --dim: #6f6d65; --faint: #a9a598;
+  --line: #cfcabb; --grid: rgba(20,20,20,.045);
+  --orange: #e8730c; --orange-ink: #fff;
+  --red: #d23b2a; --amber: #e0a21b; --green: #2f9d55; --cyan: #128ea3;
+  --h-blue: #cfe0fb;   --h-blue-t: #1d4f9c;
+  --h-yellow: #fbe9a6; --h-yellow-t: #7a5a00;
+  --h-green: #cdeed6;  --h-green-t: #1d6b3a;
+  --h-pink: #f9d3dd;   --h-pink-t: #9b2546;
+  --h-violet: #e2d7fa; --h-violet-t: #55309f;
+  --h-gray: #e3e0d6;   --h-gray-t: #4a4842;
+  --sel: #ffe6cf;
+  --side: var(--ink);   /* side-column text; quieter only in the dark theme */
+  --panel-side: #e9e5d9; /* light theme: side panels are card stock, the centre is a white sheet */
+  --panel-main: #fffdf7;
+  --row: 24px;
+}
+:root[data-theme="dark"] {
+  --paper: #0b0b0b; --panel: #0f0f0f; --ink: #e9e7e1; --ink2: #c4c1b8; --dim: #8a877e; --faint: #57554f;
+  --line: #2b2a27; --grid: rgba(255,255,255,.025);
+  --orange: #f08a24; --orange-ink: #140a00;
+  --red: #ff5b4a; --amber: #f2c14e; --green: #3ddc84; --cyan: #4fd1e0;
+  --h-blue: #13284d;   --h-blue-t: #8fb4ff;
+  --h-yellow: #3a2f08; --h-yellow-t: #f2c94c;
+  --h-green: #0f3320;  --h-green-t: #66e39b;
+  --h-pink: #3f1420;   --h-pink-t: #ff8fab;
+  --h-violet: #271a4a; --h-violet-t: #bba4ff;
+  --h-gray: #222220;   --h-gray-t: #bdbab1;
+  --sel: #1f1408;
+  --side: #9a978d;
+  --panel-side: var(--panel); --panel-main: var(--panel);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0b0b0b; --panel: #0f0f0f; --ink: #e9e7e1; --ink2: #c4c1b8; --dim: #8a877e; --faint: #57554f;
+    --line: #2b2a27; --grid: rgba(255,255,255,.025);
+    --orange: #f08a24; --orange-ink: #140a00;
+    --red: #ff5b4a; --amber: #f2c14e; --green: #3ddc84; --cyan: #4fd1e0;
+    --h-blue: #13284d; --h-blue-t: #8fb4ff; --h-yellow: #3a2f08; --h-yellow-t: #f2c94c;
+    --h-green: #0f3320; --h-green-t: #66e39b; --h-pink: #3f1420; --h-pink-t: #ff8fab;
+    --h-violet: #271a4a; --h-violet-t: #bba4ff; --h-gray: #222220; --h-gray-t: #bdbab1;
+    --sel: #1f1408;
+    --side: #9a978d;
+    --panel-side: var(--panel); --panel-main: var(--panel);
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  color: var(--ink); font: 12.5px/var(--row) "JetBrains Mono", ui-monospace, Menlo, monospace; font-variant-ligatures: none;
+  background-color: var(--paper);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 12px 12px;
+}
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.dim { color: var(--dim); } .faint { color: var(--faint); } .num { font-variant-numeric: tabular-nums; }
+
+/* panel with corner ticks (control-room look) */
+.panel {
+  position: relative; background-color: var(--panel); border: 1px solid var(--line);
+  --t: var(--ink); --s: 7px;
+  background-image:
+    linear-gradient(var(--t),var(--t)), linear-gradient(var(--t),var(--t)),
+    linear-gradient(var(--t),var(--t)), linear-gradient(var(--t),var(--t)),
+    linear-gradient(var(--t),var(--t)), linear-gradient(var(--t),var(--t)),
+    linear-gradient(var(--t),var(--t)), linear-gradient(var(--t),var(--t));
+  background-repeat: no-repeat;
+  background-size: var(--s) 1px, 1px var(--s), var(--s) 1px, 1px var(--s), var(--s) 1px, 1px var(--s), var(--s) 1px, 1px var(--s);
+  background-position: 0 0, 0 0, 100% 0, 100% 0, 0 100%, 0 100%, 100% 100%, 100% 100%;
+}
+/* section title with the orange bar */
+.h { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.h::before { content: ""; width: 3px; height: 14px; background: var(--orange); flex: none; }
+.h b { font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: 11.5px; }
+.h .sp { flex: 1; }
+.inv { background: var(--ink); color: var(--paper); padding: 0 6px; font-weight: 700; }
+.fill { background: var(--orange); color: var(--orange-ink); padding: 0 8px; font-weight: 700; }
+.chip { display: inline-block; height: 18px; line-height: 18px; padding: 0 6px; font-size: 11px; white-space: nowrap; vertical-align: 1px; }
+.c-blue { background: var(--h-blue); color: var(--h-blue-t); }
+.c-yellow { background: var(--h-yellow); color: var(--h-yellow-t); }
+.c-green { background: var(--h-green); color: var(--h-green-t); }
+.c-pink { background: var(--h-pink); color: var(--h-pink-t); }
+.c-violet { background: var(--h-violet); color: var(--h-violet-t); }
+.c-gray { background: var(--h-gray); color: var(--h-gray-t); }
+.s-red { background: var(--red); color: #fff; font-weight: 700; }
+.s-amber { background: var(--amber); color: #1a1200; font-weight: 700; }
+.s-green { background: var(--green); color: #04140a; font-weight: 700; }
+.s-ink { background: var(--ink); color: var(--paper); font-weight: 700; }
+.s-out { box-shadow: inset 0 0 0 1px var(--line); color: var(--dim); }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.seg { display: inline-flex; gap: 2px; vertical-align: -2px; }
+.seg i { width: 3px; height: 12px; background: var(--line); }
+.seg i.on { background: var(--green); }
+.seg.orange i.on { background: var(--orange); }
+
+/* top bar */
+.top { display: flex; align-items: center; gap: 14px; height: 40px; padding: 0 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.brand { font-weight: 800; letter-spacing: .18em; }
+.capture { flex: 1; max-width: 560px; display: flex; align-items: center; height: 24px; border: 1px solid var(--ink); }
+.capture span { height: 100%; display: flex; align-items: center; }
+.capture input { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent; color: var(--ink); font: inherit; padding: 0 8px; }
+.capture:focus-within { border-color: var(--orange); box-shadow: 0 0 0 1px var(--orange); }
+.top .meta { margin-left: auto; display: flex; gap: 10px; align-items: center; color: var(--dim); white-space: nowrap; }
+
+/* layout */
+.wrap { padding: 12px; display: grid; gap: 12px; grid-template-columns: 210px minmax(0, 1fr) 360px; }
+.col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; min-width: 0; }
+
+/* sidebar */
+.nav a { display: flex; align-items: center; gap: 8px; height: var(--row); padding: 0 10px; }
+.nav a:hover { background: var(--sel); }
+.nav a .k { color: var(--faint); width: 10px; }
+.nav a .n { margin-left: auto; }
+.nav a.on { background: var(--ink); color: var(--paper); font-weight: 700; }
+.nav a.on .k { color: var(--orange); }
+.nav .sub { padding-left: 28px; }
+.sw { width: 10px; height: 10px; flex: none; }
+
+/* metrics */
+.metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 10px; }
+.metric { padding: 6px 10px 4px; }
+.metric .v { font-size: 26px; line-height: 30px; font-weight: 800; }
+.metric .l { color: var(--dim); font-size: 11px; }
+.metric.alert .v { color: var(--red); }
+
+/* table */
+.filters { display: flex; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+th, td { height: 28px; padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+th { font-weight: 400; font-size: 10.5px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; height: 26px; border-bottom: 1px solid var(--line); }
+tbody tr { border-bottom: 1px solid var(--line); }
+tbody tr:last-child { border-bottom: 0; }
+tbody tr:hover { background: var(--sel); }
+tbody tr.cur { background: var(--sel); box-shadow: inset 3px 0 0 var(--orange); }
+tr.grp td { height: 30px; }
+.c-chk { width: 34px; } .c-key { width: 78px; } .c-tags { width: 176px; } .c-st { width: 124px; } .c-due { width: 92px; text-align: right; }
+.box { display: inline-block; width: 13px; height: 13px; border: 1px solid var(--ink2); vertical-align: -2px; position: relative; }
+.box.done { background: var(--green); border-color: var(--green); }
+.box.done::after { content: "✓"; position: absolute; left: 1px; top: -6px; color: #fff; font-size: 11px; font-weight: 800; }
+.tree { color: var(--faint); }
+.flag { color: var(--orange); }
+.agent { color: var(--cyan); }
+.strike { text-decoration: line-through; color: var(--faint); }
+
+/* detail */
+.title { padding: 10px 10px 8px; border-bottom: 1px solid var(--line); }
+.title .t { font-size: 15px; line-height: 20px; font-weight: 700; }
+.kv { display: grid; grid-template-columns: 82px 1fr; }
+.kv > div { height: 28px; padding: 0 10px; display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
+.kv > div:nth-child(odd) { color: var(--dim); font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px; }
+.bt { height: 30px; border: 1px solid var(--ink); text-transform: uppercase; letter-spacing: .06em; font-size: 11px; font-weight: 700; }
+.bt.pri { background: var(--ink); color: var(--paper); }
+.bt:hover { border-color: var(--orange); }
+.mini { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.mini .bt { height: 22px; padding: 0 8px; font-weight: 500; text-transform: none; letter-spacing: 0; font-size: 12px; border-color: var(--line); }
+.mini kbd { font: inherit; color: var(--orange); margin-right: 4px; font-weight: 700; }
+.sec { padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.sec h4 { margin: 0 0 4px; font-size: 10.5px; font-weight: 400; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
+.quote { border-left: 3px solid var(--ink); padding-left: 10px; }
+.log { border-bottom: 0; }
+.log div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.log .ts { color: var(--faint); }
+
+/* forecast (planner strip) */
+.week { display: grid; grid-template-columns: repeat(7, 1fr); }
+.day { border-right: 1px solid var(--line); min-height: 120px; }
+.day:last-child { border-right: 0; }
+.day .dh { display: flex; align-items: baseline; gap: 6px; padding: 2px 8px; border-bottom: 1px solid var(--line); }
+.day .dh b { font-size: 18px; font-weight: 800; }
+.day.today .dh { background: var(--orange); color: var(--orange-ink); }
+.day.we .dh b { color: var(--red); }
+.day ul { list-style: none; margin: 0; padding: 4px 6px; }
+.day li { font-size: 11px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 6px; border-left: 3px solid transparent; margin-bottom: 2px; }
+.day li.b { border-color: var(--h-blue-t); background: var(--h-blue); }
+.day li.y { border-color: var(--amber); background: var(--h-yellow); }
+.day li.g { border-color: var(--green); background: var(--h-green); }
+.day li.p { border-color: var(--h-pink-t); background: var(--h-pink); }
+
+.ctx td { height: 30px; }
+
+/* status bar */
+.status { display: flex; gap: 14px; align-items: center; height: 26px; padding: 0 14px; border-top: 1px solid var(--line); background: var(--panel); color: var(--dim); position: sticky; bottom: 0; white-space: nowrap; overflow: hidden; }
+.status kbd { font: inherit; color: var(--paper); background: var(--ink); padding: 0 4px; line-height: 16px; font-weight: 700; }
+.status .sp { flex: 1; }
+
+/* Focus (dark theme, desktop): the centre column keeps full-contrast ink, the side
+   columns (navigation, task panel, agents) step back to --side text and
+   softer corner ticks. Colour chips, status fills and the active nav item
+   keep their own colours, so meaning stays visible. In the light theme
+   --side equals --ink, so nothing changes there; phones are unchanged. */
+@media (min-width: 761px) {
+  .col.side, .col.right { color: var(--side); }
+  .col.side .panel, .col.right .panel { --t: var(--side); }
+  .col.side b, .col.right b, .col.right .title .t { color: var(--side); }
+  .col.right .quote { border-left-color: var(--side); }
+  .col.right .bt { border-color: var(--side); }
+  .col.right .bt.pri { background: var(--side); border-color: var(--side); }
+  .col.side .nav a:hover, .col.right tr:hover { color: var(--ink); }
+  /* light theme focus is by surface: tinted side panels, white centre sheet
+     (in the dark theme both tokens equal --panel, so this is a no-op) */
+  .col.side .panel, .col.right .panel { background-color: var(--panel-side); }
+  .col:not(.side):not(.right) > .panel { background-color: var(--panel-main); }
+}
+
+/* narrower screens */
+.mtabs { display: none; }
+@media (max-width: 1180px) { .wrap { grid-template-columns: 200px minmax(0, 1fr); } .col.right { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); } }
+@media (max-width: 760px) {
+  .wrap { grid-template-columns: minmax(0, 1fr); padding: 8px; gap: 8px; }
+  .col.side { display: none; }
+  .col.right { grid-template-columns: minmax(0, 1fr); }
+  .top { gap: 8px; padding: 0 8px; } .top .meta { display: none; } .brand { letter-spacing: .06em; }
+  .mtabs { display: flex; gap: 6px; overflow-x: auto; padding: 8px; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+  .mtabs::-webkit-scrollbar { display: none; }
+  .mtabs a { white-space: nowrap; height: 30px; line-height: 28px; padding: 0 10px; border: 1px solid var(--line); background: var(--panel); }
+  .mtabs a.on { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 700; }
+  .metrics { grid-template-columns: repeat(2, 1fr); }
+  .filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .tasks table, .tasks tbody { display: block; } .tasks thead { display: none; }
+  .tasks tbody tr { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; grid-template-areas: "chk title title" "chk meta due"; padding: 6px 0; }
+  .tasks tr.grp { display: block; padding: 0; } .tasks tr.grp td { display: block; }
+  .tasks td { height: auto; line-height: 20px; padding: 0 8px; }
+  .tasks td.c-chk { grid-area: chk; overflow: visible; padding-top: 2px; }
+  .tasks td.c-title { grid-area: title; white-space: normal; }
+  .tasks td.c-key { grid-area: meta; font-size: 11px; overflow: visible; }
+  .tasks td.c-tags, .tasks td.c-st { display: none; }
+  .tasks td.c-due { grid-area: due; }
+  .week { grid-template-columns: repeat(7, 104px); overflow-x: auto; }
+  .status .hide-m { display: none; }
+}
+/* ---- task page with side sheet (this mockup only) ---- */
+.wrap.task { grid-template-columns: 210px minmax(0, 880px) minmax(380px, 1fr); }
+/* Main column stops growing past a readable width; extra room goes to the gap, not to empty rows. */
+.col.mainc { min-width: 0; }
+.kv2 { display: grid; grid-template-columns: 82px minmax(0,1fr) 82px minmax(0,1fr); }
+.kv2 > div { height: 28px; padding: 0 10px; display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
+.kv2 > div:nth-child(4n+1), .kv2 > div:nth-child(4n+3) { color: var(--dim); font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; }
+.kv2 > div:nth-child(4n+2) { border-right: 1px solid var(--line); }
+.sub { display: grid; grid-template-columns: 30px 84px minmax(0,1fr) auto; align-items: center; gap: 6px; height: 30px; padding-right: 10px; border-bottom: 1px solid var(--line); }
+.sub:last-child { border-bottom: 0; }
+.cm { padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.cm .who { display: flex; gap: 8px; align-items: baseline; }
+.cm .body { border-left: 3px solid var(--line); padding-left: 10px; margin-top: 2px; }
+.cm.ag .body { border-left-color: var(--cyan); }
+/* sheet */
+.sheet { position: sticky; top: 12px; align-self: start; max-height: calc(100dvh - 66px); display: grid; grid-template-rows: auto minmax(0,1fr); }
+.stabs { display: flex; border-bottom: 1px solid var(--line); }
+.stabs button { flex: 1; height: 30px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); border-right: 1px solid var(--line); }
+.stabs button:last-child { border-right: 0; }
+.stabs button.on { background: var(--ink); color: var(--paper); font-weight: 700; }
+.sbody { overflow: auto; }
+.pane { display: none; } .pane.on { display: block; }
+.hb { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; padding: 6px 10px; }
+.hb i { height: 14px; background: var(--line); } .hb i.ok { background: var(--green); } .hb i.miss { background: var(--red); }
+.ev { display: grid; grid-template-columns: 62px minmax(0,1fr); gap: 6px; padding: 3px 10px; font-size: 11.5px; line-height: 18px; border-bottom: 1px dashed var(--line); }
+.ev .ts { color: var(--faint); }
+.ev .src { display: inline-block; min-width: 54px; }
+pre.raw { margin: 0; padding: 8px 10px; font: inherit; font-size: 11px; line-height: 16px; color: var(--ink2, var(--dim)); white-space: pre-wrap; }
+.chat { display: grid; grid-template-rows: minmax(0,1fr) auto; height: 100%; }
+.msg { padding: 6px 10px; }
+.msg.me { color: var(--dim); } .msg.me::before { content: "› "; color: var(--orange); font-weight: 700; }
+.msg.ai { border-left: 3px solid var(--cyan); margin: 0 10px; padding-left: 8px; }
+.tool { margin: 4px 10px; padding: 2px 8px; border: 1px solid var(--line); font-size: 11px; color: var(--dim); }
+.tool b { color: var(--cyan); }
+.ask { display: flex; border-top: 1px solid var(--line); }
+.ask input { flex: 1; height: 34px; padding: 0 10px; background: transparent; border: 0; color: var(--ink); font: inherit; }
+.ask button { padding: 0 12px; background: var(--orange); color: var(--orange-ink); font-weight: 700; }
+@media (max-width: 1180px) { .wrap.task { grid-template-columns: 200px minmax(0,1fr); } .sheet { grid-column: 1 / -1; position: static; max-height: none; } }
+@media (max-width: 760px) { .wrap.task { grid-template-columns: minmax(0,1fr); } .kv2 { grid-template-columns: 82px minmax(0,1fr); } .kv2 > div:nth-child(4n+2) { border-right: 0; } .kv2 > div:nth-child(4n+3) { color: var(--dim); } }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <span class="brand">IAMHERO</span>
+  <form class="capture" onsubmit="return false">
+    <span class="fill">INBOX ›</span>
+    <input aria-label="Add to inbox" placeholder="capture a thought…   (i)">
+  </form>
+  <span class="meta">
+    <span>sync <span class="num" style="color:var(--ink)">14:42:16</span></span>
+    <span>temporal <span class="chip s-green">ONLINE</span></span>
+    <span>agents <span class="chip s-ink">2 ACTIVE</span></span>
+    <button class="chip s-out" onclick="const r=document.documentElement; const cur=r.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'); r.dataset.theme = cur==='dark'?'light':'dark'">THEME</button>
+  </span>
+</header>
+
+<nav class="mtabs" aria-label="Views">
+  <a href="#">inbox 3</a><a href="#" class="on">next 12</a><a href="#">today 4</a><a href="#">flagged 2</a><a href="#">forecast</a><a href="#">contexts</a><a href="#">review 1</a>
+</nav>
+
+<main class="wrap task">
+  <!-- sidebar -->
+  <div class="col side">
+    <section class="panel">
+      <div class="h"><b>Views</b></div>
+      <nav class="nav">
+        <a href="#"><span class="k">1</span>inbox<span class="n num">3</span></a>
+        <a href="#" class="on"><span class="k">2</span>next actions<span class="n num">12</span></a>
+        <a href="#"><span class="k">3</span>today<span class="n num">4</span></a>
+        <a href="#"><span class="k">4</span>flagged<span class="n num">2</span></a>
+        <a href="#"><span class="k">5</span>forecast<span class="n"></span></a>
+        <a href="#"><span class="k">6</span>overdue<span class="n"><span class="chip s-red">1</span></span></a>
+        <a href="#"><span class="k">7</span>review<span class="n num">1</span></a>
+      </nav>
+    </section>
+    <section class="panel">
+      <div class="h"><b>Contexts</b></div>
+      <nav class="nav">
+        <a href="#"><span class="sw" style="background:var(--h-blue-t)"></span>computer<span class="n num">5</span></a>
+        <a href="#"><span class="sw" style="background:var(--amber)"></span>errands<span class="n num">3</span></a>
+        <a href="#" class="sub">hardware<span class="n num">2</span></a>
+        <a href="#" class="sub faint">post<span class="n"><span class="chip c-yellow">HOLD</span></span></a>
+        <a href="#"><span class="sw" style="background:var(--green)"></span>home<span class="n num">2</span></a>
+        <a href="#"><span class="sw" style="background:var(--h-violet-t)"></span>deep<span class="n num">1</span></a>
+      </nav>
+    </section>
+    <section class="panel">
+      <div class="h"><b>Projects</b></div>
+      <nav class="nav">
+        <a href="#"><span class="inv">HERO</span><span class="seg"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i></span><span class="n num dim">60%</span></a>
+        <a href="#"><span class="inv">HOME</span><span class="seg"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="n num dim">30%</span></a>
+        <a href="#"><span class="inv">FEED</span><span class="seg orange"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span><span class="n num dim">2/5</span></a>
+      </nav>
+    </section>
+    <section class="panel">
+      <div class="h"><b>Perspectives</b></div>
+      <nav class="nav">
+        <a href="#">agent queue<span class="n"><span class="chip c-blue">4</span></span></a>
+        <a href="#">quick wins<span class="n num">6</span></a>
+      </nav>
+    </section>
+  </div>
+  <!-- main: the task itself -->
+  <div class="col mainc">
+    <section class="panel">
+      <div class="h"><!-- the header is the breadcrumb: project › parent › task --><b>HERO</b><span class="dim">›</span><span class="dim num">HERO-40</span><span class="dim">›</span><span class="inv num">HERO-42</span><span class="chip c-blue">computer</span><span class="chip c-violet">deep</span><span class="sp"></span><button class="chip s-out">EDIT</button><button class="chip s-out">DELETE</button></div>
+      <div class="title"><div class="t">Terminal UI: dense list and detail panel</div></div>
+      <div class="kv2">
+        <div>status</div><div><span class="dot" style="background:var(--orange)"></span>in progress</div>
+        <div>due</div><div><span class="chip s-red">OVERDUE</span><span class="num">nov 24</span></div>
+        <div>type</div><div><span class="chip c-blue">✦ feature</span></div>
+        <div>defer</div><div class="faint">—</div>
+        <div>priority</div><div><span class="chip s-amber">HIGH</span></div>
+        <div>repeat</div><div class="faint">never</div>
+        <div>assignee</div><div><span class="agent">◆ claude</span></div>
+        <div>flag</div><div><span class="flag">⚑ flagged</span></div>
+      </div>
+      <div class="sec">
+        <h4>description</h4>
+        <div class="quote">Dense, terminal-like. 1px borders, one mono font, colour only for meaning. Keyboard first. The right sheet holds everything that is about the task rather than the task itself.</div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="h"><b>Subtasks</b><span class="dim num">1/3</span><span class="seg"><i class="on"></i><i></i><i></i></span></div>
+      <div class="sub"><span style="text-align:center"><span class="box done"></span></span><span class="num faint">HERO-43</span><span class="faint" style="text-decoration:line-through">list rows</span><span class="chip s-green">DONE</span></div>
+      <div class="sub"><span style="text-align:center"><span class="box"></span></span><span class="num dim">HERO-44</span><span>detail panel <span class="agent">◆ claude · 18m</span></span><span><span class="dot" style="background:var(--orange)"></span>in progress</span></div>
+      <div class="sub"><span style="text-align:center"><span class="box"></span></span><span class="num dim">HERO-46</span><span>forecast strip</span><span class="dim">todo</span></div>
+    </section>
+
+    <section class="panel">
+      <div class="h"><b>Comments</b><span class="dim num">2</span></div>
+      <div class="cm ag"><div class="who"><span class="agent">◆ claude</span><span class="faint">14:38</span><span class="chip c-teal">PLAN</span></div><div class="body">1. port rows · 2. detail page · 3. forecast. Blocked on nothing.</div></div>
+      <div class="cm"><div class="who"><b>alex</b><span class="faint">13:02</span></div><div class="body">Make the wide screen use the space — side sheet on the right.</div></div>
+      <div class="ask"><input placeholder="add a comment… (markdown)"><button>SEND</button></div>
+    </section>
+  </div>
+
+  <!-- right: side sheet about the task -->
+  <aside class="col right">
+    <section class="panel sheet">
+      <div class="stabs" role="tablist">
+        <button class="on" data-p="act">activity</button><button data-p="agent">agent</button><button data-p="dbg">debug</button><button data-p="chat">assistant</button>
+      </div>
+      <div class="sbody">
+        <div class="pane on" id="act">
+          <div class="h"><b>Schedule</b><span class="sp"></span><span class="dim">d defer · f flag</span></div>
+          <div class="kv">
+            <div>waits for</div><div><span class="num">HERO-40</span><span class="chip s-green">DONE</span></div>
+            <div>remind</div><div class="num">mon 09:00 → email <span class="chip s-green">SENT</span></div>
+          </div>
+          <div class="h"><b>Activity</b><span class="sp"></span><span class="chip s-green">LIVE</span></div>
+          <div class="ev"><span class="ts num">14:41:02</span><span><span class="agent src">claude</span> heartbeat · 2/3 steps</span></div>
+          <div class="ev"><span class="ts num">14:38:12</span><span><span class="agent src">claude</span> commented: plan</span></div>
+          <div class="ev"><span class="ts num">14:20:00</span><span><span class="src dim">status</span> todo → <b>in progress</b></span></div>
+          <div class="ev"><span class="ts num">14:19:58</span><span><span class="agent src">claude</span> claimed · lease 30m</span></div>
+          <div class="ev"><span class="ts num">13:02:11</span><span><span class="src">alex</span> tag + deep</span></div>
+          <div class="ev"><span class="ts num">12:58:40</span><span><span class="src dim">webhook</span> github push → linked commit 3f836cc</span></div>
+          <div class="ev"><span class="ts num">yday</span><span><span class="src dim">inbox</span> created from capture</span></div>
+        </div>
+
+        <div class="pane" id="agent">
+          <div class="h"><b>Agent</b><span class="sp"></span><span class="chip s-ink">CLAIMED</span></div>
+          <div class="kv">
+            <div>agent</div><div><span class="agent">◆ claude</span><span class="faint">token hero-dev</span></div>
+            <div>since</div><div class="num">14:19 · 22m</div>
+            <div>lease</div><div class="num">expires 14:49 <span class="faint">· 8m left</span></div>
+            <div>last beat</div><div class="num">14:41:02 <span class="chip s-green">OK</span></div>
+            <div>progress</div><div><span class="seg orange"><i class="on"></i><i class="on"></i><i></i></span><span class="num dim">2/3 plan steps</span></div>
+          </div>
+          <div class="h"><b>Heartbeat</b><span class="dim">last 2h · 5m slots</span></div>
+          <div class="hb"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="ok"></i><i class="ok"></i><i class="miss"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i></div>
+          <div class="h"><b>Plan</b><span class="dim">from agent</span></div>
+          <div class="sec">1. <s class="faint">port rows</s><br>2. detail page <span class="flag">←</span><br>3. forecast</div>
+          <div class="actions"><button class="bt">Release</button><button class="bt">Nudge</button></div>
+        </div>
+
+        <div class="pane" id="dbg">
+          <div class="h"><b>Debug</b></div>
+          <div class="kv">
+            <div>id</div><div class="num">6b06e6e8eda06f0601bbb511</div>
+            <div>project</div><div class="num">6b06e6df… · HERO</div>
+            <div>parent</div><div class="num">HERO-40 · depth 2/4</div>
+            <div>created</div><div class="num">2026-11-24 10:14</div>
+            <div>updated</div><div class="num">2026-11-25 14:41</div>
+            <div>source</div><div>inbox · capture</div>
+            <div>available</div><div><span class="chip s-red">NO</span><span class="dim">overdue but claimed</span></div>
+          </div>
+          <div class="h"><b>Raw</b><span class="sp"></span><button class="chip s-out">COPY</button></div>
+          <pre class="raw">{
+  "key": "HERO-42", "status": "in_progress",
+  "tags": [{"key":"computer"},{"key":"deep"}],
+  "dueAt": "2026-11-24T00:00:00Z", "flagged": true,
+  "claim": {"agent":"claude","lease":"30m"}
+}</pre>
+        </div>
+
+        <div class="pane" id="chat">
+          <div class="chat">
+            <div>
+              <div class="h"><b>Assistant</b><span class="dim">knows this task</span></div>
+              <div class="msg me">split the forecast into its own subtask and defer it to friday</div>
+              <div class="tool"><b>create_subtask</b> HERO-46 "forecast strip"</div>
+              <div class="tool"><b>set_defer</b> HERO-46 → fri 27 nov</div>
+              <div class="msg ai">Done: HERO-46 created under HERO-42, deferred to Fri 27.</div>
+            </div>
+            <div class="ask"><input placeholder="ask or tell…"><button>SEND</button></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </aside>
+</main>
+<footer class="status">
+  <span><kbd>J</kbd> <kbd>K</kbd> move</span><span><kbd>X</kbd> done</span><span><kbd>F</kbd> flag</span><span class="hide-m"><kbd>I</kbd> capture</span><span class="hide-m"><kbd>/</kbd> search</span><span class="hide-m"><kbd>G</kbd><kbd>C</kbd> contexts</span>
+  <span class="sp"></span><span class="hide-m">mongo ok · redis ok</span><span><span class="dot" style="background:var(--green)"></span>synced</span>
+</footer>
+<script>
+document.querySelectorAll('.stabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.stabs button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === b.dataset.p));
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,167 @@
+package views
+
+import "strings"
+
+// PriorityBadge renders a colored badge for task priority.
+templ PriorityBadge(priority string) {
+	<span class={ "t-chip", priorityBadgeClass(priority) }>{ strings.ToUpper(priorityLabel(priority)) }</span>
+}
+
+func priorityBadgeClass(priority string) string {
+	switch priority {
+	case "low":
+		return "t-c-gray"
+	case "medium":
+		return "t-s-out"
+	case "high":
+		return "t-s-amber"
+	case "critical":
+		return "t-s-red"
+	default:
+		return "t-c-gray"
+	}
+}
+
+func priorityLabel(priority string) string {
+	switch priority {
+	case "low":
+		return "Low"
+	case "medium":
+		return "Medium"
+	case "high":
+		return "High"
+	case "critical":
+		return "Critical"
+	default:
+		return priority
+	}
+}
+
+// TypeBadge renders a colored badge with icon prefix for task type.
+templ TypeBadge(taskType string) {
+	<span class={ "t-chip", typeBadgeClass(taskType) } title={ typeLabel(taskType) }>
+		<span aria-hidden="true">{ typeIcon(taskType) }</span> { strings.ToLower(typeLabel(taskType)) }
+	</span>
+}
+
+// TypeMark is the compact type marker for list rows: icon + word in the
+// type's colour, so a bug stands out in a list without opening the task.
+// It is drawn as coloured text without the chip fill (.t-mark) so it is not
+// mistaken for a context tag chip, and callers put it before the title so a
+// long title is truncated instead of the marker. Chore is the default type
+// and would sit on most rows as noise, so it renders nothing.
+templ TypeMark(taskType string) {
+	if taskType != "" && taskType != "chore" {
+		<span class={ "t-chip t-mark", typeBadgeClass(taskType) } title={ typeLabel(taskType) }>
+			<span aria-hidden="true">{ typeIcon(taskType) }</span> { strings.ToLower(typeLabel(taskType)) }
+		</span>
+	}
+}
+
+func typeBadgeClass(taskType string) string {
+	switch taskType {
+	case "feature":
+		return "t-c-blue"
+	case "bug":
+		return "t-c-pink"
+	case "refactor":
+		return "t-c-violet"
+	case "chore":
+		return "t-c-gray"
+	case "research":
+		return "t-c-teal"
+	case "docs":
+		return "t-c-green"
+	default:
+		return "t-c-gray"
+	}
+}
+
+func typeIcon(taskType string) string {
+	switch taskType {
+	case "feature":
+		return "✦"
+	case "bug":
+		return "⊗"
+	case "refactor":
+		return "⟳"
+	case "chore":
+		return "⚙"
+	case "research":
+		return "⌕"
+	case "docs":
+		return "¶"
+	default:
+		return "•"
+	}
+}
+
+func typeLabel(taskType string) string {
+	switch taskType {
+	case "feature":
+		return "Feature"
+	case "bug":
+		return "Bug"
+	case "refactor":
+		return "Refactor"
+	case "chore":
+		return "Chore"
+	case "research":
+		return "Research"
+	case "docs":
+		return "Docs"
+	default:
+		return taskType
+	}
+}
+
+// StatusBadge renders a colored badge with a status dot for task status.
+templ StatusBadge(status string) {
+	<span class={ "inline-flex items-center whitespace-nowrap", statusBadgeClass(status) }>
+		<span class={ "t-dot", statusDotClass(status) }></span>
+		{ strings.ToLower(statusLabel(status)) }
+	</span>
+}
+
+func statusBadgeClass(status string) string {
+	switch status {
+	case "todo":
+		return "text-muted-foreground"
+	case "in_progress":
+		return "text-foreground"
+	case "review":
+		return "text-foreground"
+	case "done", "cancelled":
+		return "text-muted-foreground"
+	default:
+		return "text-foreground" // custom status fallback
+	}
+}
+
+func statusDotClass(status string) string {
+	switch status {
+	case "todo":
+		return "bg-[var(--t-faint)]"
+	case "in_progress":
+		return "bg-[var(--t-orange)]"
+	case "review":
+		return "bg-[var(--t-amber)]"
+	case "done":
+		return "bg-[var(--t-green)]"
+	case "cancelled":
+		return "bg-[var(--t-faint)]"
+	default:
+		return "bg-[var(--t-h-violet-t)]" // custom status fallback
+	}
+}
+
+// statusLabel formats a status string for display: replace _ with space, title-case each word.
+func statusLabel(status string) string {
+	words := strings.Split(status, "_")
+	for i, w := range words {
+		if len(w) > 0 {
+			words[i] = strings.ToUpper(w[:1]) + w[1:]
+		}
+	}
+	return strings.Join(words, " ")
+}

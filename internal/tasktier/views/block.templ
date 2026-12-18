@@ -1,0 +1,131 @@
+package views
+
+import (
+	"iamhero.dev/internal/shared/views/components"
+	"iamhero.dev/internal/tasktier"
+)
+
+// Block is the task tiers panel of the project page: which set is in force,
+// where it came from (with a link to the file when it is a repo file), its
+// version, any problem with the repo file, and the tiers themselves. It is
+// loaded after the page (hx-trigger="load"), so a slow GitHub never delays the
+// project page, and a failure shows here instead of breaking the page.
+templ Block(v BlockView) {
+	<div id="task-tiers">
+	<section id="task-tiers-panel" class="t-panel mt-3 max-w-[880px]" aria-labelledby="tiers-h">
+		<div class="t-h">
+			<h2 id="tiers-h">Task tiers</h2>
+			<span class="flex-1"></span>
+			<a href={ templ.SafeURL("/projects/" + v.ProjectID + "/tiers") } class="t-chip t-s-out hover:text-foreground">PROJECT SET</a>
+			<a href="/settings/tiers" class="t-chip t-s-out hover:text-foreground">MY SET</a>
+			@components.HelpButton("help-tiers", "task tiers")
+		</div>
+		if v.Err != "" {
+			<p class="t-form-error" role="alert">{ v.Err }</p>
+		} else {
+			@gatesRow(v.ProjectID, v.Active.Gates)
+			@calibrationRow(v.ProjectID)
+			@blockBody(v.ProjectID, v.Active)
+		}
+		@blockHelp()
+	</section>
+	if v.Err == "" {
+		<p class="t-note"><b>Note</b> { v.Active.Explain() }</p>
+	}
+	</div>
+}
+
+templ blockBody(projectID string, a *tasktier.Active) {
+	<p class="px-3 py-1 border-b border-border [overflow-wrap:anywhere]">
+		<span class="text-muted-foreground">source</span>
+		if a.Source == tasktier.SourceUnavailable {
+			<span class="t-chip t-s-red">UNAVAILABLE</span>
+		} else if a.Stale {
+			<span class="t-chip t-s-amber">STALE</span>
+		}
+		if u := fileURL(a); u != "" {
+			<a href={ templ.SafeURL(u) } rel="noopener noreferrer" target="_blank" hx-boost="false" class="underline inline-flex items-center min-h-11 md:min-h-0">{ a.Label() }</a>
+		} else if a.Source == tasktier.SourceProject {
+			<a href={ templ.SafeURL("/projects/" + projectID + "/tiers") } class="underline inline-flex items-center min-h-11 md:min-h-0"><b>{ a.Label() }</b></a>
+		} else if a.Source == tasktier.SourceUser {
+			<a href="/settings/tiers" class="underline inline-flex items-center min-h-11 md:min-h-0"><b>{ a.Label() }</b></a>
+		} else {
+			<b>{ a.Label() }</b>
+		}
+		if a.Version != "" {
+			<span class="text-muted-foreground">· version <code>{ a.Version }</code></span>
+		}
+		if !a.ReadAt.IsZero() {
+			<span class="text-muted-foreground">· read { clock(a.ReadAt) }</span>
+		}
+	</p>
+	for _, is := range a.Issues {
+		<p class="t-form-error" role="alert">tier.yaml { is.String() }</p>
+	}
+	if a.Problem != "" {
+		<p class="t-form-error" role="alert">could not read the repo: { a.Problem }</p>
+	}
+	if len(a.Set) == 0 {
+		<p class="t-empty">no tier set in force</p>
+	} else {
+		<ul class="t-list">
+			for _, t := range a.Set {
+				@tierRow(t)
+			}
+		</ul>
+	}
+}
+
+// gatesRow is the project's tier gates switch. Off (the default) means tiers
+// are only shown. The button posts to a route named for the state it sets, so
+// there is no body to parse; the answer replaces the whole block (the wrapper
+// div), so the chip and the button cannot disagree.
+templ gatesRow(projectID string, on bool) {
+	<p class="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1 border-b border-border [overflow-wrap:anywhere]">
+		<span class="text-muted-foreground">tier gates</span>
+		if on {
+			<span class="t-chip t-s-green">ON</span>
+			<span class="flex-1 min-w-0">agent PRs are held unless their tier allows auto-merge; agents cannot close a task whose tier asks for a person</span>
+			@components.Button(components.ButtonProps{Attrs: templ.Attributes{"hx-post": "/projects/" + projectID + "/tiers/gates/off", "hx-params": "none", "hx-target": "#task-tiers", "hx-swap": "outerHTML", "hx-confirm": "Turn tier gates off? Auto-merge and closing stop following the tier."}}) {
+				Turn off
+			}
+		} else {
+			<span class="t-chip t-s-out">OFF</span>
+			<span class="flex-1 min-w-0">tiers are only shown; no PR and no close is held</span>
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Attrs: templ.Attributes{"hx-post": "/projects/" + projectID + "/tiers/gates/on", "hx-params": "none", "hx-target": "#task-tiers", "hx-swap": "outerHTML", "hx-confirm": "Turn tier gates on? From now an agent PR whose tier does not allow auto-merge is held, and an agent cannot close a task whose tier asks for a person."}}) {
+				Turn on
+			}
+		}
+	</p>
+}
+
+// tierRow is one tier: name, its flags as chips, the description, the paths.
+templ tierRow(t tasktier.Tier) {
+	<li class="flex flex-wrap items-baseline gap-x-2 gap-y-1 px-3 py-1 border-b border-border min-w-0">
+		<b class="t-chip t-c-gray">{ t.Name }</b>
+		if t.Split {
+			<span class="t-chip t-s-out">SPLIT</span>
+		}
+		if t.Automerge {
+			<span class="t-chip t-s-out">AUTOMERGE</span>
+		}
+		if t.PersonCheck {
+			<span class="t-chip t-s-amber">PERSON CHECKS</span>
+		}
+		<span class="flex-1 basis-full sm:basis-0 min-w-0 [overflow-wrap:anywhere]">{ t.Describe }</span>
+		if len(t.Paths) > 0 {
+			<code class="basis-full text-muted-foreground [overflow-wrap:anywhere]">{ joinPaths(t.Paths) }</code>
+		}
+	</li>
+}
+
+// calibrationRow links to the project's calibration page: how often the guess
+// from the task text met the tier the diff showed. A row of its own, so the
+// header chips keep fitting on a phone.
+templ calibrationRow(projectID string) {
+	<p class="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1 border-b border-border [overflow-wrap:anywhere]">
+		<span class="text-muted-foreground">calibration</span>
+		<span class="flex-1 min-w-0">how often the predicted tier met the tier the diff showed</span>
+		<a href={ templ.SafeURL("/projects/" + projectID + "/tiers/calibration") } class="t-chip t-s-out hover:text-foreground">OPEN</a>
+	</p>
+}

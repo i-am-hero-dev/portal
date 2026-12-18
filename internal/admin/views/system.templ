@@ -1,0 +1,45 @@
+package views
+
+import (
+	"iamhero.dev/internal/admin/model"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// systemPanel shows whether the background worker is alive, how many runners
+// are connected and what failed in the last 24 hours. Read-only.
+templ systemPanel(s *model.System) {
+	<section class="t-panel mt-3" aria-labelledby="admin-system-h">
+		<div class="t-h">
+			<h2 id="admin-system-h">System</h2>
+			<span class="text-muted-foreground tabular-nums">· as of { asOfText(s.Now) }</span>
+			<span class="flex-1"></span>
+			@components.HelpButton("help-admin-system", "the system panel")
+		</div>
+		<dl class="t-stats">
+			for _, c := range systemStats(s) {
+				<div>
+					<dt>{ c.Label }</dt>
+					<dd class="tabular-nums">
+						if c.chipClass() != "" {
+							<span class={ c.chipClass() }>{ c.Value }</span>
+						} else {
+							{ c.Value }
+						}
+					</dd>
+					<dd class="t-stat-note">{ c.Note }</dd>
+				</div>
+			}
+		</dl>
+	</section>
+	@components.HelpSheet("help-admin-system", "The system panel") {
+		<p>Is the machinery running? Read-only. The numbers are read when the page opens (the time is in the header); reload to read them again. A value shown as a red or amber label needs a look.</p>
+		<ul class="grid gap-1">
+			<li><b>waiter</b>: the process that runs every background job (reminders, plan review, e-mails, schedules). "up" means it asked Temporal for work in the last 2 minutes. "down" means Temporal answered and nobody polled lately: jobs are waiting. "unknown" means Temporal itself did not answer, so nothing can be said about the waiter.</li>
+			<li><b>waiter workers</b>: how many workers polled the queue lately; normally one.</li>
+			<li><b>runners online</b>: machines paired by any account and not revoked, and how many called the hub in the last 90 seconds.</li>
+			<li><b>failed runs 24h</b>: agent runs that ended failed (a deadline, a refusal, a revoked runner) in the last 24 hours.</li>
+			<li><b>failed workflows 24h</b>: background jobs that failed or timed out in the last 24 hours, as Temporal counts them. "unknown" here also means Temporal did not answer.</li>
+		</ul>
+		<p>This panel counts failures the system records. It does not read the hub's log files, so an error that only reached a log line is not counted here. Nothing on this panel changes anything.</p>
+	}
+}

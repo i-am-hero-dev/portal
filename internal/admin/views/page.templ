@@ -1,0 +1,52 @@
+package views
+
+import (
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// Page is the admin page: for now one Summary panel (the other panels come
+// in later steps).
+templ Page(d PageData) {
+	@layouts.Dashboard("Admin") {
+		<section class="t-panel" aria-labelledby="admin-h">
+			<div class="t-h">
+				<h1 id="admin-h">Admin</h1>
+				<span class="t-chip t-s-ink">OWNER ONLY</span>
+				<span class="text-muted-foreground truncate">· all accounts</span>
+				<span class="flex-1"></span>
+				@components.HelpButton("help-admin", "the admin numbers")
+			</div>
+			<dl class="t-stats">
+				for _, s := range stats(d.Summary) {
+					<div>
+						<dt>{ s.Label }</dt>
+						<dd class="tabular-nums">{ s.Value }</dd>
+						<dd class="t-stat-note">{ s.Note }</dd>
+					</div>
+				}
+			</dl>
+		</section>
+		if d.System != nil {
+			@systemPanel(d.System)
+		}
+		if d.Signups != nil {
+			@signupsPanel(d.Signups)
+		}
+		@usersPanel(d)
+		if d.PagesOn {
+			@PagesPanel(d.Pages)
+		}
+		@components.HelpSheet("help-admin", "The admin page") {
+			<p>This page is for the owner of iamhero only. It counts everything across all accounts so you can see who uses the product without opening the database. The summary numbers only read.</p>
+			<ul class="grid gap-1">
+				<li><b>users</b>: accounts, with how many signed up in the last 7 days. The shared demo account is not counted.</li>
+				<li><b>active 7d</b>: accounts seen in the last 7 days, by signing in or through an API token.</li>
+				<li><b>agent runs 7d</b>: runs started in the last 7 days, and how many runners are paired (not revoked).</li>
+				<li><b>API tokens</b>: tokens that are still valid. Short tokens made for one agent run are left out.</li>
+				<li><b>files</b>: attachments stored.</li>
+			</ul>
+			<p>Anyone who is not the owner, and any API token, gets a plain "not found" for this address. The owners are the e-mails in FEEDBACK_ADMIN_EMAILS, the same list that answers feedback. The Users panel below shows e-mails and lets you change the request-rate level of a user; nothing here changes plans or disables accounts.</p>
+		}
+	}
+}

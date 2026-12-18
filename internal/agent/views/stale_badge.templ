@@ -1,0 +1,42 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+import "fmt"
+
+// StaleBadge renders an amber chip for stale tasks.
+// Uses factual language ("Inactive N days") — never "stale" or "overdue".
+templ StaleBadge(days int) {
+	<span class="t-chip t-s-amber">{ fmt.Sprintf("Inactive %d days", days) }</span>
+}
+
+// StaleAttentionCard renders a row for stale tasks in the attention queue.
+// Amber left rule (.t-attn), "Inactive N days" chip, inline actions.
+templ StaleAttentionCard(taskKey, title, status string, days int, taskID string) {
+	<div class="attention-card t-wh t-attn">
+		<div class="min-w-0">
+			<p class="flex flex-wrap items-center gap-2">
+				<b class="tabular-nums">{ taskKey }</b>
+				@StaleBadge(days)
+			</p>
+			<p class="truncate">{ title }</p>
+			<p class="text-muted-foreground">{ fmt.Sprintf("Status: %s", status) }</p>
+		</div>
+		<div class="t-wh-act">
+			@components.Button(components.ButtonProps{Attrs: templ.Attributes{"hx-post": fmt.Sprintf("/api/v1/agent/stale/%s/snooze", taskID), "hx-swap": "outerHTML", "hx-target": "closest .attention-card"}}) {
+				Still working
+			}
+			<a href={ templ.SafeURL(fmt.Sprintf("/tasks/%s", taskKey)) } class="t-btn">
+				View details
+			</a>
+		</div>
+	</div>
+}
+
+// StaleDashboardCount renders a dashboard chip showing stale task count.
+// Hidden when count is 0. Loaded async via hx-get.
+templ StaleDashboardCount(count int) {
+	if count > 0 {
+		<span class="t-chip t-s-amber">{ fmt.Sprintf("%d tasks need attention", count) }</span>
+	}
+}

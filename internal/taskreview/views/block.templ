@@ -1,0 +1,79 @@
+package views
+
+import (
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// Block is the PRD review panel of the task page: the verdict of the review of
+// an agent-made task against the project PRD, the reason, and the owner's
+// reverse button. It reloads itself on the task's live push and polls while the
+// review is running. A task no review applies to has no panel.
+templ Block(v *BlockView) {
+	if !v.Shown() {
+		<div id="task-review" hidden hx-get={ v.URL() } hx-trigger={ "task-changed-" + v.TaskID + " from:body" } hx-swap="outerHTML"></div>
+	} else {
+		<div id="task-review" hx-get={ v.URL() } hx-trigger={ v.Triggers() } data-skip-while="task-changed poll|any|#help-task-review[open]" hx-swap="outerHTML" hx-disinherit="hx-select hx-target hx-swap">
+			<section class="t-panel mt-3" aria-labelledby="task-review-h">
+				<div class="t-h flex-wrap">
+					<h2 id="task-review-h">PRD review</h2>
+					<span class="flex-1"></span>
+					@components.HelpButton("help-task-review", "PRD review")
+					@components.FreshDot("review", "#task-review")
+				</div>
+				<div class="flex flex-wrap items-center gap-2 px-3 py-1 border-b border-border">
+					@chip(v)
+					if v.Summary() != "" {
+						<span class="min-w-0 [overflow-wrap:anywhere]">{ v.Summary() }</span>
+					}
+				</div>
+				if v.Review.Reason != "" {
+					<p class="px-3 py-2 border-b border-border [overflow-wrap:anywhere]"><span class="t-label">why</span> { v.Review.Reason }</p>
+				}
+				if v.ProposalText() != "" {
+					<div class="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-border [overflow-wrap:anywhere]">
+						<span class="t-label">new PRD</span>
+						<b class={ v.ProposalChipClass() }>{ v.ProposalChip() }</b>
+						<span class="min-w-0">{ v.ProposalText() }</span>
+					</div>
+				}
+				if v.Review.OwnerAsked != "" {
+					<div class="px-3 py-2 border-b border-border [overflow-wrap:anywhere]">
+						<span class="t-label">the agent says you asked (unverified)</span>
+						<q class="block border-l-2 border-border pl-2 mt-1">{ v.Review.OwnerAsked }</q>
+					</div>
+				}
+				if v.CanAccept {
+					<div class="px-3 py-2 border-b border-border [overflow-wrap:anywhere]">
+						<span class="t-label">proposed scope</span>
+						if v.Review.RewriteTitle != "" {
+							<b class="block">{ v.Review.RewriteTitle }</b>
+						}
+						if v.Review.RewriteDescription != "" {
+							<p class="whitespace-pre-line mt-1 max-h-64 overflow-y-auto" tabindex="0">{ v.Review.RewriteDescription }</p>
+						}
+						<form hx-post={ v.AcceptURL() } hx-target="#task-review" hx-swap="outerHTML" hx-params="none" hx-confirm="Replace the title and description of the task with the proposed scope? You can reverse this afterwards." hx-disabled-elt="find button" class="mt-2">
+							@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+								ACCEPT THE SCOPE
+							}
+						</form>
+					</div>
+				}
+				if v.CanReverse {
+					<form hx-post={ v.ReverseURL() } hx-target="#task-review" hx-swap="outerHTML" hx-params="none" hx-confirm="Put the task back as the agent made it (title, description and status)?" hx-disabled-elt="find button" class="px-3 py-2">
+						<div class="flex flex-wrap items-center gap-2">
+							@components.Button(components.ButtonProps{Type: "submit"}) {
+								REVERSE THE VERDICT
+							}
+						</div>
+					</form>
+				}
+				@TaskReviewHelp("help-task-review")
+			</section>
+		</div>
+	}
+}
+
+templ chip(v *BlockView) {
+	{{ text, class := v.Chip() }}
+	<b class={ class }>{ text }</b>
+}

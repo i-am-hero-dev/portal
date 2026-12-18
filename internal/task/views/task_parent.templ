@@ -1,0 +1,107 @@
+package views
+
+import (
+	"fmt"
+
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// TaskParentDisplay is the "parent" row of the task page head: the parent's
+// key and title (or "top level") with CHANGE, which swaps in the picker
+// (TaskParentEdit). The ? button opens the help sheet. focus puts the cursor
+// on CHANGE: set when the row comes back from the picker (Cancel, Esc), so a
+// keyboard user does not lose their place; not on the first page load.
+templ TaskParentDisplay(t TaskItem, focus bool) {
+	<div id="task-parent" class="flex flex-wrap items-center gap-2 min-w-0 w-full">
+		if t.ParentKey != "" {
+			<a href={ templ.SafeURL("/tasks/" + t.ParentTaskID) } class="tabular-nums whitespace-nowrap underline hover:text-foreground" aria-label={ t.ParentKey + ": " + t.ParentTitle }>{ t.ParentKey }</a>
+			<span class="truncate text-muted-foreground min-w-0" title={ t.ParentTitle }>{ t.ParentTitle }</span>
+		} else {
+			<span class="text-muted-foreground">top level</span>
+		}
+		<button type="button" class="t-chip t-s-out hover:text-foreground" hx-get={ fmt.Sprintf("/tasks/%s/parent/edit", t.ID) } hx-target="#task-parent" hx-swap="outerHTML" aria-label="Change parent" autofocus?={ focus }>CHANGE</button>
+		@components.HelpButton("help-parent", "the parent control")
+		@parentHelp()
+	</div>
+}
+
+// TaskParentEdit is the picker: a search field that lists tasks of the same
+// project as it is typed in, and one button per task. A button posts the
+// choice; the server answers with a redirect to the page, so the breadcrumb,
+// the subtask lists and the counters all show the new place.
+templ TaskParentEdit(t TaskItem) {
+	<div id="task-parent" class="grid grid-cols-[minmax(0,1fr)] gap-2 min-w-0 w-full py-1">
+		<form
+			hx-get={ fmt.Sprintf("/tasks/%s/parent/search", t.ID) }
+			hx-target="#parent-results"
+			hx-swap="outerHTML"
+			hx-trigger="input changed delay:250ms from:find input, submit, load"
+			class="flex items-center gap-2"
+		>
+			<label for="parent-q" class="sr-only">Find a task to put this one under</label>
+			<input id="parent-q" type="search" name="q" autocomplete="off" autofocus placeholder="key or title…" class="t-in min-w-0 flex-1" data-key-escape="cancel" data-cancel-url={ fmt.Sprintf("/tasks/%s/parent", t.ID) } data-cancel-target="#task-parent"/>
+			@components.Button(components.ButtonProps{Type: "button", Attrs: cancelAttrs(fmt.Sprintf("/tasks/%s/parent", t.ID), "#task-parent")}) {
+				Cancel
+			}
+		</form>
+		<ul id="parent-results" class="grid gap-1"></ul>
+	</div>
+}
+
+// ParentResults lists the matching tasks. total is how many matched before
+// the list was cut. detach adds the "top level" choice (only for a task that
+// has a parent now, and only before a search narrows the list); an empty list
+// is one line.
+templ ParentResults(taskID string, choices []ParentChoice, total int, detach bool) {
+	<ul id="parent-results" class="grid gap-2" aria-live="polite">
+		if detach {
+			<li>
+				@parentChoiceForm(taskID, "") {
+					<span>No parent: top level</span>
+				}
+			</li>
+		}
+		for _, ch := range choices {
+			<li>
+				@parentChoiceForm(taskID, ch.ID) {
+					<b class="tabular-nums whitespace-nowrap">{ ch.Key }</b>
+					<span class="truncate min-w-0">{ ch.Title }</span>
+					<span class="text-muted-foreground whitespace-nowrap">{ ch.Status }</span>
+				}
+			</li>
+		}
+		if len(choices) == 0 {
+			<li class="t-empty">no matching task</li>
+		}
+		if total > len(choices) {
+			<li class="t-empty">{ fmt.Sprintf("showing %d of %d · type to narrow", len(choices), total) }</li>
+		}
+	</ul>
+}
+
+// parentChoiceForm is one choice: a form so an error from the server (cycle,
+// too deep) shows at the top of that choice.
+templ parentChoiceForm(taskID, parentID string) {
+	<form hx-post={ fmt.Sprintf("/tasks/%s/parent", taskID) } hx-swap="none" class="flex flex-wrap min-w-0">
+		<input type="hidden" name="parent_id" value={ parentID }/>
+		<button type="submit" class="t-chip t-s-out hover:text-foreground flex items-center gap-2 min-w-0 w-full text-left">
+			{ children... }
+		</button>
+	</form>
+}
+
+// parentHelp is the help sheet of the parent row.
+templ parentHelp() {
+	@components.HelpSheet("help-parent", "Parent of a task") {
+		<p>The parent is the task this one is a step of (an epic, an action group). CHANGE moves the task to another place in the tree without recreating it.</p>
+		<ul class="grid gap-1">
+			<li><b>CHANGE</b> opens a search over the tasks of this project (key or title). Click a task to put this one under it.</li>
+			<li><b>No parent: top level</b> detaches the task; it shows in the project list on its own.</li>
+			<li>The task keeps its key, scenarios, dependencies, comments and history. Its own subtasks move with it.</li>
+			<li>The old and the new parent count their subtasks again. An open task under a finished parent reopens it; if the old parent is left with only finished subtasks, it completes.</li>
+			<li>The task goes last among the new siblings. Its "blocked by" links to its old siblings are dropped, and old siblings no longer wait on it.</li>
+			<li>A comment "Parent: A → B" is left on the task.</li>
+		</ul>
+		<p>Not possible, and refused with a message: a task under itself or under one of its own subtasks, a parent of another project, or a tree deeper than 4 levels. Nothing changes then. Cancel (or Esc) closes the picker without a change.</p>
+	}
+}

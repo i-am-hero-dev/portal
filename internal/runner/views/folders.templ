@@ -1,0 +1,62 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+import "iamhero.dev/internal/runner/model"
+
+// runnerFolders lists the run folders a runner reported (HERO-178), each
+// with Remove: the runner applies the CLI's rules and the result shows on
+// the next hello. A live folder has no button; a dirty one asks before it
+// discards the changes.
+templ runnerFolders(r *model.Runner) {
+	if r.RevokedAt == nil && (len(r.Status.Folders) > 0 || len(goneResults(&r.Status)) > 0) {
+		<div class="border-t border-border mt-2 pt-1">
+			<p class="text-muted-foreground">Run folders</p>
+			<ul aria-label={ "Run folders of " + r.Name }>
+				for _, f := range r.Status.Folders {
+					<li class="flex gap-2 items-start py-1">
+						<div class="min-w-0 flex flex-wrap gap-1 items-baseline">
+							<span class={ "t-chip", folderChip(f.State) }>{ f.State }</span>
+							<span class="t-inv">{ f.TaskKey }</span>
+							<span class="text-muted-foreground">{ f.Repo }</span>
+							<code class="basis-full text-muted-foreground break-all">{ f.Path }</code>
+							if res := lastResult(&r.Status, f.Path); res != nil && !res.Removed {
+								<span class="basis-full text-destructive">kept: { res.Reason }</span>
+							}
+							if f.Sweep != "" && f.State != model.FolderLive && f.State != model.FolderDirty {
+								<span class="basis-full text-muted-foreground [overflow-wrap:anywhere]">daily sweep keeps it: { f.Sweep }</span>
+							}
+						</div>
+						<div class="ml-auto shrink-0">
+							switch f.State {
+								case model.FolderLive:
+									<span class="text-muted-foreground">in use</span>
+								case model.FolderDirty:
+									@components.Button(components.ButtonProps{Kind: components.KindDanger, Attrs: templ.Attributes{"hx-post": "/settings/runners/" + r.ID.Hex() + "/folders/remove", "hx-vals": removeVals(f.Path, true), "hx-target": "#runners-panel", "hx-swap": "innerHTML", "hx-disabled-elt": "this", "hx-confirm": "This folder has uncommitted changes. Remove it and discard them?", "aria-label": "Remove folder of " + f.TaskKey + " and discard its changes"}}) {
+										Discard &amp; remove
+									}
+								default:
+									@components.Button(components.ButtonProps{Kind: components.KindDanger, Attrs: templ.Attributes{"hx-post": "/settings/runners/" + r.ID.Hex() + "/folders/remove", "hx-vals": removeVals(f.Path, false), "hx-target": "#runners-panel", "hx-swap": "innerHTML", "hx-disabled-elt": "this", "aria-label": "Remove folder of " + f.TaskKey}}) {
+										Remove
+									}
+							}
+						</div>
+					</li>
+				}
+				for _, g := range goneResults(&r.Status) {
+					<li class="flex flex-wrap gap-1 items-baseline py-1 text-muted-foreground">
+						<span class="t-chip t-c-gray">removed</span>
+						<code class="break-all">{ g.Path }</code>
+					</li>
+				}
+			</ul>
+		</div>
+	}
+}
+
+// removePoll refreshes the panel while a removal waits for the runner.
+templ removePoll(data PageData) {
+	if removing(data.Runners, data.Now) {
+		<div hidden hx-get="/settings/runners/panel" hx-trigger="every 3s" hx-target="#runners-panel" hx-swap="innerHTML"></div>
+	}
+}
