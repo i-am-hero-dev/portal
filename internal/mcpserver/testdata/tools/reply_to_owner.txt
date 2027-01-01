@@ -1,0 +1,15 @@
+reply_to_owner
+
+Answer a message the owner sent to your session from iamhero (it arrives as a channel or cross-session message naming your session id). The answer shows under the owner's message on the iamhero Sessions page; it is not delivered to any session. When the message was an instruction for a task ("<KEY> owner's instruction: ..."), also pass task_key: the answer is then written as a comment on the task as well. Example: {"session_id":"<your session id>","text":"tests pass, committed abc123"}.
+
+input {"additionalProperties":false,"required":["session_id","text"],"type":"object"}
+input.in_reply_to {"description":"the id of the message you answer (the hero-msg id at its end): a session's question is then answered back to that session","type":"string"}
+input.session_id {"description":"your own session id, as given in the iamhero message you are answering","type":"string"}
+input.task_key {"description":"set it when you answer an owner's instruction that names a task (\"<KEY> owner's instruction: ...\"): the answer is then also written as a comment on that task","type":"string"}
+input.text {"description":"the answer, max 4000 characters","type":"string"}
+
+output {"additionalProperties":true,"required":["message_id","session_id","status"],"type":"object"}
+output.comment_id {"type":"string"}
+output.message_id {"type":"string"}
+output.session_id {"type":"string"}
+output.status {"type":"string"}

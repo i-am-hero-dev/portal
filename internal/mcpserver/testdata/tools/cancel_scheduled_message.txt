@@ -1,0 +1,11 @@
+cancel_scheduled_message
+
+Cancel a scheduled session message of a task (ids are in get_task scheduled_messages). Example: {"task_key":"HERO-12","id":"..."}.
+
+input {"additionalProperties":false,"required":["task_key","id"],"type":"object"}
+input.id {"description":"message id from get_task scheduled_messages","type":"string"}
+input.task_key {"description":"the task the message belongs to","type":"string"}
+
+output {"additionalProperties":true,"required":["id","status"],"type":"object"}
+output.id {"type":"string"}
+output.status {"type":"string"}

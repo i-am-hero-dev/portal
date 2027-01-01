@@ -1,0 +1,16 @@
+package components
+
+// Brand renders the inline typographic wordmark (06 · Prompt Glyph in
+// docs/mockups/wordmark.html): "i am › HERO".
+templ Brand() {
+	<span class="t-brand"><span class="t-brand-pre">i am</span> <span class="t-brand-arr" aria-hidden="true">›</span> <span class="t-brand-hero">HERO</span></span>
+}
+
+// BrandStamp renders the large Stacked Drafting Stamp lockup (A in
+// docs/mockups/wordmark.html) for landing and hero surfaces.
+templ BrandStamp() {
+	<div class="t-brand-stamp">
+		<span class="t-brand-stamp-top">I AM</span>
+		<span class="t-brand-stamp-bot">HERO<span class="t-brand-stamp-dev">.dev</span></span>
+	</div>
+}

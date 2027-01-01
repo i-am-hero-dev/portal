@@ -1,0 +1,54 @@
+get_delivery
+
+Where a task's work is: stage branch, pr, merged or deployed (per environment), from GitHub and deploy markers. An open pull request has its head, finished checks, review, hold and waits: why it is not merged. Empty stage means nothing was seen. Example: {"task_key":"HERO-99"}.
+
+annotations {"idempotentHint":false,"readOnlyHint":true}
+
+input {"additionalProperties":false,"required":["task_key"],"type":"object"}
+input.task_key {"description":"task key such as HERO-12","type":"string"}
+
+output {"additionalProperties":true,"required":["delivery"],"type":"object"}
+output.delivery {"additionalProperties":true,"required":["task_key","stage","live","commits"],"type":"object"}
+output.delivery.branches {"type":["null","array"]}
+output.delivery.branches[] {"type":"string"}
+output.delivery.commits {"type":"integer"}
+output.delivery.deploys {"type":["null","array"]}
+output.delivery.deploys[] {"additionalProperties":true,"required":["env","sha","at"],"type":"object"}
+output.delivery.deploys[].at {"type":"string"}
+output.delivery.deploys[].env {"type":"string"}
+output.delivery.deploys[].sha {"type":"string"}
+output.delivery.live {"type":"boolean"}
+output.delivery.prs {"type":["null","array"]}
+output.delivery.prs[] {"additionalProperties":true,"required":["repo","number","state"],"type":"object"}
+output.delivery.prs[].auto_merge {"additionalProperties":true,"required":["outcome","at"],"type":["null","object"]}
+output.delivery.prs[].auto_merge.at {"type":"string"}
+output.delivery.prs[].auto_merge.outcome {"type":"string"}
+output.delivery.prs[].auto_merge.reason {"type":"string"}
+output.delivery.prs[].checks {"type":["null","array"]}
+output.delivery.prs[].checks[] {"additionalProperties":true,"required":["name","conclusion"],"type":"object"}
+output.delivery.prs[].checks[].conclusion {"type":"string"}
+output.delivery.prs[].checks[].name {"type":"string"}
+output.delivery.prs[].checks[].url {"type":"string"}
+output.delivery.prs[].head {"type":"string"}
+output.delivery.prs[].hold {"additionalProperties":true,"required":["id","kind","reason","by","at"],"type":["null","object"]}
+output.delivery.prs[].hold.at {"type":"string"}
+output.delivery.prs[].hold.by {"type":"string"}
+output.delivery.prs[].hold.cleared_at {"type":"string"}
+output.delivery.prs[].hold.cleared_by {"type":"string"}
+output.delivery.prs[].hold.counts {"type":["null","boolean"]}
+output.delivery.prs[].hold.id {"type":"string"}
+output.delivery.prs[].hold.kind {"type":"string"}
+output.delivery.prs[].hold.note {"type":"string"}
+output.delivery.prs[].hold.pr {"type":"integer"}
+output.delivery.prs[].hold.reason {"type":"string"}
+output.delivery.prs[].hold.repo {"type":"string"}
+output.delivery.prs[].hold.sha {"type":"string"}
+output.delivery.prs[].number {"type":"integer"}
+output.delivery.prs[].repo {"type":"string"}
+output.delivery.prs[].review {"type":"string"}
+output.delivery.prs[].state {"type":"string"}
+output.delivery.prs[].url {"type":"string"}
+output.delivery.prs[].waits {"type":"string"}
+output.delivery.stage {"type":"string"}
+output.delivery.task_key {"type":"string"}
+output.delivery.updated_at {"type":"string"}

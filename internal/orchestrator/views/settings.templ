@@ -1,0 +1,166 @@
+package views
+
+import (
+	"strconv"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/orchestrator/model"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// SettingsPage is where the owner turns the orchestrator on and limits it.
+templ SettingsPage(v *SettingsView) {
+	@layouts.Dashboard(v.ProjectName + " - Orchestrator") {
+		<nav aria-label="Breadcrumb" class="mb-2 text-muted-foreground">
+			<a href="/projects" class="t-up">projects</a>
+			<span aria-hidden="true">›</span>
+			<a href={ templ.SafeURL("/projects/" + v.ProjectID) } class="t-up">{ v.ProjectName }</a>
+			<span aria-hidden="true">›</span>
+			<span aria-current="page" class="text-foreground">orchestrator</span>
+		</nav>
+		@SettingsForm(v)
+		@handOutHelp()
+		<p class="t-note max-w-[880px]"><b>Note</b> Once it is on, events of the project start its runs, one at a time. Each run counts towards the daily limit. It needs a paired computer that hosts sessions: see <a href="/settings/runners" class="underline">Runners</a>.</p>
+	}
+}
+
+// SettingsForm is the form panel; every save swaps it.
+templ SettingsForm(v *SettingsView) {
+	<form id="orchestrator-form" hx-post={ v.url() } hx-target="#orchestrator-form" hx-swap="outerHTML" data-say-unsent class="t-panel max-w-[880px]" aria-labelledby="orchestrator-form-h">
+		<input type="hidden" name="version" value={ strconv.FormatInt(v.Version, 10) }/>
+		<div class="t-h">
+			<h1 id="orchestrator-form-h">Orchestrator</h1>
+			if v.On && v.Paused {
+				<span class="t-chip t-s-amber">PAUSED</span>
+			}
+		</div>
+		<div class="t-sec">
+			<label class="flex items-center gap-2 min-h-11 md:min-h-8"><input id="orch-on" type="checkbox" name="on" value="1" checked?={ v.On } class="h-4 w-4 accent-primary"/> on: it may hand out tasks of this project</label>
+		</div>
+		<div class="t-sec">
+			<label class="t-label block mb-1" for="orch-goal">goal, a task of this project</label>
+			<input id="orch-goal" name="goal" value={ v.Goal } placeholder={ v.ProjectKey + "-12" } autocomplete="off" maxlength="40" class="t-in w-full sm:w-60" aria-describedby="orch-goal-note"/>
+			<p id="orch-goal-note" class="text-muted-foreground mt-1">It works on this task and on what the task waits for. Once this task is done, it takes the project's other open tasks, within the daily limit. If this task is cancelled, it starts no new run of its own.</p>
+		</div>
+		<div class="t-sec">
+			<div class="flex items-center gap-2 mb-1">
+				<label class="t-label" for="orch-hand-out">hand out tasks that nobody has</label>
+				@components.HelpButton("orch-hand-out-help", "handed out tasks")
+			</div>
+			<select id="orch-hand-out" name="hand_out" class="t-in w-full sm:w-60" aria-describedby="orch-hand-out-note">
+				<option value={ model.HandOutAll } selected?={ v.HandOut == model.HandOutAll }>of the whole project</option>
+				<option value={ model.HandOutGoal } selected?={ v.HandOut == model.HandOutGoal }>of the goal and its subtasks</option>
+				<option value={ model.HandOutOff } selected?={ v.HandOut == model.HandOutOff }>none</option>
+			</select>
+			<p id="orch-hand-out-note" class="text-muted-foreground mt-1">What a free session gets by itself, without a run. Reviews and tasks that a review sent back are not limited by this.</p>
+		</div>
+		<div class="t-sec">
+			<label class="t-label block mb-1" for="orch-daily">daily limit, USD</label>
+			<input id="orch-daily" name="daily" value={ v.Daily } inputmode="decimal" autocomplete="off" class="t-in w-28" aria-describedby="orch-daily-note"/>
+			<p id="orch-daily-note" class="text-muted-foreground mt-1">
+				<span id="orch-spent" class="text-foreground tabular-nums">Spent today: { v.Spent }.</span>
+				if v.Shared {
+					Its runs, the runs it starts and the reviews, from 00:00 UTC. At the limit it starts no new run; live ones finish and reviews still start, so the day may go over it.
+				} else {
+					Its runs and the runs it starts, without the reviews, from 00:00 UTC. At the limit it starts no new run; live ones finish.
+				}
+			</p>
+		</div>
+		<div id="orch-reviews-limit" class="t-sec scroll-mt-16">
+			<label class="t-label block mb-1" for="orch-reviews-daily">daily limit of reviews, USD</label>
+			<input id="orch-reviews-daily" name="reviews_daily" value={ v.ReviewsDaily } inputmode="decimal" autocomplete="off" placeholder="none" class="t-in w-28" aria-describedby="orch-reviews-daily-note"/>
+			<p id="orch-reviews-daily-note" class="text-muted-foreground mt-1"><span id="orch-spent-reviews" class="text-foreground tabular-nums">Spent today: { v.SpentReviews }.</span> Every review that iamhero runs for this project, and the model of its security scan. At the limit no hosted review starts until 00:00 UTC or until you raise the limit. The review of a hand-over or an epic waits, and starts by itself within 10 minutes once reviews may start again. Open sessions can still review. Empty: the reviews count towards the limit above and are never stopped.</p>
+		</div>
+		<div class="t-sec">
+			<label class="t-label block mb-1" for="orch-executors">live executors at most</label>
+			<input id="orch-executors" name="executors" type="number" inputmode="numeric" min="1" max="10" step="1" value={ v.Executors } class="t-in w-28" aria-describedby="orch-executors-note"/>
+			<p id="orch-executors-note" class="text-muted-foreground mt-1">1 to 10 runs it started. Reviews that iamhero starts by itself do not count towards this number.</p>
+		</div>
+		<div class="t-sec">
+			<label class="t-label block mb-1" for="orch-heartbeat">heartbeat, minutes</label>
+			<input id="orch-heartbeat" name="heartbeat" type="number" inputmode="numeric" min={ strconv.Itoa(model.MinHeartbeat) } max={ strconv.Itoa(model.MaxHeartbeat) } step="1" value={ v.Heartbeat } class="t-in w-28" aria-describedby="orch-heartbeat-note"/>
+			<p id="orch-heartbeat-note" class="text-muted-foreground mt-1">{ strconv.Itoa(model.MinHeartbeat) } to { strconv.Itoa(model.MaxHeartbeat) }. When something happens in the project, a run starts at once. When nothing happens for this many minutes, iamhero looks for what is stuck, at no cost, and starts a run only if it finds something new.</p>
+		</div>
+		<fieldset class="t-sec">
+			<legend class="t-label mb-1">open sessions it may use</legend>
+			if len(v.Sessions) == 0 {
+				<p class="text-muted-foreground">no open session works in this project now</p>
+			}
+			for i, s := range v.Sessions {
+				{{ id := "orch-use-" + strconv.Itoa(i) }}
+				<div class={ "flex flex-col md:flex-row md:items-center gap-1 md:gap-3 py-2 md:py-1 min-w-0", templ.KV("text-muted-foreground", s.Since != "" || s.Ended) }>
+					if s.Unused() {
+						<span class="md:flex-1 md:order-last min-w-0 [overflow-wrap:anywhere]">
+							@sessionName(s)
+							<span class="text-muted-foreground">· { s.keyName() }</span>
+						</span>
+						<span class="w-40 shrink-0 text-muted-foreground">not used</span>
+					} else {
+						<label for={ id } class="md:flex-1 md:order-last min-w-0 [overflow-wrap:anywhere]">
+							@sessionName(s)
+						</label>
+						<select id={ id } name="use" class="t-in w-40 shrink-0">
+							<option value="" selected?={ s.Use == "" }>not used</option>
+							<option value={ UseTasks + ":" + s.ID } selected?={ s.Use == UseTasks } disabled?={ s.Refuses(UseTasks) }>gets tasks</option>
+							<option value={ UseReviews + ":" + s.ID } selected?={ s.Use == UseReviews } disabled?={ s.Refuses(UseReviews) }>only reviews</option>
+						</select>
+					}
+				</div>
+			}
+			for _, kept := range v.Kept {
+				<input type="hidden" name="use" value={ kept }/>
+			}
+			<p class="text-muted-foreground mt-1">While the orchestrator is on, a new Claude session in the folder of this project gets tasks by itself. A new Codex session only reviews, or is not used when a computer of yours hosts Codex. What you choose here stays.</p>
+			if len(v.Sessions) > 0 {
+				<p class="text-muted-foreground mt-1">A session with no sign of life for 15 minutes is shown as gone and gets nothing. After a day it leaves the list. If it starts again, it returns with the same choice. "Not open now": it ended, or was not seen for a week.</p>
+				<p class="text-muted-foreground mt-1">Claude's work is reviewed by Codex, the work of Codex by Claude: choose a reviewer of the other kind than the sessions that get tasks. When a computer of yours hosts Codex, iamhero starts a Codex session there for each review of Claude's work; an open one is then used only when that computer cannot.</p>
+			}
+		</fieldset>
+		<div class="t-sec flex flex-wrap items-center gap-2">
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit", Attrs: templ.Attributes{"id": "orch-save"}}) {
+				Save
+			}
+			if v.Saved {
+				<span role="status" data-until-edited class="text-muted-foreground">
+					if v.On && v.Paused {
+						Saved · on, still paused: <a href={ templ.SafeURL("/projects/" + v.ProjectID) } hx-boost="false" class="underline">resume it on the project page</a>
+					} else if v.On {
+						Saved · on
+					} else {
+						Saved · off
+					}
+				</span>
+			}
+		</div>
+	</form>
+}
+
+// handOutHelp is outside the form, which every save swaps.
+templ handOutHelp() {
+	@components.HelpSheet("orch-hand-out-help", "Tasks that nobody has") {
+		<p><b>What it is.</b> While the orchestrator is on, iamhero itself gives a free session the first task that can be started and that nobody has, without a run. Nothing goes out this way while it is paused, at its limit or in a run.</p>
+		<ul class="list-disc pl-5">
+			<li><b>Of the whole project</b>: any such task, also outside the goal. This is the default.</li>
+			<li><b>Of the goal and its subtasks</b>: only these. Tasks that the goal waits for are not included. Once the goal and its subtasks are done, nothing more goes out.</li>
+			<li><b>None</b>: no session gets a task this way.</li>
+			<li><b>Order</b>: work closest to a release goes first: approved work, then tasks a review sent back with an open pull request, then those sent back without one, then texts sent back, then new tasks. Within a step the highest priority goes first, then the oldest. While a step of a critical task has nobody, only critical tasks go out.</li>
+			<li><b>Limit of open pull requests</b>: two for each session that gets tasks, counted together for the whole project: with 3 sessions, 6. At the limit no new task starts, except a critical one. Work that is approved or was sent back goes on.</li>
+			<li><b>What this setting does not change</b>: reviews, tasks that a review sent back, and what a run of the orchestrator gives out. A run keeps to the limit of open pull requests too.</li>
+			<li><b>A session that refuses</b>: when it gives back or does not take a task it got this way, or a person takes the task away, it gets none for 30 minutes. After a second one in a row it gets none until it claims a task or asks for work. This counts across projects.</li>
+			<li><b>Save</b> puts a change in force. If iamhero is handing out work at that moment, one task may still go out by the old choice.</li>
+		</ul>
+	}
+}
+
+templ sessionName(s choice) {
+	{ s.label() }
+	<span class="text-muted-foreground">{ s.agent() }</span>
+	if s.Ended {
+		<span class="text-muted-foreground">(not open now)</span>
+	} else if s.Machine != "" {
+		<span class="text-muted-foreground">{ s.Machine }</span>
+	}
+	if s.Since != "" {
+		<span>· gone since { s.Since }</span>
+	}
+}

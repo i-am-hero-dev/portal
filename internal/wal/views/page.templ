@@ -1,0 +1,139 @@
+package views
+
+import (
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// Page is the WAL page of a project: the filter form and the feed. The feed
+// is its own live part, so a push never replaces what is typed in the form.
+templ Page(d PageData) {
+	@layouts.Dashboard(d.ProjectName + " - WAL") {
+		<nav aria-label="Breadcrumb" class="mb-2 text-muted-foreground">
+			<a href="/projects" class="t-up">projects</a>
+			<span aria-hidden="true">›</span>
+			<a href={ templ.SafeURL("/projects/" + d.ProjectID) } class="t-up">{ d.ProjectKey }</a>
+			<span aria-hidden="true">›</span>
+			<span aria-current="page" class="text-foreground">wal</span>
+		</nav>
+		<div class="max-w-[880px]">
+			<section class="t-panel" aria-labelledby="wal-h">
+				@filterForm(d)
+				@Feed(d)
+				@helpSheet()
+			</section>
+			<p class="t-note"><b>Note</b> Agents write this log through the <code>wal_append</code> tool and read it with <code>wal_read</code> at the start of a session. Entries are never edited: a correction is a new entry.</p>
+		</div>
+	}
+}
+
+// filterForm filters by kind, task and text with a plain GET, so a filtered
+// page can be bookmarked and the back button works.
+templ filterForm(d PageData) {
+	<form id="wal-filter" method="get" action={ templ.SafeURL(d.Base()) } class="t-wal-filter" hx-boost="false">
+		<label for="wal-kind" class="sr-only">Kind</label>
+		<select id="wal-kind" name="kind" class="t-in">
+			<option value="" selected?={ d.Filter.Kind == "" }>all kinds</option>
+			for _, k := range kindOptions() {
+				<option value={ k } selected?={ d.Filter.Kind == k }>{ k }</option>
+			}
+		</select>
+		<label for="wal-task" class="sr-only">Task key</label>
+		<input id="wal-task" type="text" name="task" value={ d.Filter.Task } maxlength="30" placeholder="task, e.g. DEMO-12" autocomplete="off" class="t-in t-wal-task"/>
+		<label for="wal-q" class="sr-only">Search the title and the text</label>
+		<input id="wal-q" type="search" name="q" value={ d.Filter.Query } maxlength="200" placeholder="search…" autocomplete="off" class="t-in t-wal-q"/>
+		@components.Button(components.ButtonProps{Kind: components.KindPrimary, Size: components.SizeSM, Type: "submit"}) {
+			Filter
+		}
+		if d.Filter.Active() {
+			<a href={ templ.SafeURL(d.Base()) } class="t-chip t-s-out hover:text-foreground">CLEAR</a>
+		}
+		if d.Problem != "" {
+			<p class="t-form-error" role="alert">{ d.Problem }</p>
+		}
+	</form>
+}
+
+// Feed is the live part: header with the count, the entries and the link to
+// older ones.
+templ Feed(d PageData) {
+	<div id="wal-live" hx-get={ d.FeedURL() } hx-trigger={ d.Triggers() } hx-swap="outerHTML">
+		<div class="t-h">
+			<h1 id="wal-h">{ d.ProjectKey } · WAL</h1>
+			<span class="text-muted-foreground tabular-nums">{ d.CountText() }</span>
+			<span class="flex-1"></span>
+			@components.HelpButton("help-wal", "the WAL")
+			@components.FreshDot("wal", "#wal-live")
+		</div>
+		if len(d.Entries) == 0 && d.Problem == "" {
+			if d.Filter.Active() {
+				<p class="t-empty">no entry matches this filter</p>
+			} else {
+				<p class="t-empty">no entries yet</p>
+			}
+		} else if len(d.Entries) > 0 {
+			<ol class="t-wal-ol">
+				for _, e := range d.Entries {
+					if e.Day != "" {
+						<li class="t-wal-day">{ e.Day }</li>
+					}
+					<li class="t-wal-entry">
+						<div class="t-wal-head">
+							<time class="t-wal-ts tabular-nums" datetime={ e.ISO } title={ e.Full }>{ e.Clock }</time>
+							<span class={ "t-chip", e.KindClass }>{ e.Kind }</span>
+							<b class="t-wal-title">{ e.Title }</b>
+						</div>
+						if e.Body != "" {
+							<div class="t-wal-body message-content break-words" hx-boost="false">
+								@templ.Raw(string(e.Body))
+							</div>
+						}
+						if len(e.Tasks) > 0 || len(e.Commits) > 0 || e.Author != "" {
+							<p class="t-wal-meta">
+								for _, t := range e.Tasks {
+									<a href={ templ.SafeURL(t.URL) } class="t-chip t-s-out hover:text-foreground" hx-boost="false">{ t.Key }</a>
+								}
+								for _, c := range e.Commits {
+									if c.URL != "" {
+										<a href={ templ.SafeURL(c.URL) } class="t-wal-sha" target="_blank" rel="noopener noreferrer" hx-boost="false" title="Open the commit on GitHub">{ c.Short }</a>
+									} else {
+										<code class="t-wal-sha">{ c.Short }</code>
+									}
+								}
+								if e.Author != "" {
+									<span class="t-wal-author"><span aria-hidden="true">◆ </span>{ e.Author }</span>
+								}
+							</p>
+						}
+					</li>
+				}
+			</ol>
+		}
+		if d.Before != "" || d.Older != "" {
+			<p class="t-wal-pager">
+				if d.Before != "" {
+					<a href={ templ.SafeURL(d.NewestURL()) } class="t-chip t-s-out hover:text-foreground" hx-boost="false">NEWEST</a>
+				}
+				if d.Older != "" {
+					<a href={ templ.SafeURL(d.OlderURL()) } class="t-chip t-s-out hover:text-foreground" hx-boost="false">OLDER</a>
+				}
+			</p>
+		}
+	</div>
+}
+
+// helpSheet explains the page in plain words.
+templ helpSheet() {
+	@components.HelpSheet("help-wal", "The WAL") {
+		<p>The WAL is the project's state log: what finished, what was decided, what is running, in order, newest first. A new session reads the last entries before it starts, so you do not have to tell it the state again.</p>
+		<ul class="grid gap-1">
+			<li><b>Kind</b> filters by what an entry records: <span class="t-chip t-c-green">RESULT</span> something finished and checked, <span class="t-chip t-c-yellow">DECISION</span> a choice with its reason, <span class="t-chip t-c-blue">LIVE</span> something now running on production, <span class="t-chip t-s-out">NOTE</span> anything else.</li>
+			<li><b>Task</b> keeps the entries that name one task, for example DEMO-12. A task key on an entry opens that task.</li>
+			<li><b>Search</b> looks for the text in titles and bodies, ignoring case. It is plain text, not a pattern.</li>
+			<li><b>Filter</b> applies all three together; <b>CLEAR</b> removes them. <b>OLDER</b> and <b>NEWEST</b> move between pages.</li>
+			<li>A commit code opens the commit on GitHub when the project has exactly one GitHub repo; otherwise it is only shown.</li>
+			<li>The dot in the header shows the page updates by itself when an agent adds an entry; click it to refresh.</li>
+		</ul>
+		<p>This page only reads. Agents add entries through the <code>wal_append</code> tool; an entry cannot be edited or deleted, a correction is a new entry. The time is the server's.</p>
+	}
+}

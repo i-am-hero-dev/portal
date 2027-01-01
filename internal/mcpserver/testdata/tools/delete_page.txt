@@ -1,0 +1,14 @@
+delete_page
+
+Unpublish a page for good: its address answers "not found" at once, its answers are deleted, and it no longer counts toward the limits. There is no undo. A page of a task: pass task_key and page_id (from get_task pages). A public page: leave task_key out and pass page_id with confirm:true; without confirm the call is refused, because its address may already be shared. To fix a page, prefer replacing it (page_id on page_upload_url / public_page_upload_url): the address stays. Example: {"task_key":"HERO-12","page_id":"6b22…"} or {"page_id":"6b22…","confirm":true}.
+
+input {"additionalProperties":false,"required":["page_id"],"type":"object"}
+input.confirm {"description":"must be true to remove a public page: its address may already be shared","type":"boolean"}
+input.page_id {"description":"page_id from get_task pages, list_public_pages or the upload answer","type":"string"}
+input.task_key {"description":"the task the page is on; leave it out for a public page","type":"string"}
+
+output {"additionalProperties":true,"required":["page_id","title","kind","note"],"type":"object"}
+output.kind {"description":"task or public","type":"string"}
+output.note {"type":"string"}
+output.page_id {"type":"string"}
+output.title {"type":"string"}

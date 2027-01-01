@@ -1,0 +1,10 @@
+run_prod_checks
+
+Have iamhero run the task's @prod scenario checks itself now (GET the URL, compare status and body) in the background and return the run ID. They also run when the task moves to review. The result is machine evidence on each scenario (machine_check in get_task); you cannot write it.
+
+input {"additionalProperties":false,"required":["task_key"],"type":"object"}
+input.task_key {"description":"task key such as HERO-12","type":"string"}
+
+output {"additionalProperties":true,"required":["run_id","status"],"type":"object"}
+output.run_id {"type":"string"}
+output.status {"type":"string"}

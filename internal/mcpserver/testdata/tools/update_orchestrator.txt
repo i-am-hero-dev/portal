@@ -1,0 +1,57 @@
+update_orchestrator
+
+Change settings of a project's orchestrator; what you leave out stays. The daily limits can only be lowered, the owner raises them on the site. The change goes into the log on the project page with your key and session. Write it into the WAL as well, with the reason. Only for a key of the project manager. Example: {"project_key":"HERO","executors":4,"sessions":[{"session_id":"<id>","use":"reviews"}],"session_id":"<your id>"}.
+
+input {"additionalProperties":false,"required":["project_key","session_id"],"type":"object"}
+input.daily_usd {"description":"the daily limit; it can only be lowered here","type":["null","number"]}
+input.executors {"description":"how many runs it started may be live at once, 1 to 10","type":["null","integer"]}
+input.goal {"description":"key of the task it works towards, of this project","type":["null","string"]}
+input.heartbeat_minutes {"description":"longest time without a look at what stands still, 1 to 1440","type":["null","integer"]}
+input.on {"description":"turn it on (needs a goal and a daily limit) or off","type":["null","boolean"]}
+input.paused {"description":"true: no new run starts, live ones finish; false: resume","type":["null","boolean"]}
+input.project_key {"description":"project key such as HERO","type":"string"}
+input.reviews_daily_usd {"description":"the daily limit of the hosted reviews, when they have one of their own; it can only be lowered here","type":["null","number"]}
+input.session_id {"description":"your own session id (Claude Code: as in the iamhero messages you get; Codex: codex- and $CODEX_THREAD_ID; Pi: pi- and the session id), for the log on the project page","type":"string"}
+input.sessions {"description":"only the sessions whose use changes; the others stay","type":["null","array"]}
+input.sessions[] {"additionalProperties":false,"required":["session_id","use"],"type":"object"}
+input.sessions[].session_id {"description":"the whole id, from orchestrator_settings","type":"string"}
+input.sessions[].use {"description":"tasks (it gets tasks), reviews (it only reviews) or none (not used)","type":"string"}
+
+output {"additionalProperties":true,"required":["changed","note","settings"],"type":"object"}
+output.changed {"type":["null","array"]}
+output.changed[] {"type":"string"}
+output.note {"type":"string"}
+output.settings {"additionalProperties":true,"required":["project_key","on","paused","status","executors","live_executors","heartbeat_minutes","daily_usd","spent_today_usd","spent_reviews_usd","sessions","settings_url"],"type":"object"}
+output.settings.changes {"type":["null","array"]}
+output.settings.changes[] {"additionalProperties":true,"required":["at","by","what"],"type":"object"}
+output.settings.changes[].at {"type":"string"}
+output.settings.changes[].by {"type":"string"}
+output.settings.changes[].session_id {"type":"string"}
+output.settings.changes[].what {"type":["null","array"]}
+output.settings.changes[].what[] {"type":"string"}
+output.settings.daily_usd {"type":"number"}
+output.settings.executors {"type":"integer"}
+output.settings.goal {"type":"string"}
+output.settings.hand_out {"type":"string"}
+output.settings.heartbeat_minutes {"type":"integer"}
+output.settings.live_executors {"type":"integer"}
+output.settings.not_started {"type":"string"}
+output.settings.on {"type":"boolean"}
+output.settings.paused {"type":"boolean"}
+output.settings.project_key {"type":"string"}
+output.settings.reviews_daily_usd {"type":["null","number"]}
+output.settings.reviews_stopped {"type":"boolean"}
+output.settings.sessions {"type":["null","array"]}
+output.settings.sessions[] {"additionalProperties":true,"required":["session_id","use"],"type":"object"}
+output.settings.sessions[].ended {"type":"boolean"}
+output.settings.sessions[].gone_since {"description":"when a session that shows no sign of life was last seen; it gets no work","type":"string"}
+output.settings.sessions[].machine {"type":"string"}
+output.settings.sessions[].name {"type":"string"}
+output.settings.sessions[].not_used {"description":"why the session is never used","type":"string"}
+output.settings.sessions[].session_id {"type":"string"}
+output.settings.sessions[].use {"type":"string"}
+output.settings.settings_url {"type":"string"}
+output.settings.spent_at_least {"type":"boolean"}
+output.settings.spent_reviews_usd {"type":"number"}
+output.settings.spent_today_usd {"type":"number"}
+output.settings.status {"type":"string"}

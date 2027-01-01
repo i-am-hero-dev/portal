@@ -1,0 +1,156 @@
+package views
+
+import (
+	"net/url"
+	"strconv"
+
+	"iamhero.dev/internal/release"
+	"iamhero.dev/internal/shared/views/components"
+	"iamhero.dev/pkg/utc"
+)
+
+// pull is an open pull request with why it is not merged, and its hold.
+templ pull(v *TaskView, p *release.Pull) {
+	{{ text, class := pullChip(p) }}
+	<li class="py-1 border-b border-border min-w-0">
+		<div class="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+			<span class={ "t-chip", class }>{ text }</span>
+			if p.URL != "" {
+				<a href={ templ.URL(p.URL) } target="_blank" rel="noopener noreferrer" hx-boost="false" class="underline inline-flex items-center min-h-11 md:min-h-6">{ pullName(p) }</a>
+			} else {
+				<span>{ pullName(p) }</span>
+			}
+			if p.HeadSHA != "" {
+				<code>{ short(p.HeadSHA) }</code>
+			}
+			<span class="min-w-0 [overflow-wrap:anywhere]">{ p.Title }</span>
+		</div>
+		<p class="text-muted-foreground [overflow-wrap:anywhere]">{ p.Waits }</p>
+		if h := p.Hold(); h != nil {
+			<p class="text-muted-foreground [overflow-wrap:anywhere]">{ heldBy(h) }</p>
+		}
+		if line := pullFacts(p); line != "" {
+			<p class="text-muted-foreground [overflow-wrap:anywhere]">{ line }</p>
+		}
+		if g := p.GateNow(); g != nil {
+			<ul class="py-1" aria-label={ "Merge gate of " + pullRef(p) } data-testid="merge-gate">
+				if p.Hold() != nil {
+					@gateRow("BLOCKS", chipAmber, "") {
+						<span>the hold</span>
+					}
+				}
+				for _, c := range g.Checks {
+					{{ state, chip := gateChip(c.State) }}
+					@gateRow(state, chip, gateReason(&c)) {
+						if href, outside := gateLink(&c); href != "" {
+							<a
+								id={ "gate-" + pullID(p) + "-" + c.Name }
+								href={ templ.URL(href) }
+								if outside {
+									target="_blank"
+									rel="noopener noreferrer"
+								}
+								hx-boost="false"
+								aria-label={ gateLabel(&c, p, outside) }
+								class="underline inline-flex items-center min-h-11 min-w-11 md:min-h-6"
+							>
+								{ gateName(c.Name) }
+								if outside {
+									<span aria-hidden="true">↗</span>
+								}
+							</a>
+						} else {
+							<span>{ gateName(c.Name) }</span>
+						}
+					}
+				}
+				<li class="text-muted-foreground">looked at { clock(g.At) }</li>
+			</ul>
+		}
+		@buildAgain(v, p)
+		if p.Hold() != nil || canHold(p) {
+			<div class="flex flex-wrap items-center gap-2 py-1">
+				if h := p.Hold(); h != nil {
+					<form hx-post={ v.url() + "/pulls/holds/" + h.ID.Hex() + "/clear" } hx-target={ "#" + v.domID() } hx-swap="outerHTML" hx-confirm={ clearPullQuestion(p, h) } data-say-unsent>
+						@components.Button(components.ButtonProps{Type: "submit", Attrs: templ.Attributes{"aria-label": "Clear hold of " + pullRef(p), "id": "pull-clear-" + pullID(p), "data-focus-after": "pull-hold-" + pullID(p), "data-scroll-after": true}}) {
+							Clear hold
+						}
+					</form>
+				} else {
+					<details data-busy-open>
+						<summary id={ "pull-hold-" + pullID(p) } class="t-week-more" aria-label={ "Hold it: " + pullRef(p) }>hold it</summary>
+						<form class="t-link-form" hx-post={ v.url() + "/pulls/holds" } hx-target={ "#" + v.domID() } hx-swap="outerHTML" data-focus-after={ "pull-clear-" + pullID(p) } data-say-unsent>
+							<input type="hidden" name="repo" value={ p.Repo }/>
+							<input type="hidden" name="number" value={ strconv.Itoa(p.Number) }/>
+							<input id={ "pull-why-" + pullID(p) } name="reason" class="t-in" required maxlength="300" autocomplete="off" placeholder="why, in one line" aria-label={ "Why hold " + pullRef(p) }/>
+							@components.Button(components.ButtonProps{Type: "submit", Attrs: templ.Attributes{"data-focus-after": "pull-clear-" + pullID(p)}}) {
+								Hold
+							}
+							@components.Button(components.ButtonProps{Type: "button", Attrs: templ.Attributes{"data-cancel": true}}) {
+								Cancel
+							}
+						</form>
+					</details>
+				}
+			</div>
+		} else if key := holdElsewhere(p); key != "" {
+			<p class="text-muted-foreground">
+				To hold it, open <a id={ "pull-task-" + pullID(p) } href={ templ.SafeURL("/t/" + url.PathEscape(key)) } hx-boost="false" class="underline whitespace-nowrap inline-flex items-center min-h-11 md:min-h-6">{ key }</a>.
+			</p>
+		}
+	</li>
+}
+
+// buildAgain asks for one more build of a red head with an ok.
+templ buildAgain(v *TaskView, p *release.Pull) {
+	{{ note, button := buildOffer(p, utc.Now()) }}
+	if note != "" || button {
+		<div class="t-build flex flex-wrap items-center gap-2 py-1 min-w-0" data-testid="build-again">
+			if button {
+				<form hx-post={ v.url() + "/pulls/build" } hx-target={ "#" + v.domID() } hx-swap="outerHTML" data-say-unsent>
+					<input type="hidden" name="repo" value={ p.Repo }/>
+					<input type="hidden" name="number" value={ strconv.Itoa(p.Number) }/>
+					<input type="hidden" name="sha" value={ p.HeadSHA }/>
+					@components.Button(components.ButtonProps{Type: "submit", Attrs: templ.Attributes{"aria-label": "Build again: " + pullRef(p), "id": "pull-build-" + pullID(p), "data-focus-after": "build-help-" + pullID(p) + "-btn"}}) {
+						Build again
+					}
+				</form>
+			}
+			if !button {
+				<p class="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{ note }</p>
+			}
+			@components.HelpButton("build-help-"+pullID(p), "the build buttons")
+			if button && note != "" {
+				<p class="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{ note }</p>
+			}
+			@buildHelp("build-help-" + pullID(p))
+		</div>
+	}
+}
+
+templ buildHelp(id string) {
+	@components.HelpSheet(id, "Build again") {
+		<p><b>What it does.</b> Runs the build check of this commit once more, by taking the CI label off the pull request and putting it on again. Use it when the build broke for a reason that is not the change.</p>
+		<ul class="list-disc pl-5">
+			<li>It is offered when the commit has an ok of a review and its build ended red or cancelled.</li>
+			<li>After the click the build starts within a moment. A new green build lets iamhero merge with the ok the commit already has, also when the red one sent the task back.</li>
+			<li>You can ask for two builds of one commit, besides the one that iamhero starts by itself. One that could not be started is not counted, and the page says why.</li>
+			<li>A build that is not started within 10 minutes is dropped, and you can ask again.</li>
+			<li>It does not change the code, does not ask for a new review and does not remove a hold.</li>
+		</ul>
+	}
+}
+
+// gateRow is one condition of the merge: its state, its name and why. On a phone the
+// reason has a line of its own, as wide as the row.
+templ gateRow(state, chip, reason string) {
+	<li class="grid grid-cols-[6.5rem_1fr] md:grid-cols-[6.5rem_8.5rem_1fr] items-center md:items-baseline gap-x-2 min-w-0 min-h-11 md:min-h-0">
+		<span><span class={ "t-chip", chip }>{ state }</span></span>
+		<span class="min-w-0">
+			{ children... }
+		</span>
+		if reason != "" {
+			<span class="col-span-2 md:col-span-1 pb-2 md:pb-0 min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{ reason }</span>
+		}
+	</li>
+}

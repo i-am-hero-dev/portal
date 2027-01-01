@@ -1,0 +1,18 @@
+set_verify_template
+
+Owner tokens only: save a verify template (a new version; runners pick it up on their next run). A name a shared one has replaces it for you; with project_key it is for that project's tasks only. Example: {"name":"go","image":"iamhero/verify-go:3","commands":["go build ./...","go test -short ./..."]}.
+
+input {"additionalProperties":false,"required":["name","image","commands"],"type":"object"}
+input.commands {"description":"shell commands run in the repo folder, in order; 1 to 20","type":["null","array"]}
+input.commands[] {"type":"string"}
+input.hosts {"description":"hosts the agent may reach besides the model and iamhero: host, *.domain, optional :port, e.g. *.atlassian.net","type":["null","array"]}
+input.hosts[] {"type":"string"}
+input.image {"description":"container image the commands run in, e.g. iamhero/verify-go:3","type":"string"}
+input.name {"description":"template name, lowercase letters, digits and dashes, e.g. go or jira-sync","type":"string"}
+input.project_key {"description":"save it for this project's tasks only (wins over your private and the shared one of the same name); omit for your private template","type":"string"}
+input.secrets {"description":"run secret names the agent of a run with this template gets as environment variables, e.g. JIRA_TOKEN (values stay in the project's Run secrets)","type":["null","array"]}
+input.secrets[] {"type":"string"}
+
+output {"additionalProperties":true,"required":["name","version"],"type":"object"}
+output.name {"type":"string"}
+output.version {"type":"integer"}

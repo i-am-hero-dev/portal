@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>iamhero — project spend over time</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* Project page: what the tasks of the project cost, by day and by hour. All
+   numbers and tasks here are invented. Tokens as in task-scenarios.html.
+   Ideas:
+   - bars are plain ink; orange is only the chosen bar (cursor / selection);
+   - a click on a bar fills the list under the chart, nothing opens over it;
+   - "open hours" goes from a day into its 24 hours, "30 days" in the header goes back;
+   - work without a price is tokens, not dollars: it has a lane of its own
+     under the axis and is never added to a bar. */
+:root {
+  --paper: #f2efe6; --panel: #fffdf7; --ink: #141414; --ink2: #3d3d3a; --dim: #5f5d56; --faint: #a9a598;
+  --line: #cfcabb; --line2: #e4e0d4; --grid: rgba(20,20,20,.045);
+  --orange: #e8730c; --orange-text: #a04800; --green: #2f9d55; --sel: #ffe6cf;
+}
+:root[data-theme="dark"] {
+  --paper: #0b0b0b; --panel: #0f0f0f; --ink: #e9e7e1; --ink2: #c4c1b8; --dim: #8a877e; --faint: #57554f;
+  --line: #2b2a27; --line2: #1d1c1a; --grid: rgba(255,255,255,.025);
+  --orange: #f08a24; --orange-text: #f08a24; --green: #3ddc84; --sel: #1a1208;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  color: var(--ink); font: 12.5px/24px "JetBrains Mono", ui-monospace, Menlo, monospace; font-variant-ligatures: none;
+  background: var(--paper) linear-gradient(var(--grid) 1px, transparent 1px) 0 0/12px 12px;
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+}
+main { max-width: 904px; margin: 0 auto; padding: 24px 12px 60px; }
+h1 { font-size: 15px; margin: 0 0 4px; }
+.about { color: var(--dim); margin: 0 0 24px; max-width: 76ch; }
+.state { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); margin: 28px 0 6px; font-weight: 400; }
+.theme { float: right; }
+button, a { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--orange); outline-offset: 1px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.panel { background: var(--panel); border: 1px solid var(--line); }
+.h { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 9px; border-bottom: 1px solid var(--line); font-size: 11.5px; }
+.h::before { content: ""; width: 3px; height: 14px; background: var(--orange); }
+.h h2 { font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; margin: 0; }
+.sp { flex: 1; }
+.chip { position: relative; border: 1px solid var(--line); padding: 0 7px; line-height: 18px; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); white-space: nowrap; text-decoration: none; }
+.chip::after { content: ""; position: absolute; inset: -3px 0; }
+.chip:hover { color: var(--ink); border-color: var(--dim); }
+.chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.sw { display: flex; } .sw .chip + .chip { border-left: 0; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); opacity: .7; margin: 0 4px; }
+
+.sum { display: flex; border-bottom: 1px solid var(--line); }
+.sum div { padding: 6px 12px 8px; border-right: 1px solid var(--line); min-width: 116px; }
+.sum div:last-child { border-right: 0; flex: 1; }
+.sum dt { font-size: 10.5px; line-height: 16px; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+.sum dd { margin: 0; font-size: 18px; font-weight: 800; line-height: 24px; white-space: nowrap; }
+.sum dd small { font-size: 12.5px; font-weight: 400; color: var(--dim); }
+dl { margin: 0; }
+
+.plot { position: relative; margin: 22px 12px 0 70px; height: 144px; touch-action: pan-y; }
+.gl { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line2); }
+.gl.base { border-color: var(--dim); }
+.gl span { position: absolute; right: calc(100% + 8px); top: -8px; line-height: 16px; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.cols { position: absolute; inset: 0; display: flex; }
+.col { position: relative; flex: 1 1 0; min-width: 0; height: 100%; display: block; }
+.col i { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); width: min(20px, calc(100% - 3px)); background: var(--dim); }
+.col:hover i { background: var(--ink); }
+.col[aria-pressed="true"] i { background: var(--orange); }
+.col[aria-pressed="true"]::before { content: ""; position: absolute; inset: 0; background: var(--sel); opacity: .55; }
+.col b { position: absolute; left: 50%; transform: translateX(-50%); font-size: 11px; line-height: 16px; font-weight: 700; white-space: nowrap; }
+.col:first-child b { left: 0; transform: none; } .col:last-child b { left: auto; right: 0; transform: none; }
+.axis, .lane { display: flex; margin: 0 12px 0 70px; position: relative; }
+.axis > span { flex: 1 1 0; min-width: 0; height: 18px; line-height: 18px; font-size: 11px; color: var(--dim); position: relative; }
+.axis em { font-style: normal; position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+.axis > span:last-child em { left: auto; right: 0; transform: none; }
+.axis .on { color: var(--ink); font-weight: 700; }
+.lane { height: 16px; align-items: center; margin-bottom: 8px; }
+.lane > span { flex: 1 1 0; display: flex; justify-content: center; }
+.lane > span i { width: min(20px, calc(100% - 3px)); height: 6px; border: 1px solid var(--dim); background: repeating-linear-gradient(135deg, var(--dim) 0 1px, transparent 1px 3px); }
+.lane .lab { position: absolute; right: calc(100% + 8px); font-size: 10.5px; line-height: 12px; color: var(--dim); white-space: nowrap; }
+
+.tip { position: absolute; z-index: 2; bottom: calc(100% + 2px); background: var(--ink); color: var(--paper); font-size: 11px; line-height: 18px; padding: 0 7px; white-space: nowrap; pointer-events: none; transform: translateX(-50%); }
+
+.pick { border-top: 1px solid var(--line); }
+.pick .ph { display: flex; align-items: center; gap: 10px; min-height: 30px; padding: 3px 12px 3px 9px; border-left: 3px solid var(--orange); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.ph .step { display: flex; gap: 4px; }
+.ph .amt { font-weight: 700; }
+.dim { color: var(--dim); }
+.row { display: grid; grid-template-columns: 84px minmax(0, 1fr) 76px 64px; gap: 10px; min-height: 28px; align-items: center; padding: 0 12px; border-bottom: 1px solid var(--line2); }
+.row:last-child { border-bottom: 0; }
+.row a { color: var(--orange-text); text-decoration: none; } .row a:hover { text-decoration: underline; }
+.row .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.none { padding: 3px 12px; color: var(--dim); }
+
+@media (max-width: 767px) {
+  main { padding: 12px 12px 40px; }
+  .h { flex-wrap: wrap; padding-block: 4px; }
+  .sum { flex-wrap: wrap; } .sum div, .sum div:last-child { flex: 0 0 50%; min-width: 0; border-bottom: 1px solid var(--line2); }
+  .sum div:nth-child(2n) { border-right: 0; } .sum div:nth-child(n+3) { border-bottom: 0; }
+  .chip { line-height: 42px; padding: 0 12px; } .chip::after { inset: 0; }
+  .axis .minor, .axis .date { display: none; }
+  .col i, .lane > span i { width: calc(100% - 2px); }
+  .row { grid-template-columns: minmax(0, 1fr) auto; min-height: 44px; padding-block: 4px; gap: 0 10px; }
+  .row .t { grid-column: 1 / -1; grid-row: 2; white-space: normal; }
+  .row .share { display: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <button class="chip theme" id="theme">Theme</button>
+  <h1>Project page · spend over time</h1>
+  <p class="about">The card sits above "Spend per task, by week". Press a bar to see its tasks; "open hours" goes into the day. All numbers are invented.</p>
+
+  <h2 class="state">1 · 30 days, the page opens like this</h2>
+  <div data-card="days"></div>
+  <h2 class="state">2 · one day by hour, after "open hours"</h2>
+  <div data-card="day"></div>
+  <h2 class="state">3 · the last 48 hours</h2>
+  <div data-card="h48"></div>
+  <h2 class="state">4 · nothing spent in the last 30 days: one line</h2>
+  <section class="panel"><div class="h" style="border:0"><h2>Spend</h2><span class="dim">no agent work in 30 days</span><span class="sp"></span><span class="dot"></span></div></section>
+</main>
+<script>
+document.getElementById('theme').onclick = () => {
+  const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark';
+};
+if (location.hash === '#dark') document.documentElement.dataset.theme = 'dark';
+
+// ---- invented data: dollars per hour of the last 30 days, now = Wed 23 Dec, 21:40
+const TASKS = [['DEMO-41', 'Import keeps the order of the rows'], ['DEMO-38', 'Webhook retries stop after a day'], ['DEMO-44', 'Search finds words inside a comment'], ['DEMO-29', 'Weekly report as one page'], ['DEMO-46', 'Move the nightly backup to the new disk'], ['DEMO-17', 'Login by a one-time link']];
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const NOW = new Date(Date.UTC(2026, 11, 23, 21)), H = 3600e3, hours = [];
+for (let i = 30 * 24 - 1 - 2; i >= 0; i--) {
+  const at = new Date(NOW - i * H), h = at.getUTCHours(), wd = at.getUTCDay();
+  let v = 0;
+  if (h >= 8 && h <= 22 && rnd() > (wd % 6 ? .35 : .8)) v = rnd() ** 2 * 5.2;
+  if (at.getUTCDate() === 17 && h > 12) v *= 2.6;
+  if (at.getUTCDate() === 6 || at.getUTCDate() === 29) v = 0;
+  hours.push({ at, usd: Math.round(v * 100) / 100, tok: rnd() > .955 && h > 9 ? Math.round(rnd() * 900) / 1000 : 0 });
+}
+const days = [];
+for (const x of hours) {
+  const k = x.at.toISOString().slice(0, 10); let d = days[days.length - 1];
+  if (!d || d.k !== k) days.push(d = { k, at: x.at, usd: 0, tok: 0 });
+  d.usd += x.usd; d.tok += x.tok;
+}
+const usd = n => '$' + n.toFixed(2), D = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayName = d => `${D[d.getUTCDay()]} ${d.getUTCDate()} ${M[d.getUTCMonth()]}`, hh = d => String(d.getUTCHours()).padStart(2, '0') + ':00';
+const add = (l, k) => l.reduce((a, x) => a + x[k], 0);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const split = (x, i) => { // which tasks a bar is made of
+  if (!x.usd) return []; const n = Math.min(1 + Math.floor(x.usd / 5), 4), w = [.52, .27, .14, .07].slice(0, n), s = w.reduce((a, b) => a + b);
+  let rest = x.usd; return w.map((p, j) => { const v = j === n - 1 ? rest : Math.round(x.usd * p / s * 100) / 100; rest -= v; return [...TASKS[(i + j * 2 + (j > 2)) % 6], v]; });
+};
+
+function card(host, view, day) {
+  const bars = view === 'days' ? days : view === 'h48' ? hours.slice(-48) : hours.filter(x => x.at.toISOString().startsWith(day));
+  if (view === 'day') while (bars.length < 24) bars.push({ at: new Date(+bars[bars.length - 1].at + H), usd: 0, tok: 0, later: true });
+  let at = bars.length - 1; while (at > 0 && !bars[at].usd) at--;
+  const name = x => view === 'days' ? dayName(x.at) : `${view === 'h48' ? dayName(x.at) + ', ' : ''}${hh(x.at)}–${hh(new Date(+x.at + H))}`;
+  host.replaceChildren(); const p = host.appendChild(el('section', 'panel'));
+
+  const head = p.appendChild(el('div', 'h')); head.append(el('h2', '', view === 'day' ? 'Spend · ' + dayName(bars[0].at) : 'Spend'));
+  const help = el('button', 'chip', '?'); help.setAttribute('aria-label', 'Help: what is counted'); head.append(help, el('span', 'sp'));
+  const sw = head.appendChild(el('div', 'sw'));
+  for (const [v, t] of [['days', '30 days'], ['h48', '48 hours']]) {
+    const b = sw.appendChild(el('button', 'chip', t)); b.setAttribute('aria-pressed', v === view); b.onclick = () => card(host, v);
+  }
+  head.append(el('span', 'dot'));
+
+  const total = add(bars, 'usd'), tok = add(bars, 'tok'), dl = p.appendChild(el('dl', 'sum'));
+  const peak = bars.reduce((a, b) => b.usd > a.usd ? b : a);
+  const cell = (k, v, s) => { const d = dl.appendChild(el('div')); d.append(el('dt', '', k)); const dd = d.appendChild(el('dd', '', v)); if (s) dd.append(' ', el('small', '', s)); };
+  cell(view === 'days' ? '30 days' : view === 'h48' ? '48 hours' : 'this day', usd(total));
+  if (view === 'days') { cell('today', usd(days.at(-1).usd)); cell('a day, on average', usd(total / 30)); }
+  else { cell('most in an hour', usd(peak.usd)); cell('hours with work', String(bars.filter(x => x.usd).length)); }
+  cell('no price', tok ? tok.toFixed(1) + 'M' : '0', 'tokens');
+
+  const step = [.5, 1, 2, 5, 10, 20, 50].find(s => peak.usd / s <= 4) || 100, max = Math.ceil(peak.usd / step) * step;
+  const plot = p.appendChild(el('div', 'plot'));
+  for (let v = 0; v <= max; v += step) { const g = plot.appendChild(el('div', 'gl' + (v ? '' : ' base'))); g.style.bottom = v / max * 100 + '%'; g.append(el('span', '', '$' + (step < 1 ? v.toFixed(1) : v))); }
+  const cols = plot.appendChild(el('div', 'cols')); let tip;
+  bars.forEach((x, i) => {
+    const c = cols.appendChild(el('button', 'col')); c.setAttribute('aria-label', `${name(x)}: ${usd(x.usd)}`); c.tabIndex = -1;
+    const b = c.appendChild(el('i')); b.style.height = x.usd ? `max(2px, ${x.usd / max * 100}%)` : 0;
+    if (x === peak) { const t = c.appendChild(el('b', '', usd(x.usd))); t.style.bottom = x.usd / max * 100 + '%'; }
+    c.onclick = () => pick(i);
+    c.onpointerenter = e => { if (e.pointerType !== 'mouse') return; tip = plot.appendChild(el('div', 'tip', `${name(x)} · ${usd(x.usd)}${x.tok ? ` · ${x.tok.toFixed(1)}M tokens without a price` : ''}`)); tip.style.left = Math.min(Math.max((i + .5) / bars.length * 100, 16), 84) + '%'; };
+    c.onpointerleave = () => tip && tip.remove();
+    c.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); pick(i + d, true); } };
+  });
+  const axis = p.appendChild(el('div', 'axis')); axis.ariaHidden = true;
+  bars.forEach((x, i) => {
+    const s = axis.appendChild(el('span')), h = x.at.getUTCHours();
+    if (view === 'days') { if (x.at.getUTCDay() === 1) s.append(el('em', '', `${x.at.getUTCDate()} ${M[x.at.getUTCMonth()]}`)); return; }
+    if (h % 6) return;
+    const day = view === 'h48' && !h, e = s.appendChild(el('em', day ? 'on' : view === 'h48' && h !== 12 ? 'minor' : '', day ? D[x.at.getUTCDay()] : hh(x.at)));
+    if (day) e.append(el('span', 'date', ` ${x.at.getUTCDate()} ${M[x.at.getUTCMonth()]}`)); // on a phone only the weekday
+  });
+  const lane = p.appendChild(el('div', 'lane')); 
+  const lab = el('b', 'lab', 'no price'); lab.style.fontWeight = 400; bars.forEach(x => { const s = lane.appendChild(el('span')); if (x.tok) s.append(el('i')); }); lane.append(lab);
+
+  const box = p.appendChild(el('div', 'pick')); box.setAttribute('aria-live', 'polite');
+  function pick(i, focus) {
+    if (i < 0 || i >= bars.length) return; at = i;
+    [...cols.children].forEach((c, j) => { c.setAttribute('aria-pressed', j === i); c.tabIndex = j === i ? 0 : -1; }); if (focus) cols.children[i].focus();
+    const x = bars[i], list = split(x, i); box.replaceChildren(); const h = box.appendChild(el('div', 'ph'));
+    const st = h.appendChild(el('span', 'step')); for (const [g, d, l] of [['‹', -1, 'Earlier'], ['›', 1, 'Later']]) { const b = st.appendChild(el('button', 'chip', g)); b.setAttribute('aria-label', l); b.onclick = () => pick(at + d); }
+    h.append(el('span', '', name(x)), el('span', 'amt', usd(x.usd)), el('span', 'dim', x.later ? 'not yet' : list.length ? `${list.length} task${list.length > 1 ? 's' : ''}` : 'no agent work'));
+    if (x.tok) h.append(el('span', 'dim', `+ ${x.tok.toFixed(1)}M tokens without a price`));
+    h.append(el('span', 'sp'));
+    if (view === 'days' && x.usd) { const b = h.appendChild(el('button', 'chip', 'open hours ›')); b.onclick = () => card(host, 'day', x.k); }
+    for (const [k, t, v] of list) { const r = box.appendChild(el('div', 'row')), a = el('a', '', k); a.href = '#'; r.append(a, el('span', 't', t), el('span', 'n', usd(v)), el('span', 'n dim share', Math.round(v / x.usd * 100) + '%')); }
+  }
+  pick(at);
+}
+document.querySelectorAll('[data-card]').forEach(h => card(h, h.dataset.card, '2026-12-17'));
+</script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+package views
+
+import (
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/shared/views/components"
+	"net/url"
+)
+
+// KeyChoicePage asks which tenant a task key means, when it exists in several
+// of the person's tenants. Each row is a form post, so the choice (and the
+// tenant switch it causes) is never a plain link a page could trigger.
+templ KeyChoicePage(d KeyChoice) {
+	@layouts.Dashboard(d.Key) {
+		<section class="t-panel max-w-5xl" id="key-choice" aria-labelledby="key-choice-h">
+			<div class="t-h">
+				<h1 id="key-choice-h">{ d.Key } is in more than one tenant</h1>
+				@components.HelpButton("help-key-choice", "this choice")
+			</div>
+			<ul class="t-list">
+				for _, r := range d.Rows {
+					<li>
+						<form method="post" action={ templ.SafeURL("/t/" + url.PathEscape(d.Key) + "/open") } hx-boost="false" class="flex flex-wrap items-center gap-2 px-3 py-2">
+							<input type="hidden" name="tenant" value={ r.TenantID }/>
+							if r.TenantID == d.Current {
+								<span class="t-chip t-s-ink max-w-[14rem] truncate" title="You are working in this tenant now">{ r.TenantName }</span>
+							} else {
+								<span class="t-chip t-s-out max-w-[14rem] truncate">{ r.TenantName }</span>
+							}
+							<span class="min-w-0 flex-1 [overflow-wrap:anywhere]">{ r.Title }</span>
+							<button type="submit" class="t-btn t-btn-pri max-md:min-h-[44px]" aria-label={ "Open " + d.Key + " in " + r.TenantName }>Open</button>
+						</form>
+					</li>
+				}
+			</ul>
+		</section>
+		<p class="t-note"><b>Note</b> The same key was given out in each of these tenants. Opening one makes that tenant the one you work in; the filled chip is the one you are in now.</p>
+		@components.HelpSheet("help-key-choice", "A key in several tenants") {
+			<p>Every tenant numbers its own projects, so two of your tenants can both have a project with the key <b>{ d.Key }</b>. A link like <code>/t/{ d.Key }</code> does not say which one it means.</p>
+			<p><b>Open</b> switches you to that tenant, the same way the tenant chips in the header do, and shows the task. You can only choose among tenants you belong to.</p>
+			<p>What it does not do: it moves nothing, and it never lists tenants you are not a member of. A link whose key exists only in a tenant you do not belong to is a plain "not found".</p>
+		}
+	}
+}
+
+// KeyConfirmPage asks before a link switches tenant: the task is in another of
+// the person's tenants, and opening it makes that tenant the one they work in.
+// The button is a POST, so a link alone (a prefetch, an embedded image) never
+// changes the session.
+templ KeyConfirmPage(d KeyChoice) {
+	@layouts.Dashboard(d.Key) {
+		<section class="t-panel max-w-5xl" id="key-confirm" aria-labelledby="key-confirm-h">
+			<div class="t-h">
+				<h1 id="key-confirm-h">{ d.Key } is in another tenant</h1>
+				@components.HelpButton("help-key-confirm", "this question")
+			</div>
+			for _, r := range d.Rows {
+				<form method="post" action={ templ.SafeURL("/t/" + url.PathEscape(d.Key) + "/open") } hx-boost="false" class="flex flex-wrap items-center gap-2 px-3 py-2">
+					<input type="hidden" name="tenant" value={ r.TenantID }/>
+					<span>This task is in</span>
+					<span class="t-chip t-s-out max-w-[14rem] truncate">{ r.TenantName }</span>
+					<span class="min-w-0 flex-1 [overflow-wrap:anywhere]">{ r.Title }</span>
+					<button type="submit" class="t-btn t-btn-pri max-md:min-h-[44px]" aria-label={ "Switch to " + r.TenantName + " and open " + d.Key }>Switch and open</button>
+				</form>
+			}
+		</section>
+		<p class="t-note"><b>Note</b> Opening it makes that tenant the one you work in, like the tenant chips in the header. Nothing was changed by following the link.</p>
+		@components.HelpSheet("help-key-confirm", "Open a task in another tenant") {
+			<p>The key <b>{ d.Key }</b> names a task in another of your tenants, not the one you are working in.</p>
+			<p><b>Switch and open</b> makes that tenant the one you work in, the same way the tenant chips in the header do, and shows the task. Following the link alone changes nothing: you stay where you are until you press the button.</p>
+			<p>It never lists tenants you are not a member of: a link to a key only they have is a plain "not found".</p>
+		}
+	}
+}

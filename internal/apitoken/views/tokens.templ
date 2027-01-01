@@ -1,0 +1,294 @@
+package views
+
+import (
+	"iamhero.dev/internal/shared/views/components"
+	"fmt"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/apitoken/model"
+	"iamhero.dev/internal/live"
+	"iamhero.dev/pkg/utc"
+)
+
+// TokensPage lists the user's API tokens and offers a create form.
+templ TokensPage(data TokensPageData) {
+	@layouts.Dashboard("API tokens") {
+		<div class="max-w-[880px]">
+			@components.AccessBackLink()
+			<div id="tokens-panel" data-keep-focus data-keep-choices data-focus-fallback="tokens-h">
+				@TokensPanel(data)
+			</div>
+		</div>
+	}
+}
+
+// TokensPanel is the swappable part of the page: new-token notice, the
+// token list and the create form.
+templ TokensPanel(data TokensPageData) {
+	if data.NewToken != "" {
+		<div class="t-panel t-process mb-3" role="status">
+			<div class="t-h"><b>New token</b><span class="t-chip t-s-amber">SHOWN ONCE</span></div>
+			<code class="t-raw block select-all text-[12px]" data-testid="new-token">{ data.NewToken }</code>
+			<p class="px-3 pb-2 text-muted-foreground">copy it now — it will not be shown again</p>
+		</div>
+	}
+	// Outside the live list: a refresh would take it away.
+	@tokensNotice(data.Notice)
+	<section class="t-panel" aria-labelledby="tokens-h" { components.LiveList("tokens-list", "tokens-h", tokensURL(&data), live.ListTokens)... }>
+		// Wraps on a phone: title, counts and "Revoke unused" do not fit one 390px line.
+		<div class="t-h flex-wrap py-1 sm:flex-nowrap sm:py-0">
+			<h1 id="tokens-h" tabindex="-1">API tokens</h1>
+			<span class="text-muted-foreground tabular-nums">{ fmt.Sprint(len(data.Tokens)) } active</span>
+			@components.FreshDot("tokens", "#tokens-list")
+			if data.ShowRevoked && data.RevokedCount > 0 {
+				<a id="tokens-revoked" href="/settings/tokens" class="underline text-muted-foreground inline-flex items-center min-h-11 md:min-h-0">hide revoked</a>
+			} else if data.RevokedCount > 0 {
+				<a id="tokens-revoked" href="/settings/tokens?revoked=1" class="underline text-muted-foreground inline-flex items-center min-h-11 md:min-h-0">revoked ({ fmt.Sprint(data.RevokedCount) })</a>
+			}
+			if n := StaleCount(data.Tokens); n > 0 {
+				<form hx-post="/settings/tokens/revoke-stale" hx-target="#tokens-panel" hx-swap="innerHTML" hx-disabled-elt="find button" hx-confirm={ fmt.Sprintf("Revoke %d token(s) nobody used for 30 days? Anything still using them stops working.", n) }>
+					@components.Button(components.ButtonProps{Kind: components.KindDanger, Size: components.SizeSM, Type: "submit"}) {
+						Revoke unused ({ fmt.Sprint(n) })
+					}
+				</form>
+			}
+			<span class="hidden sm:inline text-muted-foreground truncate">· for scripts and agents: /api/v1 and /mcp, header Authorization: Bearer …</span>
+		</div>
+		if len(data.Tokens) == 0 && len(data.Revoked) == 0 {
+			<p class="t-empty"><span title="MCP clients that sign in with OAuth get one automatically">no tokens yet</span></p>
+		} else {
+			<ul class="t-list">
+				for _, t := range data.Tokens {
+					@tokenRow(t)
+				}
+				for _, t := range data.Revoked {
+					@tokenRow(t)
+				}
+			</ul>
+		}
+	</section>
+	if data.MemberNotice != "" {
+		<div class="mt-3">
+			@tokensNotice(data.MemberNotice)
+		</div>
+	}
+	// Always there, so that a member's first key shows too.
+	<div { components.LiveList("member-keys-list", "member-keys-h", tokensURL(&data), live.ListTokens)... }>
+		if len(data.MemberKeys) > 0 {
+			<section class="t-panel mt-3" aria-labelledby="member-keys-h">
+				<div class="t-h">
+					<h2 id="member-keys-h" tabindex="-1">Members' keys</h2>
+					<span class="text-muted-foreground tabular-nums">{ fmt.Sprint(len(data.MemberKeys)) } active</span>
+					<span class="flex-1"></span>
+					@components.FreshDot("member-keys", "#member-keys-list")
+					@components.HelpButton("help-member-keys", "the members' keys")
+				</div>
+				<ul class="t-list">
+					for _, k := range data.MemberKeys {
+						@memberKeyRow(k)
+					}
+				</ul>
+			</section>
+			<p class="t-note"><b>Note</b> Keys other members made to this tenant. You see them because you own it, and can revoke one; its name and value stay the member's own. The key id is what the task activity shows next to the key's work.</p>
+		}
+	</div>
+	@memberKeysHelp()
+	@keyRolesHelp()
+	// Creating a token is its own panel, so the list above reads as "what
+	// exists" and this one as "make a new one".
+	<section class="t-panel mt-3" aria-labelledby="new-token-h">
+		<div class="t-h">
+			<h2 id="new-token-h">Create a token</h2>
+			<span class="hidden sm:inline text-muted-foreground truncate">· the value is shown once, right after you create it</span>
+			<span class="flex-1"></span>
+			@components.HelpButton("help-key-roles", "the roles of a key")
+		</div>
+		<form hx-post="/settings/tokens" hx-target="#tokens-panel" hx-swap="innerHTML" hx-sync="this:drop" class="group" data-focus-error data-say-unsent>
+			<div class="t-kv">
+				<label for="token-name">name</label>
+				<input id="token-name" name="name" type="text" required maxlength="100" placeholder="e.g. backup script"/>
+				<span class="t-kv-l t-kv-top" id="role-l">role</span>
+				<span class="flex-col !items-start py-1" role="radiogroup" aria-labelledby="role-l">
+					@roleChoice("", "no role", "choose the access yourself", true)
+					for _, r := range model.KeyRoles {
+						if len(r.Scopes) > 0 {
+							@roleChoice(r.ID, r.Name, "speaks for "+r.Advocate, false)
+						}
+					}
+				</span>
+				<span class="t-kv-l !hidden group-has-[#token-role-none:checked]:!flex" id="scopes-l">access</span>
+				<span class="gap-4 flex-wrap !hidden group-has-[#token-role-none:checked]:!flex" role="group" aria-labelledby="scopes-l">
+					<label class="flex items-center gap-2 min-h-11 md:min-h-8"><input type="checkbox" name="scopes" value="tasks:read" checked class="h-4 w-4 accent-primary"/> read</label>
+					<label class="flex items-center gap-2 min-h-11 md:min-h-8"><input type="checkbox" name="scopes" value="tasks:write" checked class="h-4 w-4 accent-primary"/> change</label>
+					<label class="flex items-center gap-2 min-h-11 md:min-h-8"><input type="checkbox" name="scopes" value="releases:write" aria-describedby="releases-note" class="h-4 w-4 shrink-0 accent-primary"/> <span>decide releases <span class="text-muted-foreground whitespace-nowrap">(deploy script only)</span></span></label>
+				</span>
+				<span class="t-kv-l" id="actor-l">used by</span>
+				<span class="gap-4 flex-wrap" role="radiogroup" aria-labelledby="actor-l">
+					<label class="flex items-center gap-2 min-h-11 md:min-h-8"><input type="radio" name="actorType" value="agent" checked class="h-4 w-4 accent-primary"/> an AI agent</label>
+					<label class="flex items-center gap-2 min-h-11 md:min-h-8"><input type="radio" name="actorType" value="user" class="h-4 w-4 accent-primary"/> me (script)</label>
+				</span>
+				if len(data.Areas) > 0 {
+					<span class="t-kv-l" id="areas-l">areas</span>
+					<span class="t-area-pick flex gap-x-4 flex-wrap" role="group" aria-labelledby="areas-l">
+						<label class="flex items-center gap-2 min-h-11 md:min-h-8"><input type="radio" name="areaMode" value="all" checked class="h-4 w-4 accent-primary"/> all</label>
+						<label class="flex items-center gap-2 min-h-11 md:min-h-8"><input type="radio" name="areaMode" value="only" class="h-4 w-4 accent-primary"/> only:</label>
+						for _, a := range data.Areas {
+							<label class="flex items-center gap-2 min-h-11 md:min-h-8"><input type="checkbox" name="areas" value={ a } class="h-4 w-4 accent-primary"/> { a }</label>
+						}
+					</span>
+				}
+			</div>
+			<div class="flex justify-end px-3 py-2 border-t border-border">
+				@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+					Create token
+				}
+			</div>
+		</form>
+	</section>
+	<p class="t-note" id="releases-note"><b>Note</b> "Decide releases" is for the Release card of a project: the token may approve a commit without a review, end a hold, set the required checks and record which commit is on production. It deploys nothing by itself. Without it an agent can still hold a commit and ask what may ship. Give it only to your deploy script, as "me (script)", or with the role Project manager to the session that manages the project: any agent that can read the token can use it.</p>
+	if len(data.Areas) > 0 {
+		<p class="t-note"><b>Note</b> A token limited to areas sees and changes only projects in those areas. It can add to the inbox but not read it. Even with "decide releases" it cannot approve a commit, end a hold or set the checks.</p>
+	}
+}
+
+// roleChoice is a radio of the create form; id "" stands for no role.
+templ roleChoice(id, name, about string, checked bool) {
+	{{ dom := id }}
+	if id == "" {
+		{{ dom = "none" }}
+	}
+	<label class="flex items-center gap-2 min-h-11 md:min-h-8"><input id={ "token-role-" + dom } type="radio" name="role" value={ id } checked?={ checked } class="h-4 w-4 shrink-0 accent-primary"/> <span>{ name } <span class="text-muted-foreground">· { about }</span></span></label>
+}
+
+templ roleChip(id string) {
+	if name := model.RoleName(id); name != "" {
+		<span class="t-chip t-c-blue" title="the role of this key">{ name }</span>
+	}
+}
+
+templ keyRolesHelp() {
+	@components.HelpSheet("help-key-roles", "Roles of a key") {
+		<p>Every goal needs somebody who speaks for it. A role gives a key the rights for one of them and leaves out the rights that must not be in the same hand: who does a task does not review it, who spends does not set the limit, who manages the process takes no tasks.</p>
+		<ul class="grid gap-2">
+			for _, r := range model.KeyRoles {
+				<li>
+					<b>{ r.Name }</b>: speaks for { r.Advocate }. Held by { r.Who }. May { r.May }.
+					if r.Never != "" {
+						Never: { r.Never }.
+					}
+					if len(r.Scopes) == 0 {
+						No key can have this role.
+					}
+				</li>
+			}
+		</ul>
+		<p><b>No role</b>: you choose the access. "Change" then includes taking, handing out and reviewing tasks, as on every key made before roles. A key cannot get another role later: make a new one and revoke the old one.</p>
+		<p><b>What it does not do.</b> A role limits one key, not the computer: an agent that can also read another key has the rights of both. Runs that iamhero starts get their role by themselves: executor, dispatcher or technical lead.</p>
+	}
+}
+
+templ tokensNotice(text string) {
+	if text != "" {
+		// Takes the focus after the swap: the button that had it is gone.
+		<p class="t-panel px-3 py-2 mb-3" role="status" tabindex="-1" autofocus>{ text }</p>
+	}
+}
+
+templ tokenRow(t *model.Token) {
+	<li id={ "token-" + t.ID.Hex() } class={ "t-wh", templ.KV("opacity-60", t.RevokedAt != nil) }>
+		<div class="min-w-0">
+			<p class="min-w-0 [overflow-wrap:anywhere]">
+				<b class={ templ.KV("line-through", t.RevokedAt != nil) }>{ t.Name }</b>
+				<code class="text-muted-foreground"> { t.Prefix }…</code>
+				// The key id is what the task activity shows next to an agent's name ("· key 3f9a1c"), so a line there can be traced to this row.
+				<span class="text-muted-foreground">&nbsp;· </span><code class="text-muted-foreground whitespace-nowrap" title="shown in task activity next to this token's name">key { t.KeyID() }</code>
+			</p>
+			<p class="flex flex-wrap gap-1 items-center mt-0.5">
+				@roleChip(t.Role)
+				for _, sc := range t.Scopes {
+					<span class={ "t-chip", templ.KV("t-c-gray", !decides(sc)), templ.KV("t-s-amber", decides(sc)) }>{ sc }</span>
+				}
+				<span class={ "t-chip", templ.KV("t-c-teal", t.ActorType == "agent"), templ.KV("t-s-out", t.ActorType != "agent") }>{ t.ActorType }</span>
+				for _, ar := range t.Areas {
+					<span class="t-chip t-c-blue" title="limited to this area">{ ar }</span>
+				}
+				if IsStale(t, utc.Now()) {
+					<span class="t-chip t-s-amber" title="not used for 30 days">STALE</span>
+				}
+				<span class="text-muted-foreground tabular-nums">
+					· created { Age(t.CreatedAt) } · last used
+					if t.LastUsedAt != nil {
+						{ t.LastUsedAt.UTC().Format("2006-01-02 15:04") } UTC
+						if t.LastUsedIP != "" {
+							from { t.LastUsedIP }
+						}
+					} else {
+						never
+					}
+					if e := Expiry(t); e != "" {
+						· { e }
+					}
+				</span>
+			</p>
+		</div>
+		<div class="t-wh-act">
+			if t.RevokedAt != nil {
+				<span class="t-chip t-c-gray">REVOKED</span>
+			} else {
+				@components.Button(components.ButtonProps{Kind: components.KindDanger, Attrs: templ.Attributes{"hx-delete": "/settings/tokens/" + t.ID.Hex(), "hx-target": "#tokens-panel", "hx-swap": "innerHTML", "hx-confirm": "Revoke this token? Anything using it stops working.", "id": "token-del-" + t.ID.Hex(), "data-focus-next": "tokens-h", "aria-label": "Revoke token " + t.Name}}) {
+					Revoke
+				}
+			}
+		</div>
+	</li>
+}
+
+templ memberKeyRow(k MemberKeyRow) {
+	<li class="t-wh">
+		<div class="min-w-0">
+			<p class="min-w-0 [overflow-wrap:anywhere]">
+				<b>{ k.Member }</b>
+				<span class="text-muted-foreground">&nbsp;· </span><code class="text-muted-foreground whitespace-nowrap">key { k.KeyID }</code>
+			</p>
+			<p class="flex flex-wrap gap-1 items-center mt-0.5">
+				@roleChip(k.Role)
+				for _, sc := range k.Scopes {
+					<span class={ "t-chip", templ.KV("t-c-gray", !decides(sc)), templ.KV("t-s-amber", decides(sc)) }>{ sc }</span>
+				}
+				<span class={ "t-chip", templ.KV("t-c-teal", k.ActorType == "agent"), templ.KV("t-s-out", k.ActorType != "agent") }>{ k.ActorType }</span>
+				if k.Computer {
+					<span class="t-chip t-s-out" title="made by iamhero login on a machine">computer</span>
+				}
+				for _, ar := range k.Areas {
+					<span class="t-chip t-c-blue" title="limited to this area">{ ar }</span>
+				}
+				<span class="text-muted-foreground tabular-nums">
+					· created { Age(k.CreatedAt) } · last used
+					if k.LastUsedAt != nil {
+						{ Age(*k.LastUsedAt) }
+					} else {
+						never
+					}
+				</span>
+			</p>
+		</div>
+		<div class="t-wh-act">
+			@components.Button(components.ButtonProps{Kind: components.KindDanger, Attrs: templ.Attributes{"hx-delete": "/settings/tokens/members/" + k.ID.Hex(), "hx-target": "#tokens-panel", "hx-swap": "innerHTML", "hx-confirm": k.Confirm(), "id": "key-del-" + k.ID.Hex(), "data-focus-next": "member-keys-h tokens-h", "aria-label": "Revoke key " + k.KeyID + " of " + k.Member}}) {
+				Revoke
+			}
+		</div>
+	</li>
+}
+
+templ memberKeysHelp() {
+	@components.HelpSheet("help-member-keys", "Members' keys") {
+		<p>The active keys other members made to this tenant. Only you, its owner, see this list, so you can cut off a key that leaked or is no longer needed. Your own keys are in the list above.</p>
+		<ul class="grid gap-1">
+			<li><b>the row</b>: whose key it is, its key id, what it may do (<b>tasks:read</b> reads, <b>tasks:write</b> changes, <b>releases:write</b>, "decide releases" in the form, decides what may go to production; <b>orchestrator:manage</b> changes the settings of an orchestrator) or the role it was made for, the areas it is limited to, and the days it was made and last used. "former member" is somebody who left the tenant.</li>
+			<li><b>key id</b>: the same id stands next to the key's work in the task activity, so you can tell which key did what.</li>
+			<li><b>agent</b> or <b>user</b>: whether its work is shown as an AI agent's or as the person's own. <b>computer</b>: the key a machine got from iamhero login.</li>
+			<li><b>Revoke</b>: asks first, then the key stops working at once and cannot be turned back on. Whatever used it loses access to this tenant. Tasks and comments made with it stay.</li>
+		</ul>
+		<p><b>What it does not do.</b> Revoke does not remove the member from the tenant or touch their other keys, and they can make a new key. A computer's runner is paired separately and keeps working. You never see a key's name or value: they stay the member's own. "Revoke unused", when the list of your own keys shows it, is only about those.</p>
+	}
+}

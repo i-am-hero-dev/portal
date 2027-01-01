@@ -1,0 +1,10 @@
+page_upload_url
+
+Get a one-time link to publish an interactive HTML page to a task: a gallery to choose from, a list of lines with answer fields. The page is ONE self-contained .html file (UTF-8, max 15 MB, images and fonts inlined as data: URLs). It is untrusted code and runs in a sandbox on another domain: no network requests, no external scripts, images or fonts, no forms, no eval, no cookies or storage, no top-level navigation. The owner opens it from the task page; to collect answers give inputs a data-field id and add the bridge snippet from guide topic pages, then read them with get_page_answers. Anyone who has the returned url can read the page: never put secrets in it. Upload with plain HTTP, never through MCP: the answer has either prepare_url (follow "how") or upload_url (one multipart request). The finished upload returns page_id, url and version. To fix a page you already published, pass its page_id: the upload replaces the content, the page_id and url stay the same (no new page, no new address), and answers of fields still in the new file are kept. The link works once and expires in 10 minutes. A task holds at most 20 pages, and pages plus files must fit the plan storage cap.
+
+input {"additionalProperties":false,"required":["task_key"],"type":"object"}
+input.page_id {"description":"replace this page of the task instead of publishing a new one: same page_id and url, new content, version goes up by one (page_id from get_task pages)","type":"string"}
+input.task_key {"description":"task key such as HERO-12; the page is published to that task","type":"string"}
+input.title {"description":"short title shown on the task page (max 120 characters); defaults to the file name, or keeps the page's title when page_id is given","type":"string"}
+
+output as attachment_upload_url

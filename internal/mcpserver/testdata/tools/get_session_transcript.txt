@@ -1,0 +1,27 @@
+get_session_transcript
+
+Read a session's transcript: the person's prompts, the agent's answers and tool calls with their parameters (tool output is not recorded; secrets are redacted). With task_key only the turns made while the session worked on that task. Long text is cut to 2000 characters. Page with next_offset. Example: {"session_id":"...","task_key":"HERO-12","limit":30}.
+
+annotations {"idempotentHint":false,"readOnlyHint":true}
+
+input {"additionalProperties":false,"required":["session_id"],"type":"object"}
+input.limit {"description":"turns per page, default 30, max 100","type":"integer"}
+input.offset {"description":"index of the first turn, from next_offset of the previous page","type":"integer"}
+input.session_id {"description":"session id from list_task_sessions","type":"string"}
+input.task_key {"description":"only the turns made while the session worked on this task; omit for the whole session","type":"string"}
+
+output {"additionalProperties":true,"required":["session_id","total","offset","turns"],"type":"object"}
+output.next_offset {"type":"integer"}
+output.offset {"type":"integer"}
+output.session_id {"type":"string"}
+output.total {"type":"integer"}
+output.turns {"type":["null","array"]}
+output.turns[] {"additionalProperties":true,"required":["at","role"],"type":"object"}
+output.turns[].at {"type":"string"}
+output.turns[].error {"type":"boolean"}
+output.turns[].input {"description":"tool call parameters as JSON","type":"string"}
+output.turns[].role {"description":"user, assistant or tool","type":"string"}
+output.turns[].subagent {"type":"boolean"}
+output.turns[].text {"type":"string"}
+output.turns[].text_truncated {"type":"boolean"}
+output.turns[].tool {"type":"string"}

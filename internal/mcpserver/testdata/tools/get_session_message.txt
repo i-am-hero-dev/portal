@@ -1,0 +1,23 @@
+get_session_message
+
+Check a message you sent with send_session_message: state (queued, leased, delivered, seen = the session's model has it, uncertain), via (runner/channel), times, and the answers that came back to you (only when you sent it with from_session_id). Example: {"message_id":"6b22f5c6240000000000c5a6"}.
+
+annotations {"idempotentHint":false,"readOnlyHint":true}
+
+input {"additionalProperties":false,"required":["message_id"],"type":"object"}
+input.message_id {"description":"the message_id send_session_message returned","type":"string"}
+
+output {"additionalProperties":true,"required":["message_id","session_id","state","created_at","answers"],"type":"object"}
+output.answers {"type":["null","array"]}
+output.answers[] {"additionalProperties":true,"required":["message_id","from_session","at","text"],"type":"object"}
+output.answers[].at {"type":"string"}
+output.answers[].from_session {"type":"string"}
+output.answers[].message_id {"type":"string"}
+output.answers[].text {"type":"string"}
+output.created_at {"type":"string"}
+output.delivered_at {"type":"string"}
+output.message_id {"type":"string"}
+output.seen_at {"type":"string"}
+output.session_id {"type":"string"}
+output.state {"description":"queued (stays so for a message to an orchestrator), leased, delivered, seen, uncertain, or expired (not handed over within an hour; it never will be, send it to another session)","type":"string"}
+output.via {"description":"runner or channel","type":"string"}

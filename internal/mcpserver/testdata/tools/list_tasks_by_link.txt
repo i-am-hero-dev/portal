@@ -1,0 +1,10 @@
+list_tasks_by_link
+
+List the tasks (open and done, newest first, max 200) that have the same link, for example every task from one meeting transcript or one repo. URLs are compared normalised: scheme and host case, trailing slash, #fragment and utm_* parameters are ignored, and an obsidian:// link is identified by its vault and file. Only tasks you may see are listed. Example: {"url":"obsidian://open?vault=notes&file=meetings%2F2026-11-26"}.
+
+annotations {"idempotentHint":false,"readOnlyHint":true}
+
+input {"additionalProperties":false,"required":["url"],"type":"object"}
+input.url {"description":"a link URL (https, http or obsidian), as stored on a task's links","type":"string"}
+
+output as list_tasks

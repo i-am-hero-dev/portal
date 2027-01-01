@@ -1,0 +1,27 @@
+package views
+
+import "fmt"
+
+import "iamhero.dev/internal/task/model"
+
+// qaFindings lists each finding that a person closes over, with the fields that send them back:
+// the confirmation covers exactly this list. A click in it keeps focus in the
+// form, so Escape works; the list is one Tab stop and scrolls by the arrow keys.
+templ qaFindings(blockers, shown []model.QABlocker) {
+	if len(blockers) > 0 {
+		<div id="qa-findings" class="t-confirm-msg basis-full" role="group" tabindex="-1" aria-label="QA findings closed over">
+			<p>{ qaHeading(blockers, shown) }</p>
+			<ul tabindex="0" class="max-h-64 overflow-y-auto [overflow-wrap:anywhere]">
+				for _, b := range newFirst(blockers, shown) {
+					<li class="mt-1">
+						if isNewFinding(b, shown) {
+							<strong>new</strong>
+						}
+						{ fmt.Sprintf("round %d: %s", b.Round, b.Key) }
+						<input type="hidden" name="qa" value={ fmt.Sprintf("%d:%s", b.Round, b.Key) }/>
+					</li>
+				}
+			</ul>
+		</div>
+	}
+}

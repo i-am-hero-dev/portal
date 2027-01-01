@@ -1,0 +1,9 @@
+leave_room
+
+Stop being a member of a room: no notifications from it and it is no longer listed by room_unread, also when your activity would keep you in. join_room undoes it. A session also leaves every room when it ends. Example: {"room":"#HERO","from_session_id":"<your id>"}.
+
+input {"additionalProperties":false,"required":["room","from_session_id"],"type":"object"}
+input.from_session_id {"description":"your own session id","type":"string"}
+input.room {"description":"#PROJECT_KEY or #TASK_KEY","type":"string"}
+
+output as join_room

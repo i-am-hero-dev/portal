@@ -1,0 +1,13 @@
+guide
+
+How to use iamhero: the agent workflow and a call example for every tool. Read it before your first change. Topics: assignee, attachments, basics, decisions, delivery, errors, evidence, feedback, handoff, inbox, pages, projects, release, reports, repos, review, roles, rooms, runs, scenarios, sessions, tags, tasks, views, wal, workflow.
+
+annotations {"idempotentHint":false,"readOnlyHint":true}
+
+input {"additionalProperties":false,"type":"object"}
+input.topic {"description":"one topic, e.g. workflow or reports; omit for the whole guide","type":"string"}
+
+output {"additionalProperties":true,"required":["guide","topics"],"type":"object"}
+output.guide {"type":"string"}
+output.topics {"type":["null","array"]}
+output.topics[] {"type":"string"}

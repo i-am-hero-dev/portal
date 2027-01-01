@@ -1,0 +1,23 @@
+search_tasks
+
+Find tasks by words, best match first. Returns key, title, status and a short snippet (max 20 hits); open one with get_task. Open tasks only unless include_done. Matches by meaning are ranked in the background: semantic "pending" means calling again in a few seconds adds them. Example: {"query":"semantic search","project_key":"HERO"}.
+
+annotations {"idempotentHint":false,"readOnlyHint":true}
+
+input {"additionalProperties":false,"required":["query"],"type":"object"}
+input.include_done {"description":"also search done and cancelled tasks","type":"boolean"}
+input.limit {"description":"max results, default 10, max 20","type":"integer"}
+input.project_key {"description":"only this project, e.g. HERO","type":"string"}
+input.query {"description":"words to find in key, title, tags and description; Ukrainian word forms match (пошуку finds пошук)","type":"string"}
+
+output {"additionalProperties":true,"required":["query","hits"],"type":"object"}
+output.hits {"type":["null","array"]}
+output.hits[] {"additionalProperties":true,"required":["key","project_key","title","status","score"],"type":"object"}
+output.hits[].key {"type":"string"}
+output.hits[].project_key {"type":"string"}
+output.hits[].score {"type":"number"}
+output.hits[].snippet {"type":"string"}
+output.hits[].status {"type":"string"}
+output.hits[].title {"type":"string"}
+output.query {"type":"string"}
+output.semantic {"type":"string"}

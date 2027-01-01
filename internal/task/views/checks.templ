@@ -1,0 +1,35 @@
+package views
+
+import (
+	"iamhero.dev/internal/shared/views/components"
+	"net/url"
+)
+
+// ChecksRow is the "checked by" row of the task header: the tasks that check this
+// one, each with when it is due or how it ended. They are tasks of their own,
+// so a finished task stays done while its check waits. None: the root stays,
+// hidden, so the row appears when a check is linked.
+templ ChecksRow(v *ChecksView) {
+	<div id="task-checks" class="t-src" hx-get={ v.URL() } hx-trigger={ v.triggers() } data-skip-while="gtd-changed|any|#task-checks dialog[open]" hx-swap="outerHTML" hidden?={ len(v.Rows) == 0 }>
+		if len(v.Rows) > 0 {
+			<span class="t-src-l self-start leading-[24px]">checked by</span>
+			<ul class="t-checks">
+				for _, r := range v.Rows {
+					<li>
+						<span class={ "t-chip", r.Class }>{ r.State }</span>
+						<a id={ "check-" + r.Key } href={ templ.SafeURL("/t/" + url.PathEscape(r.Key)) } hx-boost="false"><span class="t-key-link">{ r.Key }</span> { r.Title }</a>
+					</li>
+				}
+			</ul>
+			<span class="self-start">
+				@components.HelpButton("help-task-checks", "the checks")
+			</span>
+			@components.HelpSheet("help-task-checks", "Checks of this task") {
+				<p><b>What it is.</b> Tasks that look later whether this one really works, for example after a day of production logs. This task can be done while its check still waits.</p>
+				<p><b>check due</b>: the last day to look. <b>check overdue</b>: that day has passed and the check is still open. <b>check from</b>: it has no due date and waits for that day. <b>check open</b>: it has no date.</p>
+				<p><b>check done</b> says only that the check task was closed, not what it found: open it to read the result. <b>check someday</b> and <b>check cancelled</b>: nobody is going to look for now.</p>
+				<p><b>To add one</b>, open the task that does the checking, press + LINK in its Links, choose the kind <b>checks</b> and type the key of this task. To remove it, delete that link there.</p>
+			}
+		}
+	</div>
+}

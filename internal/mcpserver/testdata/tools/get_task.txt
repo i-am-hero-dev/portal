@@ -1,0 +1,15 @@
+get_task
+
+Get one task by key (HERO-12), by its web link (https://iamhero.dev/tasks/<id>) or bare internal id; every task_key field accepts the same forms. When you take a task, "view":"brief" gives only what you need to read. "view":"brief" takes no comment options (comments, comments_limit, comments_before, comments_by): ask for those in a call without view. Returns description, source (where it came from: meeting, quote, offset), links (what to read), tags, dependencies, claim, agent_activity (liveness of the session working on it, when hooks are installed) and spend (what its runs and its share of sessions cost, USD at API list prices; partial=true means some part has no price). With "comments":true also the newest comments (no claim needed). Example: {"task_key":"HERO-12"} or {"task_key":"HERO-12","comments":true,"comments_limit":5}.
+
+annotations {"idempotentHint":false,"readOnlyHint":true}
+
+input {"additionalProperties":false,"required":["task_key"],"type":"object"}
+input.comments {"description":"true: also return the newest comments (author, type, time, body)","type":"boolean"}
+input.comments_before {"description":"the comments older than the one with this id: pass the id of the last comment you got while comments_older is not 0","type":"string"}
+input.comments_by {"description":"people: only the comments that people wrote. Empty: all","type":"string"}
+input.comments_limit {"description":"how many newest comments, default 20, max 100","type":"integer"}
+input.task_key {"description":"task key such as HERO-12","type":"string"}
+input.view {"description":"brief: only what an agent that takes the task has to read (description, scenarios, open questions, the points of the newest review, the newest decisions, the spec review). Empty: the full task","type":"string"}
+
+output as add_link

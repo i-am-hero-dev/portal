@@ -1,0 +1,10 @@
+# How the checks of a pull request start. iamhero reads this file from the default
+# branch only.
+
+# iamhero puts this label on a pull request after the ok of a reviewer on its last
+# commit, and takes it off when a new commit is pushed.
+label: ci
+
+# The check that the label starts (.github/workflows/ci.yml). iamhero merges nothing
+# without it.
+check: build

@@ -1,0 +1,7 @@
+# The roles that a QA walk of a finished epic signs in as: a POST to login on
+# the throwaway app (docker-compose-ui.yaml). No secrets: both are demo accounts.
+roles:
+  - name: owner
+    login: /demo
+  - name: member
+    login: /demo?as=member

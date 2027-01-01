@@ -1,0 +1,40 @@
+package views
+
+import "iamhero.dev/internal/apps/assets/layouts"
+
+// TierRow is the "tier" row of the task header: the tier in force as a chip
+// plus a short state when it is not trusted for gating. It replaces the old
+// Tier card, which took a whole panel for something opened rarely. The link
+// opens the full panel: a modal on a wide screen (handlers.js upgrades the
+// click), the page /tasks/:id/tier on a phone. The row re-reads itself on the
+// task's live push and when the panel changed something. A task with no tier
+// keeps the (hidden) root, so the row can appear once a tier exists.
+templ TierRow(v *TaskBlockView) {
+	<div id="task-tier-row" class="t-src" hx-get={ v.RowURL() } hx-trigger={ taskTierTriggers(v) } data-skip-while="task-panel-tier task-changed tiers-changed|busy|#task-tier-row" hx-swap="outerHTML" hidden?={ !v.RowShown() }>
+		<span class="t-src-l">tier</span>
+		<a id="task-tier-link" href={ templ.SafeURL(v.URL()) } class="t-tier-link flex flex-wrap items-center gap-1 md:min-h-[24px]" hx-boost="false" data-tier-open="task-tier-dialog" aria-haspopup="dialog" title="Open the task tier: values, owner's pick, history">
+			@effectiveChips(v)
+			<span class="text-muted-foreground" aria-hidden="true">details ›</span>
+		</a>
+	</div>
+}
+
+// TierPage is the phone page of the panel (also what a desktop gets when the
+// link is opened in a new tab): the same panel, with a way back to the task.
+templ TierPage(v *TaskBlockView) {
+	@layouts.Dashboard(v.TaskKey + " tier") {
+		<nav aria-label="Breadcrumb" class="mb-2 text-muted-foreground">
+			<a href={ templ.SafeURL(v.TaskURL()) } class="inline-block py-2 md:py-1 hover:text-foreground">‹ { v.TaskKey }</a>
+			<span aria-hidden="true">›</span>
+			<span aria-current="page" class="text-foreground">tier</span>
+		</nav>
+		<div class="max-w-[880px]">
+			<p class="mb-2 [overflow-wrap:anywhere]"><b>{ v.Title }</b></p>
+			if v.Shown() {
+				@TaskBlock(v)
+			} else {
+				<p class="t-empty">No tier applies: this project has no confirmed repo and the task has no stored tier.</p>
+			}
+		</div>
+	}
+}

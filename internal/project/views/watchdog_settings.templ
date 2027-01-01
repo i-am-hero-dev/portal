@@ -1,0 +1,66 @@
+package views
+
+import (
+	"fmt"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// WatchdogSettingsPage is the page where the owner sets how long a session
+// holding a task of the project may stay silent before it is shown as
+// "probably stuck".
+templ WatchdogSettingsPage(v WatchdogSettingsView) {
+	@layouts.Dashboard(v.ProjectName + " - Session watchdog") {
+		<nav aria-label="Breadcrumb" class="mb-2 text-muted-foreground">
+			<a href="/projects" class="t-up">projects</a>
+			<span aria-hidden="true">›</span>
+			<a href={ templ.SafeURL("/projects/" + v.ProjectID) } class="t-up">{ v.ProjectName }</a>
+			<span aria-hidden="true">›</span>
+			<span aria-current="page" class="text-foreground">session watchdog</span>
+		</nav>
+		@WatchdogForm(v)
+		<p class="t-note max-w-[880px]"><b>Note</b> A session that holds a task of this project, is in the middle of a turn and sends no hook event for this long is shown as probably stuck (an estimate), and you get one notification.</p>
+	}
+}
+
+// WatchdogForm is the form panel; a failed save swaps it again with the error.
+templ WatchdogForm(v WatchdogSettingsView) {
+	<form id="watchdog-form" hx-post={ fmt.Sprintf("/projects/%s/settings/watchdog", v.ProjectID) } hx-target="#watchdog-form" hx-swap="outerHTML" class="t-panel max-w-[880px]" aria-labelledby="watchdog-h">
+		<div class="t-h">
+			<h1 id="watchdog-h">Session watchdog</h1>
+			<span class="flex-1"></span>
+			@components.HelpButton("help-watchdog", "the session watchdog")
+		</div>
+		@watchdogHelp()
+		if v.Error != "" {
+			<p class="t-form-error" role="alert">{ v.Error }</p>
+		}
+		<div class="t-sec">
+			<label class="t-label" for="stuck-after">minutes of silence</label>
+			<div class="flex flex-wrap items-center gap-2">
+				<input id="stuck-after" name="minutes" type="number" inputmode="numeric" min="5" max="240" step="1" value={ v.Minutes } placeholder="default 15" class="t-in w-28" aria-describedby="stuck-after-note"/>
+				@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+					Save
+				}
+				if v.Saved {
+					<span role="status" class="text-muted-foreground">Saved · { v.SavedAs() }</span>
+				}
+			</div>
+			<p id="stuck-after-note" class="text-muted-foreground mt-1">5 to 240. Empty means the default, 15.</p>
+		</div>
+	</form>
+}
+
+templ watchdogHelp() {
+	@components.HelpSheet("help-watchdog", "Session watchdog") {
+		<p>The watchdog looks at the hook events a session sends. It cannot see the process, so every state is an estimate.</p>
+		<ul class="grid gap-1">
+			<li><b>minutes of silence</b>: how long a session may hold a task of this project without any hook event before it shows as <b>probably stuck</b>. A long build or test run sends no events, so raise it for projects with slow steps.</li>
+			<li><b>waiting for you</b> is never stuck: the last event was a question to you or a notification, however long ago.</li>
+			<li><b>idle</b> means no task is held or the turn ended; <b>offline</b> means the session ended.</li>
+			<li>You get one notification per stall. The session's next event closes it; a later silence is a new one.</li>
+		</ul>
+		<p>Saving changes only the limit. It sends nothing to any session. On the Sessions page a stuck row has Nudge, Open task and Release task.</p>
+	}
+}

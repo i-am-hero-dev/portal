@@ -1,0 +1,19 @@
+room_members
+
+List the open sessions that listen to a room: session id, name, machine and why (held task, worked in repo, joined). Project room members: sessions that in the last 24 hours held a task of the project or worked in its repo or folder, plus the ones that joined. Task room members: the sessions that hold or are linked to the task, plus the ones that joined. Mention one in a line as @<first 8 or more characters of its session id>. Example: {"room":"#HERO-478"}.
+
+annotations {"idempotentHint":false,"readOnlyHint":true}
+
+input {"additionalProperties":false,"required":["room"],"type":"object"}
+input.room {"description":"#PROJECT_KEY or #TASK_KEY","type":"string"}
+
+output {"additionalProperties":true,"required":["room","members"],"type":"object"}
+output.members {"type":["null","array"]}
+output.members[] {"additionalProperties":true,"required":["session_id","why"],"type":"object"}
+output.members[].holds_task {"type":"boolean"}
+output.members[].machine {"type":"string"}
+output.members[].name {"type":"string"}
+output.members[].session_id {"description":"mention it in a line as @<first 8 or more characters>","type":"string"}
+output.members[].why {"description":"held task, worked in repo, joined","type":["null","array"]}
+output.members[].why[] {"type":"string"}
+output.room {"type":"string"}

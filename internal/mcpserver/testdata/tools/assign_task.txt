@@ -1,0 +1,31 @@
+assign_task
+
+Hand a task to a session: records the assignment and sends text to the session, in one call. Refused with the holder's name while the task is assigned or claimed; nothing is sent then. An orchestrator run is refused a task below critical while a step of a critical task has nobody; the error names both. Also refused for a session that does not work in the task's project (list_sessions with project_key shows those that do). Refused too when the work was handed over and an open question with owner_hands waits for the owner: its step goes to a session only after the answer; beside_owner_step is for other work on that task. When the message cannot be sent, nothing stays recorded, unless the session or a runner has it already: then the assignment stands. When the review of the task's text sent it back, the session gets only the step to settle that text (assignment.step settle_text): it does not claim the task, iamhero ends the step when the text changed and has it read again. The assignment ends when the task is claimed, with unassign_task, or after ttl_minutes. After it ran out or was refused, the task is refused while its message can still arrive: the error says until when; wait. Example: {"task_key":"HERO-12","session_id":"<id>","from_session_id":"<your id>","text":"HERO-12 is yours"}.
+
+input {"additionalProperties":false,"required":["task_key","session_id","text"],"type":"object"}
+input.beside_owner_step {"description":"only for other work on a task whose open question waits for the owner; say in text that its step waits for the answer","type":"boolean"}
+input.from_session_id {"description":"your own session id: the answer then comes back to you. An orchestrator run leaves it out","type":"string"}
+input.note {"description":"why this task and this session, max 200 characters; kept with the assignment, not sent","type":"string"}
+input.session_id {"description":"the session that gets the task, from list_sessions","type":"string"}
+input.task_key {"description":"task key such as HERO-12","type":"string"}
+input.text {"description":"the message that hands it over, max 2990 characters; iamhero sends it to the session and adds what to read first: the task, its epic and the tasks beside it","type":"string"}
+input.ttl_minutes {"description":"how long the task may wait for the session's claim, default 60, max 1440; give more when it is the next task of a busy session","type":"integer"}
+
+output {"additionalProperties":true,"required":["task_key"],"type":"object"}
+output.assignment {"additionalProperties":true,"required":["session_id","by","assigned_at","expires_at"],"type":["null","object"]}
+output.assignment.assigned_at {"type":"string"}
+output.assignment.by {"type":"string"}
+output.assignment.expired {"type":"boolean"}
+output.assignment.expires_at {"type":"string"}
+output.assignment.message_id {"description":"follow it with get_session_message; empty: the message was never confirmed as sent","type":"string"}
+output.assignment.note {"type":"string"}
+output.assignment.session_busy {"description":"the session works on or reviews another task, so this one is its next","type":"boolean"}
+output.assignment.session_id {"type":"string"}
+output.assignment.session_name {"type":"string"}
+output.assignment.step {"description":"settle_text: the session settles the points of the review of the text and does not claim the task. Empty: it gets the work","type":"string"}
+output.code {"type":"integer"}
+output.error {"type":"string"}
+output.retry_after_seconds {"type":"integer"}
+output.task_key {"type":"string"}
+output.text_not_reviewed {"type":"string"}
+output.warning {"type":"string"}

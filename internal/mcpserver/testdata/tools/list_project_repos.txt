@@ -1,0 +1,10 @@
+list_project_repos
+
+List a project's repos (a project can have several: backend, frontend, infra) and its directory rules. Example: {"project_key":"HERO"}.
+
+annotations {"idempotentHint":false,"readOnlyHint":true}
+
+input {"additionalProperties":false,"required":["project_key"],"type":"object"}
+input.project_key {"description":"project key such as HERO","type":"string"}
+
+output as add_directory

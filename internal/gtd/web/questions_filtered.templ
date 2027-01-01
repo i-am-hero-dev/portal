@@ -1,0 +1,70 @@
+package web
+
+import (
+	"fmt"
+
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// FilteredQuestions is the closed list under the owner's questions: those the
+// sorting sent back to the agents, each with the reason and a button that takes
+// it back. None = an empty anchor that refreshes on push. All text is written by
+// agents and a model: templ escapes it, QuestionText renders the markdown.
+templ FilteredQuestions(list []filteredQuestion) {
+	if len(list) == 0 {
+		<div id="questions-filtered" hx-get="/questions/filtered" hx-trigger={ filteredTrigger } hx-swap="outerHTML"></div>
+	} else {
+		<section id="questions-filtered" class="t-panel mt-3" aria-labelledby="filtered-h" hx-get="/questions/filtered" hx-trigger={ filteredTrigger } hx-swap="outerHTML" hx-disinherit="hx-swap hx-target">
+			<div class="t-h">
+				<h2 id="filtered-h">{ fmt.Sprintf("Filtered (%d)", len(list)) }</h2>
+				@components.HelpButton("help-filtered", "the filtered questions")
+				<span class="flex-1"></span>
+				@components.FreshDot("filtered questions", "#questions-filtered")
+			</div>
+			<details id="filtered-list" class="t-defer-rest" data-keep-open>
+				<summary id="filtered-show" class="t-week-more px-3">{ showQuestions(len(list)) }</summary>
+				<ul class="t-list">
+					for i := range list {
+						@filteredRow(&list[i])
+					}
+				</ul>
+			</details>
+		</section>
+	}
+}
+
+templ filteredRow(f *filteredQuestion) {
+	<li class="grid grid-cols-[minmax(0,1fr)] gap-1 px-3 py-2 border-b border-border min-w-0 [overflow-wrap:anywhere]" data-testid="filtered-question">
+		<a id={ f.domID("task") } href={ templ.SafeURL("/tasks/" + f.TaskID) } class="flex items-center min-h-11 md:min-h-6 hover:underline"><span class="min-w-0"><b class="underline">{ f.Key }</b> { f.Title }</span></a>
+		<div><b class="t-q-id">{ f.Q.ID }</b> @components.QuestionText(f.Q.Text)</div>
+		<p><span class="text-muted-foreground">sent back:</span> { f.Q.Triage.Reason }</p>
+		if u := f.sameAsURL(); u != "" {
+			<a id={ f.domID("same") } href={ templ.SafeURL(u) } class="flex items-center w-fit min-h-11 md:min-h-6 underline">{ "same as " + f.Q.Triage.DuplicateTask + " " + f.Q.Triage.DuplicateID }</a>
+		}
+		if f.Q.Recommended != "" {
+			<div><span class="text-muted-foreground mr-1.5">the agent goes on with:</span> @components.QuestionText(f.Q.Recommended)</div>
+		}
+		<form>
+			@components.Button(components.ButtonProps{Type: "button", Attrs: templ.Attributes{
+				"id": f.domID("take"), "hx-post": f.takeURL(), "hx-target": "#questions-filtered", "hx-swap": "outerHTML",
+				"data-removes-row": true, "data-focus-next": "view-h", "aria-label": "Send to my questions: " + f.Key + " " + f.Q.ID,
+			}}) {
+				Send to my questions
+			}
+		</form>
+	</li>
+}
+
+// filteredHelp sits outside the live panel so a refresh does not close it.
+templ filteredHelp() {
+	@components.HelpSheet("help-filtered", "Filtered questions") {
+		<p>An agent's question is sorted by a small model before it reaches you. One that the agent can settle itself, by a test, a comparison or a rule of the project, goes back to it, and so does one that is already open on another task of the project. Those are listed here, so you can see when the sorting was wrong.</p>
+		<ul class="grid gap-1 list-disc pl-5">
+			<li><b>sent back</b> is the reason the agent got. It is the model's, not yours.</li>
+			<li><b>the agent goes on with</b> is its own recommendation: it works on with that and does not wait.</li>
+			<li><b>Send to my questions</b> moves the question to the list above and to its task, where you answer it like any other. The task then cannot be set to done until you do. The agent is not told at once; it gets your answer when you give it, and may have to change what it did meanwhile.</li>
+			<li><b>Leave it</b> when the reason is right: nothing waits for you here, and it is not in the count of the menu.</li>
+			<li>Questions of closed tasks are not listed. The list is not shown when it is empty. Questions about money, lost data, access or anything public are meant to come to you, unless the same one is already open; the model judges that too, so look here now and then. When the sorting is off or fails, every question comes to you.</li>
+		</ul>
+	}
+}

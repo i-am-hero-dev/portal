@@ -1,0 +1,32 @@
+wal_read
+
+Read a project's WAL, newest entry first. Read the last 10 at the start of a session (the default). Filter by task_key, kind, query (text in title or body) or session_id; since is an RFC3339 time; next_before in the answer goes into before for the next, older page. Example: {"project_key":"HERO","limit":10} or {"project_key":"HERO","task_key":"HERO-12","kind":"DECISION"}.
+
+annotations {"idempotentHint":false,"readOnlyHint":true}
+
+input {"additionalProperties":false,"required":["project_key"],"type":"object"}
+input.before {"description":"an entry id: only older entries (the next page)","type":"string"}
+input.kind {"description":"only RESULT, DECISION, LIVE or NOTE","type":"string"}
+input.limit {"description":"1-100, default 10","type":"integer"}
+input.project_key {"description":"the project key, e.g. HERO","type":"string"}
+input.query {"description":"only entries whose title or body holds this text (case ignored)","type":"string"}
+input.session_id {"description":"only entries written with this session id","type":"string"}
+input.since {"description":"RFC3339 time: only entries written after it","type":"string"}
+input.task_key {"description":"only entries that name this task","type":"string"}
+
+output {"additionalProperties":true,"required":["project_key","entries"],"type":"object"}
+output.entries {"type":["null","array"]}
+output.entries[] {"additionalProperties":true,"required":["id","at","kind","title"],"type":"object"}
+output.entries[].at {"type":"string"}
+output.entries[].author {"type":"string"}
+output.entries[].body {"type":"string"}
+output.entries[].commits {"type":["null","array"]}
+output.entries[].commits[] {"type":"string"}
+output.entries[].id {"type":"string"}
+output.entries[].kind {"type":"string"}
+output.entries[].session_id {"type":"string"}
+output.entries[].task_keys {"type":["null","array"]}
+output.entries[].task_keys[] {"type":"string"}
+output.entries[].title {"type":"string"}
+output.next_before {"type":"string"}
+output.project_key {"type":"string"}

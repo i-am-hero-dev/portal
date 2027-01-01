@@ -1,0 +1,45 @@
+package page
+
+import "iamhero.dev/internal/shared/views/components"
+
+// AnswerLog is the list of saved page answers on the task's History tab. It
+// loads when the tab opens and shows nothing at all for a task whose pages
+// have no saved answers, so a task without pages keeps its History tab as it was.
+// Rows are two short lines (when and which page, then the change) instead of a
+// table, so a phone shows them without squeezing columns.
+templ AnswerLog(items []AnswerLogItem) {
+	if len(items) > 0 {
+		<section class="mt-3" aria-labelledby="answer-log-h">
+			<div class="flex items-center gap-2">
+				<h3 id="answer-log-h" class="text-xs uppercase tracking-wide text-muted-foreground">Answers saved on pages</h3>
+				<span class="text-xs text-muted-foreground tabular-nums">{ countLabel(len(items)) }</span>
+				<span class="flex-1"></span>
+				@components.HelpButton("help-answer-log", "the saved answers list")
+			</div>
+			<ul class="max-w-5xl">
+				for _, it := range items {
+					<li class="py-1" data-testid="answer-log-row">
+						<p class="flex flex-wrap gap-x-2 text-muted-foreground">
+							<span class="tabular-nums" title={ it.At.Format("2006-01-02 15:04:05 UTC") }>{ it.At.Format("2006-01-02 15:04") }</span>
+							<span class="[overflow-wrap:anywhere] min-w-0">{ it.Page }</span>
+						</p>
+						<p class="[overflow-wrap:anywhere] min-w-0">
+							<span class="t-chip t-s-out" title={ answerKindHint(it) }>{ answerKind(it) }</span>
+							{ it.Change }
+						</p>
+					</li>
+				}
+			</ul>
+		</section>
+		<p class="t-note"><b>Note</b> Each save of an answer on a page adds a line, newest first, the last 30. The value is cut at 80 characters.</p>
+		@components.HelpSheet("help-answer-log", "Answers saved on pages") {
+			<p>A page built by an agent saves what you type or pick in it as answers on this task. Each save leaves one line here, so you can see what was entered before it was overwritten; the task itself keeps only the last value of each field.</p>
+			<ul class="grid gap-1">
+				<li><b>NEW</b>: the first value of that field.</li>
+				<li><b>CHANGED</b>: the field already had a value and it was replaced.</li>
+				<li>The line shows the page, the field id and the value, cut at 80 characters. Nothing here can be edited or undone; the page's own answers are changed on the page.</li>
+				<li>Only the last 30 lines are listed. Unpublishing a page deletes its answers but not these lines.</li>
+			</ul>
+		}
+	}
+}

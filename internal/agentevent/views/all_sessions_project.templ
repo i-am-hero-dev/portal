@@ -1,0 +1,69 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+// sessionProjects says which project the session works in. link is off inside
+// a <summary>, where a link would fight with opening the row.
+templ sessionProjects(r AllSessionRow, link bool) {
+	for i, p := range r.Projects {
+		if i > 0 {
+			<span class="t-srow-proj" title="this folder is listed in several projects">+</span>
+		}
+		if link {
+			<a id={ domID("sprojl", r.SessionID) + "-" + p.Key } href={ templ.SafeURL("/projects/" + p.ID.Hex()) } class="t-key-link" title="the project this session works in, by its folder or repo"><span class="sr-only">project </span>{ p.Key }</a>
+		} else {
+			<span class="t-srow-proj"><span class="sr-only">project </span>{ p.Key }</span>
+		}
+	}
+	if noProject(&r) {
+		<span class="t-chip t-s-out" title={ noProjectTitle(&r) }>no project</span>
+	}
+}
+
+// folderForm lets the owner put the session's folder into a project.
+templ folderForm(r AllSessionRow, v AllSessionsView) {
+	if noFolder(&r) {
+		<span class="text-muted-foreground">{ noFolderText(&r) } <button type="button" id={ domID("snofolder", r.SessionID) } class="t-chip t-s-out" data-dialog-open="help-no-folder" aria-haspopup="dialog">how to fix<span class="sr-only">, session { shortSession(r.SessionID) }</span></button></span>
+	} else if tooWide(&r) {
+		<span class="text-muted-foreground">its folder { SessionFolder(&r.Session) } is too wide to add to a project</span>
+	} else if canAddFolder(&r, &v) {
+		<details class="t-srow-title" data-busy-open>
+			<summary id={ domID("sproj-btn", r.SessionID) }>add this folder to a project<span class="sr-only">, session { shortSession(r.SessionID) }</span></summary>
+			<p class="text-muted-foreground mt-1 [overflow-wrap:anywhere]">Sessions in { SessionFolder(&r.Session) } and below, now and later, will count as this project. Its agents can then message them.</p>
+			<form hx-post={ projectURL(r.SessionID) } hx-target="closest .t-sdet-in" hx-swap="outerHTML" hx-disabled-elt="find button" data-focus-after="sproj-done" class="t-srow-form mt-1">
+				<label class="sr-only" for={ domID("sproj", r.SessionID) }>Project for the folder of session { shortSession(r.SessionID) }</label>
+				<select id={ domID("sproj", r.SessionID) } name="project" required class="t-in flex-1 min-w-0 max-w-[28em]">
+					<option value="">choose a project…</option>
+					for _, c := range v.Folders.Choices {
+						<option value={ c.ID }>{ c.Name }</option>
+					}
+				</select>
+				@components.Button(components.ButtonProps{Type: "submit"}) {
+					Add
+				}
+			</form>
+		</details>
+	}
+}
+
+// folderAdded is the result, in the row the form was sent from; focus lands
+// here because the form is gone.
+templ folderAdded(r AllSessionRow, v AllSessionsView) {
+	if addedHere(&r, &v) {
+		<p id="sproj-done" role="status" tabindex="-1" class="mt-1 [overflow-wrap:anywhere]">Sessions in { v.Folders.Added.Folder } and below now count as { v.Folders.Added.ProjectKey }. <a href={ templ.SafeURL("/projects/" + v.Folders.Added.ProjectID + "#routes-h") } hx-boost="false" class="t-key-link">Change in Repos &amp; routing</a></p>
+	}
+}
+
+// noFolderHelp is what to do about a session that never reported its folder.
+templ noFolderHelp() {
+	@components.HelpSheet("help-no-folder", "A session without a folder") {
+		<p>iamhero finds a session's project by its folder, and the iamhero hook on its computer reports the folder. No hook has reported one for this session. Common causes: the iamhero plugin there is not installed, off or old; hooks are disabled; or only a channel is connected, which sends no folder.</p>
+		<ol class="grid gap-1 list-decimal pl-5">
+			<li><b>Find the computer.</b> The row names it. If it does not, and the session shows <span class="t-chip t-c-teal">instant</span>, send it a message from the row: "which computer and folder are you in?"</li>
+			<li><b>Install the plugin there</b>, if it is missing. Run in its terminal:<code class="block [overflow-wrap:anywhere]">claude plugin marketplace add i-am-hero-dev/marketplace</code><code class="block [overflow-wrap:anywhere]">claude plugin install iamhero@iamhero</code></li>
+			<li><b>Repair it:</b> tell Claude Code there "fix iamhero, and check that hooks are not disabled".</li>
+			<li><b>Reload the session:</b> type <code>/reload-plugins</code> in it, or restart it with <code>claude --resume</code>, and send it a prompt. The row then shows its folder. A newly started session gets a row of its own.</li>
+		</ol>
+		<p>These steps are for Claude Code. An agent started by your runner may run no hook, and an ended session needs nothing: the row leaves this page after 7 days without news from its hook.</p>
+	}
+}

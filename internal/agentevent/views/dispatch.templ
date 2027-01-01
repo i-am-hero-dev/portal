@@ -1,0 +1,70 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+// DispatchPanel is the "tell my sessions" box: one instruction in plain
+// words, Claude Haiku picks the sessions. It sits outside #sessions-list so
+// the list's poll never wipes the answer.
+templ DispatchPanel(d DispatchView) {
+	<section id="sessions-dispatch" class="t-panel max-w-[980px]" aria-labelledby="dispatch-h" data-keep-focus>
+		<div class="t-h">
+			<h2 id="dispatch-h">Dispatch</h2>
+			<span class="hidden sm:inline text-muted-foreground truncate">· say what to tell which session; Claude Haiku picks the sessions and sends</span>
+		</div>
+		<form hx-post="/sessions/dispatch" hx-sync="#sessions-dispatch:replace" hx-target="#sessions-dispatch" hx-swap="outerHTML" class="t-srow-form p-3">
+			<label class="sr-only" for="dispatch-in">Instruction for the dispatcher</label>
+			<input id="dispatch-in" name="instruction" maxlength="2000" required autocomplete="off" value={ d.Instruction } placeholder="e.g. tell HERO-2 to test" class="t-in flex-1 min-w-0"/>
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+				Dispatch
+			}
+		</form>
+		<div role="status" aria-live="polite">
+			@DispatchResult(d)
+		</div>
+	</section>
+}
+
+// DispatchResult refreshes only the status, so polling never replaces the form.
+templ DispatchResult(d DispatchView) {
+	<div
+		id="dispatch-result"
+		class={ templ.KV("px-3 pb-3", d.Reply != "" || len(d.Sent) > 0) }
+		if d.JobID != "" {
+			hx-get={ "/sessions/dispatch/" + d.JobID }
+			hx-trigger="every 2s, fresh-refresh"
+			hx-sync="#sessions-dispatch:drop"
+			hx-target="this"
+			hx-swap="outerHTML"
+		}
+	>
+		if d.JobID != "" {
+			<div class="flex items-center gap-2">
+				@components.FreshDot("dispatch", "#dispatch-result")
+				<p>{ d.Reply }</p>
+			</div>
+		} else if d.Reply != "" || len(d.Sent) > 0 {
+			<div>
+				if d.Reply != "" {
+					<p class={ "whitespace-pre-wrap [overflow-wrap:anywhere]", templ.KV("t-form-error", d.Failed) }>{ d.Reply }</p>
+				}
+				if len(d.Sent) > 0 {
+					<ul class="t-srow-msgs mt-1">
+						for _, x := range d.Sent {
+							<li>
+								<span class="t-chip t-s-amber" title="waits for the session's channel to pick it up (usually within seconds)">waiting</span>
+								<b class="tabular-nums" title={ x.SessionID }>{ shortSession(x.SessionID) }</b>
+								if x.Machine != "" {
+									<span>{ x.Machine }</span>
+								}
+								if x.TaskKey != "" {
+									<span>{ x.TaskKey }</span>
+								}
+								<span class="whitespace-pre-wrap min-w-0 [overflow-wrap:anywhere]">{ x.Text }</span>
+							</li>
+						}
+					</ul>
+				}
+			</div>
+		}
+	</div>
+}

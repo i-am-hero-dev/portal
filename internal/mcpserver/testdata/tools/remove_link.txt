@@ -1,0 +1,9 @@
+remove_link
+
+Remove one link from a task by url. Example: {"task_key":"HERO-12","url":"https://github.com/acme/app/pull/42"}.
+
+input {"additionalProperties":false,"required":["task_key","url"],"type":"object"}
+input.task_key {"description":"task key such as HERO-12","type":"string"}
+input.url {"description":"url of the link to remove, exactly as get_task returns it","type":"string"}
+
+output as add_link

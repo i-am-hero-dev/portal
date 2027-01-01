@@ -1,0 +1,383 @@
+{
+ "events": [
+  {
+   "eventId": "1",
+   "eventTime": "2026-12-28T12:58:12.879326Z",
+   "eventType": "EVENT_TYPE_WORKFLOW_EXECUTION_STARTED",
+   "taskId": "1048599",
+   "workflowExecutionStartedEventAttributes": {
+    "workflowType": {
+     "name": "automerge.pr"
+    },
+    "taskQueue": {
+     "name": "iamhero",
+     "kind": "TASK_QUEUE_KIND_NORMAL"
+    },
+    "input": {
+     "payloads": [
+      {
+       "metadata": {
+        "encoding": "anNvbi9wbGFpbg=="
+       },
+       "data": "eyJ0ZW5hbnRJRCI6ImFjbWUiLCJ0YXNrSUQiOiI2NGIwMDAwMDAwMDAwMDAwMDAwMDAwMDEiLCJyZXBvIjoiYWNtZS9zaG9wIiwicHIiOjcsInNoYSI6ImMwZmZlZSJ9"
+      }
+     ]
+    },
+    "workflowExecutionTimeout": "0s",
+    "workflowRunTimeout": "0s",
+    "workflowTaskTimeout": "10s",
+    "originalExecutionRunId": "01a2bcba-de0f-74f5-bee7-1b80f2f6dec0",
+    "identity": "history-recorder",
+    "firstExecutionRunId": "01a2bcba-de0f-74f5-bee7-1b80f2f6dec0",
+    "attempt": 1,
+    "firstWorkflowTaskBackoff": "0s",
+    "header": {},
+    "workflowId": "automerge.pr-before-report-waits"
+   }
+  },
+  {
+   "eventId": "2",
+   "eventTime": "2026-12-28T12:58:12.879363Z",
+   "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
+   "taskId": "1048600",
+   "workflowTaskScheduledEventAttributes": {
+    "taskQueue": {
+     "name": "iamhero",
+     "kind": "TASK_QUEUE_KIND_NORMAL"
+    },
+    "startToCloseTimeout": "10s",
+    "attempt": 1
+   }
+  },
+  {
+   "eventId": "3",
+   "eventTime": "2026-12-28T12:58:12.934660Z",
+   "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
+   "taskId": "1048619",
+   "workflowTaskStartedEventAttributes": {
+    "scheduledEventId": "2",
+    "identity": "history-recorder",
+    "requestId": "e3cd8d28-2814-4227-b3eb-ecd25ea4ea3f",
+    "historySizeBytes": "375",
+    "workerVersion": {
+     "buildId": "acf7b66fcf8125ee77bf3956a5ed367e"
+    }
+   }
+  },
+  {
+   "eventId": "4",
+   "eventTime": "2026-12-28T12:58:12.960421Z",
+   "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
+   "taskId": "1048643",
+   "workflowTaskCompletedEventAttributes": {
+    "scheduledEventId": "2",
+    "startedEventId": "3",
+    "identity": "history-recorder",
+    "workerVersion": {
+     "buildId": "acf7b66fcf8125ee77bf3956a5ed367e"
+    },
+    "sdkMetadata": {
+     "langUsedFlags": [
+      3
+     ],
+     "sdkName": "temporal-go",
+     "sdkVersion": "1.52.0"
+    },
+    "meteringMetadata": {}
+   }
+  },
+  {
+   "eventId": "5",
+   "eventTime": "2026-12-28T12:58:12.960466Z",
+   "eventType": "EVENT_TYPE_ACTIVITY_TASK_SCHEDULED",
+   "taskId": "1048644",
+   "activityTaskScheduledEventAttributes": {
+    "activityId": "5",
+    "activityType": {
+     "name": "automerge.check_and_merge"
+    },
+    "taskQueue": {
+     "name": "iamhero",
+     "kind": "TASK_QUEUE_KIND_NORMAL"
+    },
+    "header": {},
+    "input": {
+     "payloads": [
+      {
+       "metadata": {
+        "encoding": "anNvbi9wbGFpbg=="
+       },
+       "data": "eyJ0ZW5hbnRJRCI6ImFjbWUiLCJ0YXNrSUQiOiI2NGIwMDAwMDAwMDAwMDAwMDAwMDAwMDEiLCJyZXBvIjoiYWNtZS9zaG9wIiwicHIiOjcsInNoYSI6ImMwZmZlZSJ9"
+      }
+     ]
+    },
+    "scheduleToCloseTimeout": "0s",
+    "scheduleToStartTimeout": "0s",
+    "startToCloseTimeout": "60s",
+    "heartbeatTimeout": "0s",
+    "workflowTaskCompletedEventId": "4",
+    "retryPolicy": {
+     "initialInterval": "5s",
+     "backoffCoefficient": 2,
+     "maximumInterval": "500s",
+     "maximumAttempts": 5
+    },
+    "useWorkflowBuildId": true
+   }
+  },
+  {
+   "eventId": "6",
+   "eventTime": "2026-12-28T12:58:12.982686Z",
+   "eventType": "EVENT_TYPE_ACTIVITY_TASK_STARTED",
+   "taskId": "1048685",
+   "activityTaskStartedEventAttributes": {
+    "scheduledEventId": "5",
+    "identity": "history-recorder",
+    "requestId": "f4db5e24-2371-4882-9405-88f8746b387a",
+    "attempt": 1,
+    "workerVersion": {
+     "buildId": "acf7b66fcf8125ee77bf3956a5ed367e"
+    }
+   }
+  },
+  {
+   "eventId": "7",
+   "eventTime": "2026-12-28T12:58:12.991244Z",
+   "eventType": "EVENT_TYPE_ACTIVITY_TASK_FAILED",
+   "taskId": "1048686",
+   "activityTaskFailedEventAttributes": {
+    "failure": {
+     "message": "502",
+     "source": "GoSDK",
+     "applicationFailureInfo": {
+      "type": "UnreadablePR",
+      "nonRetryable": true
+     }
+    },
+    "scheduledEventId": "5",
+    "startedEventId": "6",
+    "identity": "history-recorder",
+    "retryState": "RETRY_STATE_NON_RETRYABLE_FAILURE"
+   }
+  },
+  {
+   "eventId": "8",
+   "eventTime": "2026-12-28T12:58:12.991247Z",
+   "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
+   "taskId": "1048687",
+   "workflowTaskScheduledEventAttributes": {
+    "taskQueue": {
+     "name": "iamhero",
+     "kind": "TASK_QUEUE_KIND_NORMAL"
+    },
+    "startToCloseTimeout": "10s",
+    "attempt": 1
+   }
+  },
+  {
+   "eventId": "9",
+   "eventTime": "2026-12-28T12:58:12.997388Z",
+   "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
+   "taskId": "1048695",
+   "workflowTaskStartedEventAttributes": {
+    "scheduledEventId": "8",
+    "identity": "history-recorder",
+    "requestId": "1c0c6ca0-a70e-44c2-a2e4-dc920249f18f",
+    "historySizeBytes": "1098",
+    "workerVersion": {
+     "buildId": "acf7b66fcf8125ee77bf3956a5ed367e"
+    }
+   }
+  },
+  {
+   "eventId": "10",
+   "eventTime": "2026-12-28T12:58:13.012488Z",
+   "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
+   "taskId": "1048712",
+   "workflowTaskCompletedEventAttributes": {
+    "scheduledEventId": "8",
+    "startedEventId": "9",
+    "identity": "history-recorder",
+    "workerVersion": {
+     "buildId": "acf7b66fcf8125ee77bf3956a5ed367e"
+    },
+    "sdkMetadata": {},
+    "meteringMetadata": {}
+   }
+  },
+  {
+   "eventId": "11",
+   "eventTime": "2026-12-28T12:58:13.012506Z",
+   "eventType": "EVENT_TYPE_ACTIVITY_TASK_SCHEDULED",
+   "taskId": "1048713",
+   "activityTaskScheduledEventAttributes": {
+    "activityId": "11",
+    "activityType": {
+     "name": "automerge.report_unreadable"
+    },
+    "taskQueue": {
+     "name": "iamhero",
+     "kind": "TASK_QUEUE_KIND_NORMAL"
+    },
+    "header": {},
+    "input": {
+     "payloads": [
+      {
+       "metadata": {
+        "encoding": "anNvbi9wbGFpbg=="
+       },
+       "data": "eyJ0ZW5hbnRJRCI6ImFjbWUiLCJ0YXNrSUQiOiI2NGIwMDAwMDAwMDAwMDAwMDAwMDAwMDEiLCJyZXBvIjoiYWNtZS9zaG9wIiwicHIiOjcsInNoYSI6ImMwZmZlZSJ9"
+      },
+      {
+       "metadata": {
+        "encoding": "anNvbi9wbGFpbg=="
+       },
+       "data": "ImFjdGl2aXR5IGVycm9yICh0eXBlOiBhdXRvbWVyZ2UuY2hlY2tfYW5kX21lcmdlLCBzY2hlZHVsZWRFdmVudElEOiA1LCBzdGFydGVkRXZlbnRJRDogNiwgaWRlbnRpdHk6IGhpc3RvcnktcmVjb3JkZXIpOiA1MDIgKHR5cGU6IFVucmVhZGFibGVQUiwgcmV0cnlhYmxlOiBmYWxzZSki"
+      }
+     ]
+    },
+    "scheduleToCloseTimeout": "0s",
+    "scheduleToStartTimeout": "0s",
+    "startToCloseTimeout": "60s",
+    "heartbeatTimeout": "0s",
+    "workflowTaskCompletedEventId": "10",
+    "retryPolicy": {
+     "initialInterval": "5s",
+     "backoffCoefficient": 2,
+     "maximumInterval": "500s",
+     "maximumAttempts": 5
+    },
+    "useWorkflowBuildId": true
+   }
+  },
+  {
+   "eventId": "12",
+   "eventTime": "2026-12-28T12:58:13.030087Z",
+   "eventType": "EVENT_TYPE_ACTIVITY_TASK_STARTED",
+   "taskId": "1048744",
+   "activityTaskStartedEventAttributes": {
+    "scheduledEventId": "11",
+    "identity": "history-recorder",
+    "requestId": "a9d74578-25fa-4524-8f48-fe9a207ea3e8",
+    "attempt": 1,
+    "workerVersion": {
+     "buildId": "acf7b66fcf8125ee77bf3956a5ed367e"
+    }
+   }
+  },
+  {
+   "eventId": "13",
+   "eventTime": "2026-12-28T12:58:13.033434Z",
+   "eventType": "EVENT_TYPE_ACTIVITY_TASK_FAILED",
+   "taskId": "1048745",
+   "activityTaskFailedEventAttributes": {
+    "failure": {
+     "message": "no room",
+     "source": "GoSDK",
+     "applicationFailureInfo": {
+      "type": "ReportWaits",
+      "nonRetryable": true
+     }
+    },
+    "scheduledEventId": "11",
+    "startedEventId": "12",
+    "identity": "history-recorder",
+    "retryState": "RETRY_STATE_NON_RETRYABLE_FAILURE"
+   }
+  },
+  {
+   "eventId": "14",
+   "eventTime": "2026-12-28T12:58:13.033437Z",
+   "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
+   "taskId": "1048746",
+   "workflowTaskScheduledEventAttributes": {
+    "taskQueue": {
+     "name": "iamhero",
+     "kind": "TASK_QUEUE_KIND_NORMAL"
+    },
+    "startToCloseTimeout": "10s",
+    "attempt": 1
+   }
+  },
+  {
+   "eventId": "15",
+   "eventTime": "2026-12-28T12:58:13.042427Z",
+   "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
+   "taskId": "1048767",
+   "workflowTaskStartedEventAttributes": {
+    "scheduledEventId": "14",
+    "identity": "history-recorder",
+    "requestId": "4eacc4e8-dd4a-41f5-8413-891875b65b1c",
+    "historySizeBytes": "1991",
+    "workerVersion": {
+     "buildId": "acf7b66fcf8125ee77bf3956a5ed367e"
+    }
+   }
+  },
+  {
+   "eventId": "16",
+   "eventTime": "2026-12-28T12:58:13.104736Z",
+   "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
+   "taskId": "1048784",
+   "workflowTaskCompletedEventAttributes": {
+    "scheduledEventId": "14",
+    "startedEventId": "15",
+    "identity": "history-recorder",
+    "workerVersion": {
+     "buildId": "acf7b66fcf8125ee77bf3956a5ed367e"
+    },
+    "sdkMetadata": {
+     "sdkName": "temporal-go",
+     "sdkVersion": "1.52.0"
+    },
+    "meteringMetadata": {}
+   }
+  },
+  {
+   "eventId": "17",
+   "eventTime": "2026-12-28T12:58:13.105957Z",
+   "eventType": "EVENT_TYPE_WORKFLOW_EXECUTION_FAILED",
+   "taskId": "1048785",
+   "workflowExecutionFailedEventAttributes": {
+    "failure": {
+     "message": "auto-merge PR #7: activity error (type: automerge.check_and_merge, scheduledEventID: 5, startedEventID: 6, identity: history-recorder): 502 (type: UnreadablePR, retryable: false) (and reporting it failed: activity error (type: automerge.report_unreadable, scheduledEventID: 11, startedEventID: 12, identity: history-recorder): no room (type: ReportWaits, retryable: false))",
+     "source": "GoSDK",
+     "cause": {
+      "message": "activity error (type: automerge.check_and_merge, scheduledEventID: 5, startedEventID: 6, identity: history-recorder): 502 (type: UnreadablePR, retryable: false) (and reporting it failed: activity error (type: automerge.report_unreadable, scheduledEventID: 11, startedEventID: 12, identity: history-recorder): no room (type: ReportWaits, retryable: false))",
+      "source": "GoSDK",
+      "cause": {
+       "message": "activity error",
+       "source": "GoSDK",
+       "cause": {
+        "message": "502",
+        "source": "GoSDK",
+        "applicationFailureInfo": {
+         "type": "UnreadablePR",
+         "nonRetryable": true
+        }
+       },
+       "activityFailureInfo": {
+        "scheduledEventId": "5",
+        "startedEventId": "6",
+        "identity": "history-recorder",
+        "activityType": {
+         "name": "automerge.check_and_merge"
+        },
+        "activityId": "5",
+        "retryState": "RETRY_STATE_NON_RETRYABLE_FAILURE"
+       }
+      },
+      "applicationFailureInfo": {
+       "type": "wrapError"
+      }
+     },
+     "applicationFailureInfo": {
+      "type": "wrapError"
+     }
+    },
+    "retryState": "RETRY_STATE_RETRY_POLICY_NOT_SET",
+    "workflowTaskCompletedEventId": "16"
+   }
+  }
+ ]
+}

@@ -1,0 +1,68 @@
+package views
+
+import (
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/secscan/model"
+	"iamhero.dev/internal/shared/views/components"
+	"strconv"
+)
+
+// SettingsPage is where a person sets how often the new commits of the project are
+// checked.
+templ SettingsPage(v *SettingsView) {
+	@layouts.Dashboard(v.ProjectName + " - Security scan") {
+		<nav aria-label="Breadcrumb" class="mb-2 text-muted-foreground">
+			<a href="/projects" class="t-up">projects</a>
+			<span aria-hidden="true">›</span>
+			<a href={ templ.SafeURL("/projects/" + v.ProjectID) } class="t-up">{ v.ProjectName }</a>
+			<span aria-hidden="true">›</span>
+			<span aria-current="page" class="text-foreground">security scan</span>
+		</nav>
+		@SettingsForm(v)
+		<p class="t-note max-w-[880px]"><b>Note</b> The new commits on the default branch of each confirmed repo are checked with fixed rules. The result is on the project page. The first scan starts within 10 minutes and only notes where each repo stands.</p>
+		if !v.Ready {
+			<p class="t-note max-w-[880px]"><b>GitHub</b> This iamhero has no GitHub App set up, so it cannot read a repo and no scan starts.</p>
+		}
+	}
+}
+
+// SettingsForm is the form panel; a save swaps it with its result or the error.
+templ SettingsForm(v *SettingsView) {
+	<form id="scan-form" hx-post={ "/projects/" + v.ProjectID + "/settings/security-scan" } hx-target="#scan-form" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" class="t-panel max-w-[880px]" aria-labelledby="scan-set-h">
+		<div class="t-h">
+			<h1 id="scan-set-h">Security scan</h1>
+			<span class="flex-1"></span>
+		</div>
+		if v.Error != "" {
+			<p class="t-form-error" role="alert">{ v.Error }</p>
+		}
+		<div class="t-sec">
+			<label class="t-label" for="scan-days">days between two scans</label>
+			<div class="flex flex-wrap items-center gap-2">
+				<input type="hidden" name="version" value={ strconv.Itoa(v.Version) }/>
+				<input id="scan-days" name="days" type="number" inputmode="numeric" min="1" max={ strconv.Itoa(model.MaxDays) } step="1" value={ v.Days } placeholder="off" class="t-in w-28" aria-describedby="scan-days-note" aria-invalid={ strconv.FormatBool(v.BadDays) }/>
+			</div>
+			<p id="scan-days-note" class="text-muted-foreground mt-1">1 to { strconv.Itoa(model.MaxDays) }. Empty means off. Turned on again, it goes on where it stopped.</p>
+		</div>
+		<div class="t-sec">
+			<label class="flex items-center gap-2 min-h-11 md:min-h-8 cursor-pointer"><input type="checkbox" name="models" value="on" checked?={ v.Models } class="h-4 w-4 shrink-0 accent-primary" aria-describedby="scan-models-note"/> a model reads the commits too</label>
+			<div id="scan-models-note" class="text-muted-foreground mt-1 flex flex-col gap-2">
+				<p>The changed lines go to Anthropic, without file names and without what looks like a secret. Turned on, it starts with the commits after that. No model reads what it wrote itself.</p>
+				<p>This costs money: a usual commit is about $0.02 to $0.30, a very large one can be several dollars. These are examples, not a limit.</p>
+				<p>A large commit is split into up to 6 questions to the model. A question with a useless answer is asked up to 3 times per model, counting all scans. If a later scan gives the commit to another model, that model gets 3 tries of its own. You pay for every answer.</p>
+				<p>The money comes from the same <a href={ templ.SafeURL("/projects/" + v.ProjectID + "/settings/orchestrator#orch-reviews-limit") } hx-boost="false" class="underline">daily limit of reviews</a> as the reviews of tasks. Without a limit there, the only stop is 200 commits in one scan.</p>
+			</div>
+			if !v.CanAsk {
+				<p class="mt-1">This iamhero has no Anthropic key set up: until it has one, only the rules read the commits.</p>
+			}
+		</div>
+		<div class="flex flex-wrap items-center gap-2 px-3 py-2">
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit", Attrs: templ.Attributes{"autofocus": v.Saved || v.Error != ""}}) {
+				Save
+			}
+			if v.Saved {
+				<span role="status" class="text-muted-foreground">Saved · { v.savedAs() }</span>
+			}
+		</div>
+	</form>
+}

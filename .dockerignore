@@ -1,0 +1,32 @@
+.git/
+_bmad-output/
+_bmad/
+log_files/
+ansible/
+bin/
+data/
+temporal-data/
+node_modules/
+*.md
+.env
+.env.local
+.env.*.local
+.github/
+.vscode/
+.idea/
+.DS_Store
+
+# HERO-339: secrets and local artifacts must never enter a build context
+# (COPY . . would bake them into a layer).
+*.p8
+AuthKey_*.p8
+*.pem
+*.key
+.env.*
+!.env.example
+/hub
+/waiter
+/seed
+/assistant-runner
+.claude/
+.playwright-mcp/

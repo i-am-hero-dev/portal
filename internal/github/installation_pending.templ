@@ -1,0 +1,45 @@
+package github
+
+import "iamhero.dev/internal/shared/views/components"
+
+templ installationPage(status installationStatusData) {
+	@components.Layout(components.LayoutProps{Title: "GitHub App installation"}) {
+		<main class="t-main mx-auto max-w-xl p-4">
+			<section class="t-panel" aria-labelledby="install-status">
+				<header class="t-h"><h1 id="install-status">GitHub App installation</h1></header>
+				<div role="status" aria-live="polite">
+					@installationStatus(status)
+				</div>
+			</section>
+		</main>
+	}
+}
+
+templ installationStatus(status installationStatusData) {
+	<div
+		id="github-install-result"
+		class="p-3"
+		if status.PollURL != "" {
+			hx-get={ status.PollURL }
+			hx-trigger="every 2s, fresh-refresh"
+			hx-target="this"
+			hx-swap="outerHTML"
+			hx-sync="this:drop"
+		}
+	>
+		if status.Failure != "" {
+			<p class="t-form-error">{ status.Failure }</p>
+			<a class="t-btn mt-2" href="https://github.com/settings/installations" hx-boost="false">Open GitHub installations</a>
+		} else {
+			<div class="flex items-center gap-2">
+				@components.FreshDot("github-install", "#github-install-result")
+				if status.Slow {
+					<p>GitHub verification is taking longer than expected. This page will update when it finishes.</p>
+				} else {
+					<p>Verifying access to this installation.</p>
+				}
+			</div>
+		}
+		<a class="t-link inline-block mt-2" href="/" hx-boost="false">Back to iamhero</a>
+	</div>
+}

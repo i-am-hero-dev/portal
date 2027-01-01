@@ -1,0 +1,102 @@
+package views
+
+import (
+	"fmt"
+	"time"
+
+	"iamhero.dev/internal/runner/model"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// SessionGoal shows what the agent works toward and whether it has the newest
+// version. oob: sent next to the events of a refresh. The ids stay the same
+// for every version, so an open text and the keyboard focus survive a change.
+templ SessionGoal(r *model.Run, oob bool) {
+	<div
+		id="runner-session-goal"
+		if oob {
+			hx-swap-oob="outerHTML"
+		}
+	>
+		if v := goalOf(r); v != nil {
+			<section class="t-panel mt-3" aria-labelledby="session-goal-h">
+				<div class="t-h flex-wrap py-1">
+					<h2 id="session-goal-h">Goal</h2>
+					<span class={ "t-chip", v.ChipClass }>{ v.Chip }</span>
+					<span class="flex-1"></span>
+					// The id keeps the focus here when the block is redrawn.
+					<button id="help-goal-open" type="button" class="t-chip t-s-out t-help" data-dialog-open="help-goal" aria-haspopup="dialog" aria-label="Help: goals" title="What a goal does">?</button>
+				</div>
+				<div class="t-kv">
+					<span class="t-kv-l">Newest</span>
+					<div class="flex-wrap gap-x-2">
+						<span class="tabular-nums">{ fmt.Sprintf("version %d", v.Wanted) }</span>
+						if !v.At.IsZero() {
+							<time class="tabular-nums text-muted-foreground" datetime={ v.At.Format(time.RFC3339) }>{ v.At.Format("02 Jan 15:04 UTC") }</time>
+						}
+					</div>
+					<span class="t-kv-l">Agent has</span>
+					if v.Applied != "" {
+						<span class="tabular-nums">{ v.Applied }</span>
+					} else {
+						<span class="text-muted-foreground">none yet</span>
+					}
+				</div>
+				<details id="session-goal-text" data-keep-open class="px-2.5 py-1">
+					<summary id="session-goal-text-line" class="cursor-pointer min-h-11 md:min-h-6 underline">What the agent works toward</summary>
+					<div id="session-goal-box" data-keep-scroll class="grid gap-2 py-1 max-h-80 overflow-auto min-w-0" tabindex="0" role="region" aria-label="Goal text">
+						if v.Readable {
+							@goalParts(v)
+							<details id="session-goal-raw" data-keep-open>
+								<summary id="session-goal-raw-line" class="cursor-pointer min-h-11 md:min-h-6 text-muted-foreground">Exact text the agent gets</summary>
+								<pre class="whitespace-pre-wrap [overflow-wrap:anywhere]">{ v.Text }</pre>
+							</details>
+						} else {
+							<pre class="whitespace-pre-wrap [overflow-wrap:anywhere]">{ v.Text }</pre>
+						}
+					</div>
+				</details>
+			</section>
+			if v.Note != "" {
+				<p class="t-note"><b>Note</b> { v.Note }</p>
+			}
+		}
+	</div>
+}
+
+templ goalParts(v *goalView) {
+	<p class="[overflow-wrap:anywhere]"><b>{ v.Task.Key }</b> { v.Task.Title }</p>
+	if len(v.Task.DoneCriteria) > 0 {
+		<h3 class="text-muted-foreground">Done when</h3>
+		<ul class="grid gap-2" role="list">
+			for _, c := range v.Task.DoneCriteria {
+				<li class="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]"><b>{ c.ID }</b> { c.Text }</li>
+			}
+		</ul>
+	}
+	if v.Rules != "" {
+		<h3 class="text-muted-foreground">Session rules of the project</h3>
+		<p class="whitespace-pre-wrap [overflow-wrap:anywhere]">{ v.Rules }</p>
+	}
+	if v.Task.Description != "" {
+		<h3 class="text-muted-foreground">Description</h3>
+		<p class="whitespace-pre-wrap [overflow-wrap:anywhere]">{ v.Task.Description }</p>
+	}
+	if v.Task.NotShown != "" {
+		<p class="text-muted-foreground [overflow-wrap:anywhere]">The goal is at its size limit. The agent is told that this is missing: { v.Task.NotShown }.</p>
+	}
+}
+
+templ goalHelp() {
+	@components.HelpSheet("help-goal", "Goal") {
+		<p>What the agent of this session works toward: its task, when the task is done, and the session rules of the project (Settings → Runners → Run defaults).</p>
+		<ul class="grid gap-1">
+			<li><b>A new version</b> is made when the task's title, description or scenarios change, or the session rules do.</li>
+			<li><b>up to date</b>: the agent has the newest version. It got it at its start, or with a message while it worked.</li>
+			<li><b>pending</b>: the agent still works by the older version. A running turn is not interrupted.</li>
+			<li><b>One more turn</b>: when the turn ends and the agent does not have the newest version, iamhero sends one message to start one more. Each version starts at most one, and a session gets { fmt.Sprint(model.MaxGoalTurns) } in all.</li>
+			<li><b>not applied</b>: no turn will start for this version. The note says why.</li>
+		</ul>
+		<p>The goal gives the agent no approval, secret or tool. Closing the task or giving it to someone else stops the session.</p>
+	}
+}

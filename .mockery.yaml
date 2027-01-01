@@ -1,0 +1,890 @@
+with-expecter: true
+dir: "{{.InterfaceDir}}/mocks"
+outpkg: mocks
+filename: "{{.InterfaceName | snakecase}}.go"
+mockname: "{{.InterfaceName}}"
+resolve-type-alias: false
+disable-version-string: true
+issue-845-fix: true
+packages:
+  iamhero.dev/pkg/redismem:
+    config:
+      dir: pkg/redismem/mocks
+      outpkg: mocks
+    interfaces:
+      Client:
+        config:
+          mockname: Client
+          filename: client.go
+  iamhero.dev/internal/webhook:
+    interfaces:
+      Store:
+      DeliveryStarter:
+      SecretRuns:
+  iamhero.dev/internal/contextreview:
+    interfaces:
+      Contexts:
+      Inbox:
+  iamhero.dev/internal/rulescheck:
+    interfaces:
+      Queue:
+  iamhero.dev/internal/remerge:
+    interfaces:
+      Queue:
+      Wanted:
+  iamhero.dev/internal/testtrain:
+    interfaces:
+      Source:
+      Tasks:
+      Queue:
+      Results:
+      Rows:
+      Trains:
+      PlanReader:
+      HandOvers:
+  iamhero.dev/internal/tenants:
+    interfaces:
+      Service:
+      Storage:
+  iamhero.dev/internal/tenants/handlers:
+    interfaces:
+      Registry:
+  iamhero.dev/internal/testtrain/handlers:
+    interfaces:
+      Tasks:
+      Jobs:
+  iamhero.dev/internal/repofile:
+    interfaces:
+      Copies:
+      Files:
+      GitHub:
+      StartStore:
+      Stored:
+      Tasks:
+  iamhero.dev/internal/agentevent:
+    interfaces:
+      HoldReader:
+      RecentSessionStorage:
+      SessionRoles:
+      HostedRuns:
+      HostedCalls:
+      Reader:
+      TranscriptReader:
+      ProjectSessionStorage:
+      TaskResolver:
+      RouteStorage:
+      ProjectResolver:
+      LivenessReader:
+      SessionList:
+      Storage:
+      IntervalStorage:
+      ClaimReader:
+  iamhero.dev/internal/apps:
+    interfaces:
+      briefReader:
+        config:
+          mockname: BriefReader
+          filename: brief_reader.go
+      sessionStore:
+        config:
+          mockname: SessionStore
+          filename: session_store.go
+      activeRunners:
+        config:
+          mockname: ActiveRunners
+          filename: active_runners.go
+      vaultAdmin:
+        config:
+          mockname: VaultAdmin
+          filename: vault_admin.go
+      chosenReader:
+        config:
+          mockname: ChosenReader
+          filename: chosen_reader.go
+      sessionLister:
+        config:
+          mockname: SessionLister
+          filename: session_lister.go
+      memberLister:
+        config:
+          mockname: MemberLister
+          filename: member_lister.go
+      userFinder:
+        config:
+          mockname: UserFinder
+          filename: user_finder.go
+      repoPushNotes:
+        config:
+          mockname: RepoPushNotes
+          filename: repo_push_notes.go
+      releaseEvents:
+        config:
+          mockname: ReleaseEvents
+          filename: release_events.go
+      mongoPinger:
+        config:
+          mockname: MongoPinger
+          filename: mongo_pinger.go
+      redisPinger:
+        config:
+          mockname: RedisPinger
+          filename: redis_pinger.go
+      tenantRegistry:
+        config:
+          mockname: TenantRegistry
+          filename: tenant_registry.go
+      runProjects:
+        config:
+          mockname: RunProjects
+          filename: run_projects.go
+      eventTasks:
+        config:
+          mockname: EventTasks
+          filename: event_tasks.go
+      repoRoutes:
+        config:
+          mockname: RepoRoutes
+          filename: repo_routes.go
+      tickedRepos:
+        config:
+          mockname: TickedRepos
+          filename: ticked_repos.go
+  iamhero.dev/internal/apitoken:
+    interfaces:
+      Service:
+  iamhero.dev/internal/audit:
+    interfaces:
+      Service:
+      Reader:
+      Storage:
+  iamhero.dev/internal/auth:
+    interfaces:
+      AuthService:
+      UserStorage:
+      Provider:
+      EmailSender:
+  iamhero.dev/internal/auth/provider:
+    interfaces:
+      Exchanger:
+  iamhero.dev/internal/billing:
+    interfaces:
+      Service:
+      Storage:
+  iamhero.dev/internal/epicqa:
+    interfaces:
+      Storage:
+  iamhero.dev/internal/epicqa/filing:
+    interfaces:
+      Rounds:
+      Tasks:
+      Comments:
+  iamhero.dev/internal/epicqa/service:
+    interfaces:
+      Records:
+      DefectTasks:
+      EpicTasks:
+      EpicComments:
+      Merged:
+      Workers:
+      Walks:
+  iamhero.dev/internal/epicqa/wire:
+    interfaces:
+      Creator:
+      GapStore:
+  iamhero.dev/internal/agentevent/handlers:
+    interfaces:
+      SessionMessenger:
+      ProjectLister:
+  iamhero.dev/internal/agentevent/service:
+    interfaces:
+      Thresholds:
+      Owners:
+      Pusher:
+  iamhero.dev/internal/runner:
+    interfaces:
+      Workflows:
+      RunStorage:
+      Limiter:
+      CodexWorked:
+      Service:
+      Storage:
+      RunLogStorage:
+      RunService:
+  iamhero.dev/internal/runner/service:
+    interfaces:
+      Availability:
+      Tasks:
+      LiveRuns:
+      cachedGitHub:
+        config:
+          mockname: CachedGitHub
+          filename: cached_github.go
+      ReviewEnder:
+      EndTrail:
+      ReadingExpirer:
+      RepoDefaults:
+      PipelineDefaults:
+      DangerPolicy:
+      FirstWork:
+      RunAllowance:
+      ReviewBudget:
+      OrchestratorGate:
+      ScheduledTasks:
+      TierNotes:
+      ReadFirst:
+      ReviewHolds:
+      RunTokens:
+      RunTokenExtender:
+      RunTokenIDs:
+        config:
+          mockname: RunTokenLister
+          filename: run_token_lister.go
+      Reports:
+      AppGitHub:
+      LogNotifier:
+      DescriptionHistory:
+        config:
+          mockname: DescriptionReader
+          filename: description_reader.go
+      ReleaseStore:
+      ManifestReader:
+      TaskLinks:
+      Attacher:
+      Reviewer:
+      EndpointResolver:
+      TaskStatus:
+      GoalBuilder:
+      GitOperations:
+        config:
+          dir: internal/runner/service/mocks/ops
+          filename: git_operations.go
+      GitTokens:
+        config:
+          dir: internal/runner/service/mocks/ops
+          filename: git_tokens.go
+      WeekCountStore:
+      PastFinder:
+      DefaultStore:
+      EndpointStore:
+      OwnRunners:
+      Projects:
+      Auditor:
+      GoalStore:
+      GoalTasks:
+      GoalRules:
+      Members:
+      SessionStore:
+      CommandStore:
+      ApprovalStore:
+      SessionViewStore:
+      SessionRunners:
+      TestJobs:
+  iamhero.dev/internal/runner/handlers:
+    interfaces:
+      RulesJobs:
+      SecretSource:
+      TaskKeys:
+      TaskPRStates:
+      RepairStarts:
+      SecretMarker:
+      TestJobs:
+      Resolutions:
+      DirectFiles:
+  iamhero.dev/internal/room:
+    interfaces:
+      Service:
+      Resolver:
+      Storage:
+  iamhero.dev/internal/runner/temporal:
+    interfaces:
+      TokenRevoker:
+  iamhero.dev/internal/pace:
+    interfaces:
+      Deliveries:
+      Rollbacks:
+      Store:
+      Tasks:
+  iamhero.dev/internal/demo:
+    interfaces:
+      Users:
+      Blobs:
+  iamhero.dev/internal/entitlements:
+    interfaces:
+      Checker:
+      PlanSource:
+      RateLimiter:
+  iamhero.dev/internal/usersession:
+    interfaces:
+      ProjectResolver:
+      Storage:
+  iamhero.dev/internal/reminder:
+    interfaces:
+      Service:
+      Storage:
+      Scheduler:
+  iamhero.dev/internal/reminder/service:
+    interfaces:
+      SessionLookup:
+      PlanSource:
+  iamhero.dev/internal/reminder/temporal:
+    interfaces:
+      SessionDirectory:
+      SessionSender:
+      SessionStarter:
+      TenantPeople:
+      OwnerPush:
+      TaskWorkers:
+      OnceSender:
+  iamhero.dev/internal/reminder/sender:
+    interfaces:
+      EmailSender:
+  iamhero.dev/internal/reminder/handlers:
+    interfaces:
+      RunLookup:
+  iamhero.dev/internal/event:
+    interfaces:
+      Publisher:
+      Subscriber:
+  iamhero.dev/internal/project:
+    interfaces:
+      BriefReader:
+      DeleteHook:
+      BillingChecker:
+      PRDService:
+      Service:
+      Storage:
+  iamhero.dev/internal/repair:
+    interfaces:
+      Budget:
+      Lanes:
+      Own:
+      PullRequests:
+      Runs:
+      Tasks:
+  iamhero.dev/internal/thought:
+    interfaces:
+      Service:
+      Storage:
+  iamhero.dev/internal/agent:
+    interfaces:
+      PlanningRunStorage:
+      TierChecker:
+      Service:
+      Storage:
+  iamhero.dev/internal/task:
+    interfaces:
+      People:
+      SentBacks:
+      CalibrationReader:
+      CommandSender:
+      KeyFinder:
+      Names:
+      PersonTasks:
+      SearchStorage:
+      QuestionTriage:
+      Service:
+      Storage:
+      CommentService:
+      CommentStorage:
+      ReviewedComments:
+      HandoffStorage:
+      LinkStorage:
+      ReadingStorage:
+      Holds:
+      CommitStates:
+      HoldReader:
+      ReviewVerdicts:
+      WaitReader:
+      LinkConfirmer:
+      LinkFilesHook:
+      ProdChecker:
+      QuestionDesk:
+      MergeQuestions:
+      UnneededCloser:
+      AskedAgainStore:
+      ScenarioEditor:
+      SubtaskRows:
+      Decisions:
+      HandOvers:
+      Handoffs:
+      MessageHold:
+      HoldTimer:
+      LinkEditor:
+      LinkQueries:
+      ListWorkingSet:
+      Publisher:
+      Readings:
+      ReviewAnswerKeeper:
+      ReviewLog:
+      RunScopeEditor:
+      SearchQueries:
+      Standings:
+      Watcher:
+      ReleaseNotices:
+  iamhero.dev/internal/task/service:
+    config:
+      mockname: "{{.InterfaceName | firstUpper}}"
+    interfaces:
+      checkMover:
+      checkStorage:
+      commitVerdicts:
+      decisionReader:
+      derivedAnswersStore:
+      linkConfirmStorage:
+      questionStore:
+      standingReader:
+      subtaskRowStorage:
+  iamhero.dev/internal/task/handlers/view:
+    interfaces:
+      DeliveryReader:
+      TabBadges:
+      FileAdder:
+      ProjectByID:
+      DeferredTasks:
+      HeldCandidates:
+      Releases:
+      TierViews:
+      PanelReader:
+      ParentMover:
+      RepoFiles:
+  iamhero.dev/internal/tierpredict:
+    interfaces:
+      Tiers:
+      Store:
+      Tasks:
+      Unpredicted:
+  iamhero.dev/internal/wal:
+    interfaces:
+      Service:
+      Storage:
+      ProjectChecker:
+  iamhero.dev/internal/llm:
+    interfaces:
+      Client:
+  iamhero.dev/internal/task/prodcheck:
+    interfaces:
+      Runs:
+  iamhero.dev/internal/gtd:
+    interfaces:
+      Storage:
+      TagHoldStorage:
+  iamhero.dev/internal/taskread:
+    interfaces:
+      Comments:
+      Hosted:
+      Tasks:
+      Tiers:
+  iamhero.dev/internal/release:
+    interfaces:
+      GitHub:
+      TaskPulls:
+      Repo:
+      JobLogs:
+      Tagger:
+      Tester:
+      AllLines:
+      Lines:
+      Marks:
+      Steps:
+  iamhero.dev/internal/release/service:
+    interfaces:
+      Deliveries:
+      RepoUses:
+      Tasks:
+      Verdicts:
+  iamhero.dev/internal/reaction:
+    interfaces:
+      Intervals:
+      Usage:
+      HandOvers:
+      Activity:
+        configs:
+          - {}
+          # in the package, for its tests: the mocks package would import reaction back
+          - inpackage: true
+            dir: "{{.InterfaceDir}}"
+            outpkg: reaction
+            filename: mock_activity_test.go
+            mockname: MockActivity
+      RunTokens:
+      TaskRuns:
+      AskedRecords:
+      AuthorsOf:
+      Records:
+      Runs:
+        configs:
+          - {}
+          # in the package, for its tests: the mocks package would import reaction back
+          - inpackage: true
+            dir: "{{.InterfaceDir}}"
+            outpkg: reaction
+            filename: mock_runs_test.go
+            mockname: MockRuns
+      SeatRecords:
+      SeatTasks:
+      Commits:
+      Settings:
+      Tiers:
+      Reports:
+      Requests:
+      Tasks:
+      Said:
+      Owner:
+      CodexSessions:
+        configs:
+          - {}
+          # in the package, for its tests: the mocks package would import reaction back
+          - inpackage: true
+            dir: "{{.InterfaceDir}}"
+            outpkg: reaction
+            filename: mock_codex_sessions_test.go
+            mockname: MockCodexSessions
+      TaskRoom:
+      TaskVerdicts:
+      History:
+      ByTask:
+      Settler:
+        configs:
+          - {}
+          # in the package, for its tests: the mocks package would import reaction back
+          - inpackage: true
+            dir: "{{.InterfaceDir}}"
+            outpkg: reaction
+            filename: mock_settler_test.go
+            mockname: MockSettler
+  iamhero.dev/internal/automerge:
+    interfaces:
+      Again:
+      Runs:
+      # In a package of their own: ./mocks imports automerge, whose own tests need these.
+      HeadVerdicts:
+        config: &automergeStores
+          dir: "{{.InterfaceDir}}/mocks/stores"
+          outpkg: stores
+      RunLister:
+        config: *automergeStores
+      Said:
+        config: *automergeStores
+      WaitingRecords:
+        config: *automergeStores
+      Merges:
+        config: *automergeStores
+  iamhero.dev/internal/delivery:
+    interfaces:
+      LabelLooks:
+      PRTasks:
+      Storage:
+      PRHeads:
+      LiveHeads:
+      Holders:
+      Filed:
+  iamhero.dev/internal/taskpr:
+    interfaces:
+      GitHub:
+      Links:
+      Policies:
+      Projects:
+  iamhero.dev/internal/spend/handlers:
+    interfaces:
+      DoneTasks:
+      Projects:
+      Tasks:
+  iamhero.dev/internal/spend:
+    interfaces:
+      EstimateReader:
+      Reader:
+  iamhero.dev/internal/mcpserver:
+    interfaces:
+      AgentMessages:
+      Attachments:
+      CloseRule:
+      ReportOpinion:
+      Deliveries:
+      Dispatcher:
+      Embeddings:
+      ExecutorStarter:
+      Feedback:
+      FollowUps:
+      Highlights:
+      HostedReviews:
+      Inbox:
+      LimitWaits:
+      Merger:
+      Merges:
+      Orchestrators:
+      Paces:
+      Pages:
+      ParentMover:
+      PredictionReasons:
+      ProjectRepos:
+      ProjectSettings:
+      PullRequests:
+      Reactions:
+      Releases:
+      RepoFiles:
+      RunStarter:
+      Runs:
+      ScheduledMessages:
+      SecretRunChecker:
+      Semantic:
+      SendLimiter:
+      SessionBinder:
+      SessionReleaser:
+      SessionMessenger:
+      SessionRetrier:
+      TaskReader:
+      Tests:
+      TierSets:
+      ToolLists:
+      Vaults:
+      VerifyTemplateStore:
+      Views:
+      summaryReader:
+        config:
+          mockname: SummaryReader
+  iamhero.dev/internal/mergeclose:
+    interfaces:
+      MayClose:
+      SweepRecords:
+      Kept:
+      Notes:
+  iamhero.dev/internal/orchestrator:
+    interfaces:
+      Asks:
+      RunFacts:
+      Store:
+      Events:
+      Declines:
+      Seats:
+      Holders:
+      Calls:
+      HandOuts:
+      WorkEvents:
+  iamhero.dev/internal/orchestrator/service:
+    interfaces:
+      Tasks:
+      Sessions:
+      OwnRuns:
+      ReaderWaits:
+      MachineDefaults:
+      Machines:
+      RunAvailability:
+      RunAllowance:
+      RunTokens:
+      RunTokenIDs:
+      RunTicks:
+      RunCommands:
+      RunEvents:
+      RunGate:
+      Notifier:
+      ExecutorRuns:
+      RunStopper:
+      Releases:
+  iamhero.dev/internal/orchestrator/claimwaits:
+    interfaces:
+      Store:
+      Tasks:
+      Comments:
+      Bindings:
+  iamhero.dev/internal/orchestrator/handlers:
+    interfaces:
+      Orchestrator:
+      Projects:
+      Work:
+      Names:
+  iamhero.dev/internal/orchestrator/handout:
+    interfaces:
+      Sessions:
+      Limits:
+      Messages:
+      Stored:
+      Comments:
+      Gate:
+  iamhero.dev/internal/task/readfirst:
+    interfaces:
+      Tasks:
+  iamhero.dev/internal/runner/tags:
+    interfaces:
+      TemplateLister:
+      RouteLister:
+  iamhero.dev/internal/claudelimits:
+    interfaces:
+      Storage:
+  iamhero.dev/internal/delivery/service:
+    interfaces:
+      Tasks:
+      RepoRoutes:
+      Installations:
+  iamhero.dev/internal/agentmsg:
+    interfaces:
+      SessionFinder:
+      Storage:
+      TaskIntervals:
+      TaskReader:
+  iamhero.dev/internal/reaction/wire:
+    interfaces:
+      FollowUps:
+      ReviewMarks:
+      ReviewRecords:
+      Requests:
+      Resolutions:
+  iamhero.dev/internal/questiontriage:
+    interfaces:
+      Budget:
+      Rules:
+      StaleStore:
+  iamhero.dev/internal/assistant:
+    interfaces:
+      Conversations:
+      ProjectGetter:
+      SkillSource:
+      Tokens:
+  go.temporal.io/sdk/worker:
+    config:
+      dir: pkg/temporaltest/mocks
+      outpkg: mocks
+    interfaces:
+      Worker:
+  iamhero.dev/internal/page:
+    interfaces:
+      AuditLog:
+      Source:
+        config:
+          # in the package and only for its tests: a mocks package would import page back
+          inpackage: true
+          dir: "{{.InterfaceDir}}"
+          outpkg: page
+          filename: mock_source_test.go
+          mockname: MockSource
+      Blobs:
+      R2Store:
+      pageStageStore:
+        config:
+          mockname: PageStageStore
+  iamhero.dev/internal/attachment:
+    interfaces:
+      Blobs:
+      directBlobs:
+        config:
+          mockname: DirectBlobs
+  iamhero.dev/internal/objectjob:
+    interfaces:
+      StagedUploads:
+  iamhero.dev/internal/runner/turnlimit:
+    interfaces:
+      Runs:
+      Tokens:
+      Claims:
+  iamhero.dev/internal/runnercli:
+    config:
+      mockname: "{{.InterfaceName | firstUpper}}"
+    interfaces:
+      SecretStore:
+      messageSource:
+      qaPoster:
+      templateFetcher:
+      judgeLedger:
+      commandHost:
+      LogSender:
+      Uploader:
+      testHub:
+      resolutionHub:
+      repairHub:
+      reviewPoster:
+      Deliverer:
+      Transport:
+      pastAsker:
+  iamhero.dev/internal/prci:
+    interfaces:
+      DueRecords:
+  net/http:
+    config:
+      dir: internal/embedding/transport/mocks
+    interfaces:
+      RoundTripper:
+  iamhero.dev/internal/contexts:
+    interfaces:
+      Registry:
+      Rows:
+      Tasks:
+  iamhero.dev/internal/embedding/temporal:
+    interfaces:
+      Putter:
+  iamhero.dev/internal/vault:
+    interfaces:
+      Storage:
+      TaskFinder:
+  iamhero.dev/internal/secscan/holds:
+    interfaces:
+      Store:
+      Lines:
+      Release:
+  iamhero.dev/internal/secscan/tasks:
+    interfaces:
+      TellStore:
+      Notes:
+      Said:
+      Store:
+      Tasks:
+      Finder:
+      Tiers:
+  iamhero.dev/internal/tierlabel:
+    interfaces:
+      Tasks:
+      Tiers:
+      Records:
+      GitHub:
+      Repo:
+  iamhero.dev/internal/tasktier/service:
+    interfaces:
+      SeedWriter:
+      PredictedWriter:
+      readWriter:
+        config:
+          mockname: ReadWriter
+  iamhero.dev/internal/tasktier/wire:
+    interfaces:
+      DefaultRows:
+      TenantRoutes:
+      AllProjects:
+  iamhero.dev/internal/tasktier:
+    interfaces:
+      Sets:
+      Reads:
+      ProjectRepos:
+      TaskWriter:
+      ProjectRowBatch:
+      ReadBatch:
+      RepoBatch:
+  iamhero.dev/internal/ghinstall:
+    interfaces:
+      Storage:
+      Lending:
+  iamhero.dev/internal/github:
+    interfaces:
+      Installations:
+      Sink:
+      VerificationJobs:
+  iamhero.dev/internal/release/refresh:
+    interfaces:
+      Projects:
+      Heads:
+      Candidates:
+      rateLimited:
+        config:
+          mockname: RateLimited
+          filename: rate_limited.go
+  iamhero.dev/internal/release/handlers:
+    interfaces:
+      Tasks:
+      Records:
+  iamhero.dev/internal/secscan:
+    interfaces:
+      GitHub:
+      Reads:
+      Repo:
+      Reports:
+      Store:
+  iamhero.dev/internal/secscan/temporal:
+    interfaces:
+      Starter:

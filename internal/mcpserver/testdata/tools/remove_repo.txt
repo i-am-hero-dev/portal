@@ -1,0 +1,9 @@
+remove_repo
+
+Remove a repo from a project, pending or confirmed; events already linked stay. Example: {"project_key":"HERO","remote":"github.com/alice/portal"}.
+
+input {"additionalProperties":false,"required":["project_key","remote"],"type":"object"}
+input.project_key {"description":"project key such as HERO","type":"string"}
+input.remote {"description":"git remote of the repo to remove, any URL form","type":"string"}
+
+output as add_directory

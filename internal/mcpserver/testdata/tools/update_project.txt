@@ -1,0 +1,15 @@
+update_project
+
+Change a project's name, description (goals), overview (current state), type, status, area or review interval. Example: {"project_key":"PUMP","status":"on_hold"}.
+
+input {"additionalProperties":false,"required":["project_key"],"type":"object"}
+input.area {"description":"empty string clears","type":["null","string"]}
+input.description {"description":"what the project is about and its goals (stable), markdown","type":["null","string"]}
+input.name {"type":["null","string"]}
+input.overview {"description":"current state: what is being done, problems, markdown; empty string clears","type":["null","string"]}
+input.project_key {"description":"project key such as HERO","type":"string"}
+input.review_every_days {"description":"weekly review interval, 1..365","type":["null","integer"]}
+input.status {"description":"active, on_hold (someday/maybe), dropped or done","type":["null","string"]}
+input.type {"description":"parallel, sequential or single_action","type":["null","string"]}
+
+output as create_project

@@ -1,0 +1,10 @@
+merge_tasks
+
+Merge duplicate tasks into one: descriptions and tags move to the target, the sources are removed.
+
+input {"additionalProperties":false,"required":["target_key","source_keys"],"type":"object"}
+input.source_keys {"description":"duplicate tasks folded into the target","type":["null","array"]}
+input.source_keys[] {"type":"string"}
+input.target_key {"description":"task that remains, e.g. HERO-3","type":"string"}
+
+output as add_link

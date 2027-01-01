@@ -1,0 +1,8 @@
+{
+  "subtasks": [
+    {"order": 1, "title": "Task A", "description": "D", "complexity": "low", "dependsOn": [2], "fileOwnership": [], "rationale": "R"},
+    {"order": 2, "title": "Task B", "description": "D", "complexity": "low", "dependsOn": [1], "fileOwnership": [], "rationale": "R"}
+  ],
+  "totalComplexity": "low",
+  "estimatedEffort": "1 day"
+}

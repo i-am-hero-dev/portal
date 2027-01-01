@@ -1,0 +1,39 @@
+# What `make deploy` does not put on the server. A commit after production that
+# changes nothing else (and texts) does not hold the deploy, reviewed or not.
+# iamhero reads this file on production and at the head of main: a path counts
+# only while both have it. A name that ends in / covers all below it, there are no
+# patterns, and what is not listed counts as part of the deploy.
+# scripts/not_in_deploy*_test.go check the list against what is built and started:
+# that it is true, and that nothing is missing.
+not_in_deploy:
+  # The program `iamhero`. scripts/runner-release.sh publishes it only when every
+  # one of these commits has an ok review.
+  runner:
+    - cmd/iamhero/
+    - internal/browsercheck/
+    - internal/browserwalk/
+    - internal/clisetup/
+    - internal/hookcli/
+    - internal/keepercli/
+    - internal/logincli/
+    - internal/runnercli/
+    - internal/sessionrelay/piext/
+    - internal/testshell/
+    - internal/usagelimit/
+  # Other tests, the machines they run on, the check of a pull request and the
+  # release of the agents library. Not main-tests.yml and ci.yml: what they say
+  # decides what ships. Not deploy.yml and release-build.yml.
+  ci:
+    - .github/workflows/agents-check.yml
+    - .github/workflows/browser-tests.yml
+    - .github/workflows/ci-disk.yml
+    - scripts/agents-check.sh
+    - scripts/agents-published.sh
+    - scripts/agents-release.sh
+    - scripts/ci-browser-status.sh
+    - scripts/ci-runner/
+    - scripts/test-agents-check.sh
+    - scripts/test-browser-tests-turn.sh
+    - scripts/test-ci-browser-status.sh
+    - scripts/test-ci-runner-clean.sh
+    - tests/playwright/

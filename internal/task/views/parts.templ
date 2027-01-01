@@ -1,0 +1,15 @@
+package views
+
+// partGroup asks for a group of cards once, on load. Its answer fills the
+// places of the cards and the element itself goes away; if the request fails
+// it stays and shows the failure with a RETRY for the whole group.
+templ partGroup(taskID, group string) {
+	<div id={ "task-" + group } hx-get={ "/tasks/" + taskID + "/parts/" + group } hx-trigger="load" hx-swap="outerHTML" hx-select-oob={ partSlots(group) } data-lazy-fail={ groupFail[group] }></div>
+}
+
+// PartAlone takes the place of a card that could not be read with its group:
+// the browser asks for that card by itself, and it shows its own failure and
+// RETRY while the other cards of the group are on the page.
+templ PartAlone(p Part, taskID string) {
+	<div id={ p.Slot } hx-get={ p.URL(taskID) } hx-trigger="load" hx-swap="outerHTML" data-lazy-fail={ "Couldn't load " + p.Name }></div>
+}

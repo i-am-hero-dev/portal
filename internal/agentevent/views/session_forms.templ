@@ -1,0 +1,107 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+// stuckActions is the line under a row the watchdog estimates to be stuck:
+// what the estimate rests on and the three things the owner can do. Nudge and
+// release re-check on the server that the session still holds the task.
+templ stuckActions(r AllSessionRow, v AllSessionsView) {
+	<div class="t-srow-form t-stuck-acts mt-1 flex flex-wrap items-center gap-2" role="group" aria-label={ "Actions for stuck session " + sessionLabel(&r) } aria-describedby={ whyID(r.SessionID) }>
+		<span id={ whyID(r.SessionID) } class="basis-full text-muted-foreground">Silent for { minutes(v.Now.Sub(r.LastEventAt)) } · limit { minutes(r.StuckAfter) } · estimated from hook events only</span>
+		<form data-say-unsent data-focus-after={ domID("stitle-btn", r.SessionID) } hx-post={ nudgeURL(r.SessionID) } hx-target="closest .t-sdet-in" hx-swap="outerHTML" hx-disabled-elt="find button">
+			<input type="hidden" name="task" value={ r.TaskKey }/>
+			if r.HasLiveChannel(v.Now) {
+				@components.Button(components.ButtonProps{Type: "submit", Attrs: templ.Attributes{"id": domID("snudge", r.SessionID), "title": "Send the session a message through its channel asking where it is"}}) {
+					Nudge
+				}
+			} else {
+				@components.Button(components.ButtonProps{Type: "submit", Attrs: templ.Attributes{"disabled": true, "aria-describedby": formID(r.SessionID) + "-why", "title": cannotReceive(&r, v.Now)}}) {
+					Nudge
+				}
+			}
+		</form>
+		<a id={ domID("sopen", r.SessionID) } href={ templ.SafeURL(sessionOnTaskURL(&r)) } hx-boost="false" class="t-btn" title="Open this session on its task page: its latest turns and events">Open session</a>
+		<form data-say-unsent data-focus-after={ domID("stitle-btn", r.SessionID) } hx-post={ releaseURL(r.SessionID) } hx-target="closest .t-sdet-in" hx-swap="outerHTML" hx-disabled-elt="find button" hx-confirm={ "Release " + r.TaskKey + " from this session? The task becomes free for another session." }>
+			<input type="hidden" name="task" value={ r.TaskKey }/>
+			@components.Button(components.ButtonProps{Type: "submit", Attrs: templ.Attributes{"id": domID("srelease", r.SessionID), "title": "Drop this session's claim on the task"}}) {
+				Release task
+			}
+		</form>
+	</div>
+}
+
+// titleForm lets the owner name a session: the name wins over the one
+// Claude Code gave it until it is reset.
+templ titleForm(r AllSessionRow) {
+	<details class="t-srow-title" data-busy-open>
+		<summary id={ domID("stitle-btn", r.SessionID) }>rename<span class="sr-only">, session { shortSession(r.SessionID) }</span></summary>
+		if r.Name != "" {
+			<p class="text-muted-foreground mt-1 [overflow-wrap:anywhere]">Claude Code's name: { r.Name }</p>
+		}
+		<form hx-post={ titleURL(r.SessionID) } hx-target="closest .t-sdet-in" hx-swap="outerHTML" class="t-srow-form mt-1">
+			<label class="sr-only" for={ domID("stitle", r.SessionID) }>Title of session { shortSession(r.SessionID) }</label>
+			<input id={ domID("stitle", r.SessionID) } name="title" maxlength="200" autocomplete="off" value={ r.Title } placeholder="your name for this session (empty = Claude Code's)" class="t-in flex-1 min-w-0"/>
+			@components.Button(components.ButtonProps{Type: "submit"}) {
+				Save
+			}
+			if r.Title != "" {
+				@components.Button(components.ButtonProps{Type: "submit", Attrs: templ.Attributes{"name": "reset", "value": "1", "title": "Show the name Claude Code gave this session again"}}) {
+					Reset
+				}
+			}
+		</form>
+	</details>
+}
+
+// sessionMessages is the newest messages of a session, newest first.
+templ sessionMessages(r AllSessionRow, v AllSessionsView) {
+	if len(r.Messages) > 0 {
+		<ul class="t-srow-msgs mt-1">
+			for _, m := range r.Messages {
+				<li class={ templ.KV("t-srow-reply", m.Reply) }>
+					<time class="text-muted-foreground tabular-nums" datetime={ m.CreatedAt.UTC().Format("2006-01-02T15:04:05Z") } title={ m.CreatedAt.UTC().Format("2006-01-02 15:04 UTC") }>{ m.CreatedAt.UTC().Format("15:04") } UTC</time>
+					if m.Reply {
+						<span class="t-chip t-chip-reply" title="the session's answer, sent with reply_to_owner"><span aria-hidden="true">◆ </span>reply</span>
+					} else if m.Seen != nil {
+						<span class="t-chip t-s-green" title={ "the session's model received it at " + m.Seen.UTC().Format("15:04:05") + " UTC" }>read</span>
+					} else if m.Uncertain != nil {
+						<span class="t-chip t-s-amber" title="the write into the session broke off: it may not have arrived, and it is not sent again by itself. Send it again if the session does not react.">unsure</span>
+					} else if m.Unread(v.Now) {
+						<span class="t-chip t-s-amber" title={ "written into the session at " + m.Delivered.UTC().Format("15:04:05") + " UTC, but the session has not picked it up for over " + SeenTimeoutText() + ". Nothing sends it again by itself: check that the session is running, or send the message again." }>not picked up</span>
+					} else if m.Delivered != nil && m.Via == "runner" {
+						<span class="t-chip t-c-gray" title={ "written into the session at " + m.Delivered.UTC().Format("15:04:05") + " UTC; it turns read when the model gets it" }>sent</span>
+					} else if m.Delivered != nil {
+						<span class="t-chip t-s-green" title={ "delivered via " + m.Via + " at " + m.Delivered.UTC().Format("15:04:05") }>delivered</span>
+					} else if r.HasLiveChannel(v.Now) {
+						<span class="t-chip t-s-amber" title="waits for the session's channel to pick it up (usually within seconds)">waiting</span>
+					} else {
+						<span class="t-chip t-s-out" title={ "not delivered, it stays queued. " + cannotReceive(&r, v.Now) }>not delivered</span>
+					}
+					<span class="whitespace-pre-wrap min-w-0 [overflow-wrap:anywhere]">{ m.Text }</span>
+					<span class="text-muted-foreground">— { m.By }</span>
+				</li>
+			}
+		</ul>
+	}
+}
+
+// unsentText takes the place of sendForm in the row of a session that cannot
+// receive messages. The page shows it only when this tab holds text that was
+// typed for the session and not sent (restoreDrafts in handlers.js).
+templ unsentText(r AllSessionRow) {
+	<div class="t-srow-unsent mt-1" data-draft-holder hidden>
+		<label for={ formID(r.SessionID) }>Your text was not sent: copy it or delete it</label>
+		<input id={ formID(r.SessionID) } data-draft maxlength="4000" autocomplete="off" aria-describedby={ formID(r.SessionID) + "-why" } class="t-in"/>
+	</div>
+}
+
+// sendForm is the message field of a session whose channel is live.
+templ sendForm(r AllSessionRow) {
+	<form data-say-unsent hx-post={ sendURL(r.SessionID) } hx-target="closest .t-sdet-in" hx-swap="outerHTML" class="t-srow-form mt-1">
+		<label class="sr-only" for={ formID(r.SessionID) }>Message to session { shortSession(r.SessionID) }</label>
+		<input id={ formID(r.SessionID) } data-draft name="text" maxlength="4000" required autocomplete="off" placeholder="message to this session…" class="t-in flex-1 min-w-0"/>
+		@components.Button(components.ButtonProps{Type: "submit"}) {
+			Send
+		}
+	</form>
+}

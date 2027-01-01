@@ -1,0 +1,55 @@
+package views
+
+import (
+	"iamhero.dev/internal/shared/views/components"
+	"net/url"
+)
+
+// Deferred lists the project's tasks that a defer date hides from next
+// actions: when each comes back and what it waits for. None: the root stays,
+// hidden, so the card appears when a task is deferred.
+templ Deferred(v *DeferredView) {
+	if len(v.Rows) == 0 {
+		<div id="project-deferred" hx-get={ v.URL() } hx-trigger={ v.triggers() } hx-swap="outerHTML" hidden></div>
+	} else {
+		<section id="project-deferred" class="t-panel mt-3 max-w-[880px]" aria-labelledby="pdefer-h" hx-get={ v.URL() } hx-trigger={ v.triggers() } data-skip-while={ deferredSkip } data-fresh-part="#project-deferred" hx-swap="outerHTML">
+			<div class="t-h">
+				<h2 id="pdefer-h">Deferred</h2>
+				<span class="text-muted-foreground tabular-nums">{ v.count() }</span>
+				@components.HelpButton("project-deferred-help", "deferred tasks")
+				<span class="flex-1"></span>
+				@components.FreshDot("project-deferred", "#project-deferred")
+			</div>
+			@deferredRows(v.first())
+			if rest := v.rest(); len(rest) > 0 {
+				<details class="t-defer-rest">
+					<summary id="deferred-more" class="t-week-more px-3">{ v.restLabel() }</summary>
+					@deferredRows(rest)
+				</details>
+			}
+			@components.HelpSheet("project-deferred-help", "Deferred tasks") {
+				<p><b>What it is.</b> Open tasks of this project that wait for a date. Until then they are not in next actions; on that date they come back by themselves. The next one to come back is first.</p>
+				<p><b>The line under a task</b> says what it waits for, when somebody wrote it down. Set the date and the reason on the task's page: Schedule, EDIT. Agents set them with <code>defer_until</code> and <code>defer_reason</code>.</p>
+				<p><b>A task that checks another one</b> (a link of kind checks) is also announced at that moment, once: a push to the devices of the workspace's owner, and a message to the open sessions that worked on the checked task. A date without a time means 00:00 UTC. Move or clear the date, close the task or park it as someday, and the old message does not come.</p>
+				<p><b>Not here</b>: someday tasks (they wait for a decision, not for a date) and tasks that wait for another task or an answer: those are on hold.</p>
+				if v.More {
+					<p>Only the first 100 are listed.</p>
+				}
+			}
+		</section>
+	}
+}
+
+templ deferredRows(rows []DeferredRow) {
+	<ul class="t-defer-list">
+		for _, r := range rows {
+			<li class="t-defer">
+				<span class="t-defer-until tabular-nums"><span class="text-muted-foreground">until</span> { r.Until }</span>
+				<a id={ "deferred-" + r.Key } href={ templ.SafeURL("/t/" + url.PathEscape(r.Key)) } class="t-defer-task" hx-boost="false"><span class="t-key-link">{ r.Key }</span> { r.Title }</a>
+				if r.Reason != "" {
+					<span class="t-defer-why"><span class="sr-only">waits for: </span>{ r.Reason }</span>
+				}
+			</li>
+		}
+	</ul>
+}

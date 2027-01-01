@@ -1,0 +1,11 @@
+package views
+
+import "iamhero.dev/internal/task/model"
+
+// HoldMark says what a task on hold waits for: "on hold: the deploy of
+// a1b2c3d4". No reasons: nothing.
+templ HoldMark(reasons []model.HeldReason) {
+	if len(reasons) > 0 {
+		<span class="t-hold">on hold: { holdWords(reasons) }</span>
+	}
+}

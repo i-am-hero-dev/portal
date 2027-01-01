@@ -1,0 +1,69 @@
+package views
+
+import (
+	"net/url"
+
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// SessionTakeOver is the take over of the session page. Whatever stands in
+// place of the button has its id, so the keyboard focus stays in the block.
+templ SessionTakeOver(d SessionTakeOverData, oob bool) {
+	<div
+		id="session-takeover"
+		if oob {
+			hx-swap-oob="outerHTML"
+		}
+	>
+		// What stands here now, also after a press: the next refresh compares it.
+		<input type="hidden" id="session-takeover-take" name="take" value={ d.Version() }/>
+		if d.shown() {
+			<form
+				class="grid gap-2 px-2.5 py-2 min-w-0"
+				hx-post={ "/tasks/" + d.TaskID + "/runs/" + d.RunID + "/takeover" }
+				hx-target="#session-takeover"
+				hx-swap="outerHTML"
+				hx-disabled-elt="find button"
+				data-say-unsent
+				if d.Confirm != "" {
+					hx-confirm={ d.Confirm }
+				}
+			>
+				if d.Error != "" && d.Refused == nil {
+					<p class="t-form-error" role="alert">{ d.Error }</p>
+				}
+				if d.Status != "" {
+					<p
+						if d.Button == "" && d.Refused == nil {
+							id="session-takeover-button"
+							tabindex="-1"
+						}
+						class="min-w-0 [overflow-wrap:anywhere] text-muted-foreground"
+					>
+						{ d.Status }
+						if d.OnTask != "" {
+							{ d.OnTask } is on the <a href={ "/t/" + url.PathEscape(d.TaskKey) } hx-boost="false" class="inline-flex items-center min-h-11 md:min-h-6 underline">task page</a>.
+						}
+					</p>
+				}
+				if d.Refused != nil {
+					<div
+						id="session-takeover-button"
+						tabindex="-1"
+						if d.Error != "" {
+							role="alert"
+						}
+					>
+						@noTakeOver("take over", *d.Refused)
+					</div>
+				} else if d.Button != "" {
+					<div>
+						@components.Button(components.ButtonProps{Type: "submit", Attrs: templ.Attributes{"id": "session-takeover-button", "title": "Continue the agent's session by hand in herdr on " + d.Machine}}) {
+							{ d.Button }
+						}
+					</div>
+				}
+			</form>
+		}
+	</div>
+}

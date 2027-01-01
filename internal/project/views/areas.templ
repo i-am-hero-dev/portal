@@ -1,0 +1,76 @@
+package views
+
+import (
+	"fmt"
+	"iamhero.dev/internal/shared/views/components"
+	"strings"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/project"
+)
+
+// AreasPage lists the areas of responsibility with a rename form per row.
+// An area is created by giving a project an area (project settings), so
+// there is no "new area" form here.
+templ AreasPage(areas []project.AreaCount, msg string) {
+	@layouts.Dashboard("Areas") {
+		<div class="max-w-[880px]" id="areas-panel">
+			@AreasPanel(areas, msg, "", "")
+		</div>
+	}
+}
+
+// AreasPanel is the swappable part (rename re-renders it). After a rename from and
+// to are its names: the focus that was in the row of from goes on in the row of to.
+// Only the list in it follows what others change: msg stays, and a row somebody
+// types in holds the refresh.
+templ AreasPanel(areas []project.AreaCount, msg, from, to string) {
+	<section class="t-panel" aria-labelledby="areas-h">
+		<div class="t-h">
+			<h1 id="areas-h" tabindex="-1">Areas</h1>
+			<span id="areas-count" class="text-muted-foreground tabular-nums">{ fmt.Sprint(len(areas)) }</span>
+			<span class="hidden sm:inline text-muted-foreground truncate">· set a project's area in its settings; renaming to an existing name merges the two</span>
+			<span class="flex-1"></span>
+			@components.FreshDot("areas", "#areas-live")
+		</div>
+		if msg != "" {
+			<p class="px-3 py-2 border-b border-border" role="status">{ msg }</p>
+		}
+		<div id="areas-live" hx-get="/areas" hx-trigger="projects-changed from:body, fresh-refresh, poll-offline-5m from:body" data-skip-while="projects-changed fresh-refresh|busy|#areas-live" hx-select="#areas-live" hx-select-oob="#areas-count" hx-target="this" hx-swap="outerHTML" hx-disinherit="*" data-keep-focus data-focus-fallback="areas-h" data-lazy-fail="Couldn't refresh the areas">
+			<div data-error-host></div>
+			if len(areas) == 0 {
+				<p class="t-empty"><span title="Give projects an area such as Work or Home in their settings">no areas yet</span></p>
+			} else {
+				<ul class="t-list">
+					for _, a := range areas {
+						<li class="t-wh">
+							<div class="min-w-0 flex items-center gap-2">
+								<span class={ "t-sw", layouts.TagClass(a.Name) } aria-hidden="true"></span>
+								<b class="truncate">{ a.Name }</b>
+								<span class="text-muted-foreground tabular-nums whitespace-nowrap">{ projectsLabel(a.Projects) }</span>
+							</div>
+							<form class="t-wh-act flex gap-2" hx-post="/areas/rename" hx-target="#areas-panel" hx-swap="innerHTML" data-reset-on-success>
+								<input type="hidden" name="from" value={ a.Name }/>
+								<label class="sr-only" for={ "area-" + a.Name }>New name for { a.Name }</label>
+								<input { areaFocus("area-", a.Name, from, to)... } name="to" type="text" required maxlength="60" value={ a.Name } data-key-escape="reset" class="t-in flex-1 min-w-0 sm:flex-none sm:w-60"/>
+								@components.Button(components.ButtonProps{Type: "submit", Attrs: areaFocus("area-ok-", a.Name, from, to)}) {
+									Rename
+								}
+							</form>
+						</li>
+					}
+				</ul>
+			}
+		</div>
+	</section>
+}
+
+// areaFocus is the id of a control in the row of an area. In the row that a rename
+// led to it also names the control of the old row, whose focus it takes over.
+func areaFocus(prefix, name, from, to string) templ.Attributes {
+	at := templ.Attributes{"id": prefix + name}
+	if from != "" && strings.EqualFold(name, to) {
+		at["data-focus-for"] = prefix + from
+	}
+	return at
+}

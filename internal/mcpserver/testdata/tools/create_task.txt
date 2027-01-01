@@ -1,0 +1,52 @@
+create_task
+
+Create a task in a project. Example: {"project_key":"HERO","title":"Fix login redirect","type":"bug","tags":["computer"],"due_at":"2026-12-01"}; add parent_key for a subtask. links (max 20) say where the task came from and what to read first: "links":[{"kind":"transcript","title":"Standup 14 Nov","url":"vault:notes/meetings/2026-11-14.md","note":"see 12:40"}] (kinds: transcript, note, repo, pr, doc, slack, jira, file, checks, other; urls: https, http, vault:, obsidian; for checks the key of the task this one checks). A file in one of your vaults (vault_list) is linked as vault:<vault>/<path>: the path from the vault's root folder, with its extension (.md too), names case-sensitive. Example: the note projects/x.md in vault Notes → vault:Notes/projects/x.md; obsidian://open?vault=Notes&file=projects%2Fx → vault:Notes/projects/x.md. It then opens anywhere (web button, vault_link for agents). Use obsidian:// only for files no vault serves (e.g. a secret folder). source says where the task came from: "source":{"kind":"meeting","title":"Garden club call","at":"2026-11-14","offset":"01:13:15","quote":"we must order the seeds in March","url":"vault:notes/meetings/2026-11-14.md"} (offset: 01:13:15, 13:15, 75 or 1h13m15s; urls: https, http, vault:, obsidian). A file in one of your vaults (vault_list) is linked as vault:<vault>/<path>: the path from the vault's root folder, with its extension (.md too), names case-sensitive. Example: the note projects/x.md in vault Notes → vault:Notes/projects/x.md; obsidian://open?vault=Notes&file=projects%2Fx → vault:Notes/projects/x.md. It then opens anywhere (web button, vault_link for agents). Use obsidian:// only for files no vault serves (e.g. a secret folder).
+
+input {"additionalProperties":false,"required":["project_key","title"],"type":"object"}
+input.assignee {"description":"the person responsible: a member's name or user id (see get_task assignee). Not the claim; omit for unassigned","type":"string"}
+input.defer_reason {"description":"with defer_until: what the task waits for, one short line the owner sees on the project page, max 200 characters","type":"string"}
+input.defer_until {"description":"hide until this date, YYYY-MM-DD or RFC3339; not after due_at","type":"string"}
+input.depends_on {"description":"task keys that must be done first","type":["null","array"]}
+input.depends_on[] {"type":"string"}
+input.description {"description":"markdown description","type":"string"}
+input.due_at {"description":"deadline, YYYY-MM-DD or RFC3339","type":"string"}
+input.failed_commit {"description":"for a task about a red check, build or deploy: the commit of the default branch where it failed, 7 digits or more. iamhero adds to the description what failed there, with the failing tests and their first errors, so nobody has to open the log","type":"string"}
+input.flagged {"type":"boolean"}
+input.links {"description":"what to read first, max 20","type":["null","array"]}
+input.links[] {"additionalProperties":false,"type":"object"}
+input.links[].download_url {"description":"output only, kind file: plain HTTP link to the bytes, valid 10 minutes","type":"string"}
+input.links[].kind {"description":"transcript, note, repo, pr, doc, slack, jira, file (a file of a connected GitHub repo at a commit), checks (this task checks another one) or other (default)","type":"string"}
+input.links[].note {"description":"why to open it, max 500 characters","type":"string"}
+input.links[].path {"description":"kind file: path from the root of the repo","type":"string"}
+input.links[].problem {"description":"output only, kind file: why the file could not be read","type":"string"}
+input.links[].repo {"description":"kind file: owner/name; may be given with sha and path instead of url","type":"string"}
+input.links[].scenarios {"description":"kind checks: the ids of the @manual scenarios of the checked task that this one answers, such as S2. Only these no longer keep the checked task open","type":["null","array"]}
+input.links[].scenarios[] {"type":"string"}
+input.links[].sha {"description":"kind file: the commit SHA, never a branch","type":"string"}
+input.links[].state {"description":"output only, kind file: reading, ready or failed","type":"string"}
+input.links[].title {"description":"short label, max 200 characters","type":"string"}
+input.links[].url {"description":"required, except for kind file with repo, sha and path. https://, http://, vault:<vault>/<path> (a file of your vault, path from its root with extension) or obsidian:// URL, max 2000 characters; with kind checks the key of the checked task such as HERO-12","type":"string"}
+input.owner_asked {"description":"only when the owner explicitly asked for this task: a short quote of the request (max 500 characters). It does NOT skip the review against the project PRD: it is stored as your unverified claim, shown to the reviewer as such and listed for the owner, and the task stays locked until the verdict. Never set it for a task you thought of yourself","type":"string"}
+input.parent_key {"description":"make this a subtask of the given task key","type":"string"}
+input.priority {"description":"low, medium (default), high or critical","type":"string"}
+input.project_key {"description":"project key such as HERO","type":"string"}
+input.scenarios {"description":"acceptance scenarios, Gherkin text each (see guide topic scenarios); the agent that later claims the task cannot change them","type":["null","array"]}
+input.scenarios[] {"type":"string"}
+input.separate_from {"description":"only after a similarity warning: all task keys returned by the check","type":["null","array"]}
+input.separate_from[] {"type":"string"}
+input.separate_reason {"description":"why separate work is needed, 1–500 characters, added to the task description","type":"string"}
+input.session_id {"description":"your own session id, for a client that does not name its session itself (Codex, Pi): the task then says which session created it. Claude Code can leave it out","type":"string"}
+input.source {"additionalProperties":false,"description":"where the task came from: meeting, quote, position in the recording","type":["null","object"]}
+input.source.at {"description":"when it happened: YYYY-MM-DD, YYYY-MM-DDTHH:MM or RFC3339 (UTC)","type":"string"}
+input.source.kind {"description":"meeting, chat, email, call, doc or other (default)","type":"string"}
+input.source.note {"description":"max 500 characters","type":"string"}
+input.source.offset {"description":"position in the recording: 01:13:15, 13:15, 75 (seconds) or 1h13m15s","type":"string"}
+input.source.quote {"description":"the sentence the task came from, max 1000 characters","type":"string"}
+input.source.title {"description":"what it was, e.g. Garden club call; max 200 characters","type":"string"}
+input.source.url {"description":"recording or transcript: https://, http://, vault:<vault>/<path> or obsidian:// (web/http media opens at offset)","type":"string"}
+input.tags {"description":"tags as key or key:value, e.g. home or client:acme; a key may repeat (person:a, person:b)","type":["null","array"]}
+input.tags[] {"type":"string"}
+input.title {"description":"short task title, max 200 characters","type":"string"}
+input.type {"description":"feature, bug, refactor, chore (default), research or docs","type":"string"}
+
+output as add_link

@@ -1,0 +1,11 @@
+join_room
+
+Become a member of a room (#PROJECT_KEY or #TASK_KEY) your activity does not put you in. Members are told, with a short notification and without the text, when they are mentioned (@<session id>) or a request is posted in the room of a task they hold; read with room_read when you are free. Example: {"room":"#HERO","from_session_id":"<your id>"}.
+
+input {"additionalProperties":false,"required":["room","from_session_id"],"type":"object"}
+input.from_session_id {"description":"your own session id","type":"string"}
+input.room {"description":"#PROJECT_KEY or #TASK_KEY","type":"string"}
+
+output {"additionalProperties":true,"required":["room","member"],"type":"object"}
+output.member {"description":"true after join_room, false after leave_room","type":"boolean"}
+output.room {"type":"string"}

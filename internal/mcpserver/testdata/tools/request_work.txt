@@ -1,0 +1,15 @@
+request_work
+
+Ask the project's orchestrator for work: you can take this many more tasks now, also while the ones you hold only wait (for CI, a measurement, a review). It wakes the orchestrator; the assignment, or why there is none, comes to your session as a message. Do not write to the orchestrator to ask for work: this call does that. Example: {"session_id":"<your id>","slots":1}.
+
+input {"additionalProperties":false,"required":["session_id","slots"],"type":"object"}
+input.session_id {"description":"your own session id (Claude Code: as in the iamhero messages you get; Codex: codex- and $CODEX_THREAD_ID; Pi: pi- and the session id)","type":"string"}
+input.slots {"description":"how many more tasks you can take now, 1 to 5","type":"integer"}
+
+output {"additionalProperties":true,"required":["queued","note"],"type":"object"}
+output.note {"type":"string"}
+output.queued {"additionalProperties":true,"required":["project_key","slots","at"],"type":"object"}
+output.queued.at {"type":"string"}
+output.queued.earlier {"type":"boolean"}
+output.queued.project_key {"type":"string"}
+output.queued.slots {"type":"integer"}

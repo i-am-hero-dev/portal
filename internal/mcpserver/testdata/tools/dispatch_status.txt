@@ -1,0 +1,17 @@
+dispatch_status
+
+Read the state and confirmed session messages for your dispatch ID.
+
+input {"additionalProperties":false,"required":["dispatch_id"],"type":"object"}
+input.dispatch_id {"type":"string"}
+
+output {"additionalProperties":true,"required":["dispatch_id","state","reply","sent"],"type":"object"}
+output.dispatch_id {"type":"string"}
+output.reply {"type":"string"}
+output.sent {"type":["null","array"]}
+output.sent[] {"additionalProperties":true,"required":["session_id","text"],"type":"object"}
+output.sent[].machine {"type":"string"}
+output.sent[].session_id {"type":"string"}
+output.sent[].task_key {"type":"string"}
+output.sent[].text {"type":"string"}
+output.state {"type":"string"}

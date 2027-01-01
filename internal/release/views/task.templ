@@ -1,0 +1,207 @@
+package views
+
+import (
+	"strconv"
+
+	"iamhero.dev/internal/release"
+	"iamhero.dev/internal/release/model"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// TaskRow is the release row of the task page. A task without a commit on the
+// default branch and without an open pull request has none: the place stays, hidden, and wakes on a push.
+templ TaskRow(v *TaskView) {
+	{{ waiting, live := v.waiting(), v.live() }}
+	if len(waiting)+len(live)+len(v.Pulls) == 0 {
+		<div id="task-release" hx-get={ v.getURL() } hx-trigger={ v.triggers() } hx-swap="outerHTML" hidden></div>
+	} else {
+		<section
+			id="task-release"
+			class="px-3 py-2 border-b border-border"
+			aria-labelledby="task-release-h"
+			hx-get={ v.getURL() }
+			hx-trigger={ v.triggers() }
+			hx-target="this"
+			hx-swap="outerHTML"
+			hx-disinherit="hx-target hx-swap"
+			data-keep-focus
+			data-focus-fallback="task-release-h"
+			data-skip-while={ v.skip() }
+		>
+			<div class="flex items-center gap-2">
+				<h2 id="task-release-h" tabindex="-1" class="t-label">release</h2>
+				<a href={ templ.SafeURL(v.cardURL()) } hx-boost="false" class="underline inline-flex items-center min-h-11 md:min-h-6 text-muted-foreground">all commits of the project</a>
+				<span class="flex-1"></span>
+				@components.FreshDot("task-release", "#task-release")
+			</div>
+			if len(v.Pulls) > 0 {
+				<p id="task-release-pulls" class="t-label pt-1">open pull requests</p>
+				<ul class="t-list" aria-labelledby="task-release-pulls">
+					for i := range v.Pulls {
+						@pull(v, &v.Pulls[i])
+					}
+				</ul>
+			}
+			if once := v.approveOnce(waiting); once != "" {
+				<p class="text-muted-foreground py-1">{ once }</p>
+			}
+			if len(waiting) > 0 {
+				<ul class="t-list">
+					for _, s := range waiting[:min(shownCommits, len(waiting))] {
+						@standing(v, s)
+					}
+				</ul>
+				if len(waiting) > shownCommits {
+					<details id="task-release-more" class="t-defer-rest" data-keep-open>
+						<summary id="task-release-more-line" class="t-week-more">{ moreCommits(waiting[shownCommits:]) }</summary>
+						<ul class="t-list">
+							for _, s := range waiting[shownCommits:] {
+								@standing(v, s)
+							}
+						</ul>
+					</details>
+				}
+			}
+			if len(live) > 0 {
+				<p class="flex flex-wrap items-center gap-x-2 gap-y-1 py-1 min-w-0">
+					<span class="t-chip t-s-green">LIVE</span>
+					<span class="min-w-0 [overflow-wrap:anywhere]">{ liveLine(len(live)) }if live[0].URL != "" {
+						<a href={ templ.URL(live[0].URL) } target="_blank" rel="noopener noreferrer" hx-boost="false" class="underline inline-flex items-center min-h-11 md:min-h-6"><code>{ short(live[0].SHA) }</code></a>
+					} else {
+						<code>{ short(live[0].SHA) }</code>
+					}
+					{ live[0].Title }</span>
+				</p>
+			}
+		</section>
+	}
+}
+
+// QuestionCommits are the commits a question asks to approve, inside it.
+templ QuestionCommits(v *TaskView) {
+	{{ first, rest := v.askedFold() }}
+	<div
+		id={ v.domID() }
+		hx-get={ v.getURL() }
+		hx-trigger={ v.triggers() }
+		hx-target="this"
+		hx-swap="outerHTML"
+		hx-disinherit="hx-target hx-swap"
+		data-keep-focus
+		data-focus-fallback={ v.domID() + "-h" }
+		data-skip-while={ v.skip() }
+	>
+		<h3 id={ v.domID() + "-h" } tabindex="-1" class="t-label">commits to approve</h3>
+		<ul class="t-list">
+			for _, a := range first {
+				@askedCommit(v, a)
+			}
+		</ul>
+		if len(rest) > 0 {
+			<details id={ v.domID() + "-more" } class="t-defer-rest" data-keep-open>
+				<summary id={ v.domID() + "-more-line" } class="t-week-more">{ strconv.Itoa(len(rest)) } more commits</summary>
+				<ul class="t-list">
+					for _, a := range rest {
+						@askedCommit(v, a)
+					}
+				</ul>
+			</details>
+		}
+	</div>
+}
+
+templ askedCommit(v *TaskView, a asked) {
+	if a.Standing != nil {
+		@standing(v, a.Standing)
+	} else {
+		<li class="flex flex-wrap items-center gap-x-2 gap-y-1 py-1 border-b border-border min-w-0">
+			<span class="t-chip t-s-out">NOT WAITING</span>
+			<code>{ short(a.SHA) }</code>
+			<span class="text-muted-foreground">not among the commits after production any more</span>
+		</li>
+	}
+}
+
+// Said is a part of the task page and, for a screen reader, what a change did.
+templ Said(part templ.Component, said string) {
+	@part
+	if said != "" {
+		<p id="release-said" hx-swap-oob="innerHTML">{ said }</p>
+	}
+}
+
+// standing is one commit with where it stands and what the owner can do.
+templ standing(v *TaskView, s *release.Standing) {
+	{{ text, class := standChip(s) }}
+	<li class="py-1 border-b border-border min-w-0">
+		<div class="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+			<span class={ "t-chip", class }>{ text }</span>
+			if s.Lapsed() {
+				<span class="t-chip t-s-out">{ approvalLapsed }</span>
+			} else if s.Approval != nil {
+				<span class="t-chip t-s-out">APPROVED</span>
+			}
+			if s.Commit.TextOnly {
+				<span class="t-chip t-s-out">TEXT ONLY</span>
+			}
+			if s.Commit.NotInDeploy != "" {
+				<span class="t-chip t-s-out whitespace-normal h-auto max-w-full [overflow-wrap:anywhere]">{ notInDeploy(s.Commit) }</span>
+			}
+			@commit(s.Commit, v.place())
+		</div>
+		if d := standDetail(s); d != "" {
+			<p class="text-muted-foreground [overflow-wrap:anywhere]">{ d }</p>
+		}
+		<div class="flex flex-wrap items-center gap-2 py-1">
+			if canApprove(v.TaskKey, s) {
+				<form hx-post={ v.url() + "/marks" } hx-target={ "#" + v.domID() } hx-swap="outerHTML" hx-confirm={ approveQuestion(v.TaskKey, s) } data-say-unsent>
+					@markFields(v, s.Commit.SHA)
+					<input type="hidden" name={ CoversField } value={ covers(v.TaskKey, s) }/>
+					@components.Button(components.ButtonProps{Kind: components.KindOK, Type: "submit", Attrs: templ.Attributes{"name": "kind", "value": model.KindApproval, "aria-label": approveLabel(v.TaskKey, s) + " " + s.Commit.ShortSHA(), "data-focus-after": v.headingID()}}) {
+						{ approveLabel(v.TaskKey, s) }
+					}
+				</form>
+			}
+			if s.Approval != nil {
+				@clearForm(v, s.Approval, "Withdraw approval")
+			}
+			if s.Hold != nil {
+				@clearForm(v, s.Hold, "Clear hold")
+			} else {
+				<details data-busy-open>
+					<summary id={ linkID(v.place()+"hold", s.Commit, 0) } class="t-week-more" aria-label={ "Hold " + s.Commit.ShortSHA() }>hold it</summary>
+					<form class="t-link-form" hx-post={ v.url() + "/marks" } hx-target={ "#" + v.domID() } hx-swap="outerHTML" data-say-unsent>
+						@markFields(v, s.Commit.SHA)
+						<input type="hidden" name="kind" value={ model.KindHold }/>
+						<input id={ linkID(v.place()+"why", s.Commit, 0) } name="reason" class="t-in" required maxlength="300" autocomplete="off" placeholder="why, in one line" aria-label={ "Why hold " + s.Commit.ShortSHA() }/>
+						@components.Button(components.ButtonProps{Type: "submit", Attrs: templ.Attributes{"data-focus-after": v.headingID()}}) {
+							Hold
+						}
+						@components.Button(components.ButtonProps{Type: "button", Attrs: templ.Attributes{"data-cancel": true}}) {
+							Cancel
+						}
+					</form>
+				</details>
+			}
+		</div>
+	</li>
+}
+
+// markFields name the commit and the place that is drawn again.
+templ markFields(v *TaskView, sha string) {
+	<input type="hidden" name="sha" value={ sha }/>
+	if v.Question != "" {
+		<input type="hidden" name="q" value={ v.Question }/>
+	}
+}
+
+templ clearForm(v *TaskView, m *model.Mark, label string) {
+	<form hx-post={ v.url() + "/marks/" + m.ID.Hex() + "/clear" } hx-target={ "#" + v.domID() } hx-swap="outerHTML" hx-confirm={ clearQuestion(v.State, m) } data-say-unsent>
+		if v.Question != "" {
+			<input type="hidden" name="q" value={ v.Question }/>
+		}
+		@components.Button(components.ButtonProps{Type: "submit", Attrs: templ.Attributes{"aria-label": label + " of " + short(m.SHA), "data-focus-after": v.headingID()}}) {
+			{ label }
+		}
+	</form>
+}

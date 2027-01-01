@@ -1,0 +1,217 @@
+package views
+
+import (
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// AllSessionsPage is /sessions: every agent session of the last week, one line
+// each. What a session is and did is loaded when its line is opened.
+templ AllSessionsPage(v AllSessionsView) {
+	@layouts.Dashboard("Sessions") {
+		<h1 class="sr-only">Sessions</h1>
+		if v.Dispatch {
+			@DispatchPanel(DispatchView{})
+		}
+		@AllSessions(v)
+		@sessionSheets()
+	}
+}
+
+// sessionSheets are the help sheets, outside the list: its refresh must not take
+// one away under the reader.
+templ sessionSheets() {
+	@sessionsHelp()
+	@noTabHelp()
+	@noFolderHelp()
+}
+
+// AllSessions is the list with the totals beside it. The wrapper is also the
+// fragment that the refresh swaps in; an opened session is kept through it.
+templ AllSessions(v AllSessionsView) {
+	<div id="sessions-list" class={ templ.KV("mt-3", v.Dispatch) } hx-get={ v.url() } hx-select="#sessions-list" hx-swap="outerHTML" hx-disinherit="hx-select hx-target hx-swap" hx-trigger="fresh-refresh, poll-30s from:body, sessions-sent from:body" data-skip-while="poll fresh-refresh|busy|#sessions-list" data-keep-focus data-keep-place>
+		<div class="t-split t-sess-split">
+			<div class="t-split-main flex flex-col gap-3">
+				<section class="t-panel" aria-labelledby="sessions-h">
+					<div class="t-h">
+						<h2 id="sessions-h">Sessions</h2>
+						<span class="text-muted-foreground tabular-nums" role="status">{ itoa(v.liveCount()) }</span>
+						if n := stuckCount(&v); n > 0 {
+							<span class="t-chip t-s-red sm:hidden">{ itoa(n) } probably stuck</span>
+						}
+						<span class="hidden sm:inline text-muted-foreground truncate">{ liveNote(&v) }</span>
+						<span class="flex-1"></span>
+						@components.HelpButton("help-sessions", "sessions and messages")
+						@components.FreshDot("sessions", "#sessions-list")
+					</div>
+					if v.Project != "" {
+						<p class="px-3 py-1">Only project <b>{ v.Project }</b> · <a id="sessions-all" class="t-key-link" href="/sessions">show all projects</a></p>
+					}
+					if v.linkIsDead() {
+						<p class="px-3 py-1" role="status">The session of this link is not listed: it has been silent for over 7 days, or it is in another project.</p>
+					}
+					if v.empty() && v.Project != "" {
+						<p class="t-empty">No session worked in { v.Project } in the last 7 days</p>
+					} else if v.empty() {
+						<p class="t-empty">No sessions yet · they appear once the iamhero hook is installed on a computer</p>
+					}
+					for _, g := range v.groups() {
+						@boardGroup(g)
+					}
+				</section>
+				if idle := v.idleGroup(); len(idle.Lines) > 0 {
+					<section class="t-panel" aria-labelledby="idle-h">
+						<details id="sessions-idle" class="t-idle" data-keep-open open?={ idle.Open }>
+							<summary class="t-h" id="sessions-idle-btn">
+								<span class="t-caret" aria-hidden="true">▸</span>
+								<h2 id="idle-h">Idle</h2>
+								<span class="text-muted-foreground tabular-nums">{ itoa(len(idle.Lines)) }</span>
+								<span class="text-muted-foreground truncate"><span class="hidden sm:inline">· quiet for over an hour, ended, or its machine looks gone; last 7 days</span><span class="t-idle-tap sm:hidden">· tap to open</span></span>
+							</summary>
+							<ul class="t-list t-idle-list">
+								for _, l := range idle.Lines {
+									@boardLine(l)
+								}
+							</ul>
+						</details>
+					</section>
+				}
+			</div>
+			<aside class="t-split-side" aria-label="Totals">
+				@boardTotals(v.totals())
+			</aside>
+		</div>
+		if len(v.Weeks) > 0 && v.Project == "" {
+			@runnerWeeks(v)
+		}
+	</div>
+}
+
+// boardGroup is the sessions of one project that do one kind of work.
+templ boardGroup(g group) {
+	<details id={ g.ID } class="t-sgrp" open data-keep-fold>
+		<summary id={ g.ID + "-btn" }>
+			<span class="t-caret" aria-hidden="true">▸</span>
+			if g.Project != "" {
+				<span class="t-inv">{ g.Project }</span>
+			} else {
+				<span class="text-muted-foreground">no project</span>
+			}
+			<h3>{ g.Kind }</h3>
+			<span class="text-muted-foreground tabular-nums">{ itoa(len(g.Lines)) }<span class="sr-only">sessions</span></span>
+			<span class="t-sgrp-wall text-muted-foreground tabular-nums" title="the time these sessions have been open, added up">{ wall(g.wall()) }</span>
+		</summary>
+		<ul class="t-list">
+			for _, l := range g.Lines {
+				@boardLine(l)
+			}
+		</ul>
+	</details>
+}
+
+// boardLine is one session. Its details stay empty until it is opened (the
+// script asks for them, see data-detail in handlers.js), and a refresh of the
+// list leaves them as they are.
+templ boardLine(l line) {
+	<li class="t-srow" id={ domID("sess", l.ID) }>
+		<details id={ domID("srow", l.ID) } data-keep-open data-detail={ l.ID } open?={ l.Open }>
+			<summary class="t-sl" id={ domID("srow-btn", l.ID) }>
+				@lineCells(l)
+			</summary>
+			<div
+				id={ domID("sdet", l.ID) }
+				class="t-sdet"
+				hx-preserve="true"
+				data-detail-box
+				data-lazy-fail="The session could not be loaded"
+				hx-get={ l.DetailURL }
+				hx-target="this"
+				hx-swap="innerHTML"
+				if l.Open {
+					hx-trigger="load, open-detail"
+				} else {
+					hx-trigger="open-detail"
+				}
+			></div>
+		</details>
+	</li>
+}
+
+// lineCells are the columns of a line, the same on this page and on a project's.
+templ lineCells(l line) {
+	<span class={ "t-sl-st", l.State.Class } title={ l.State.Title }><span aria-hidden="true">{ l.State.Glyph }</span><span class="sr-only">state: { l.State.Label }, </span></span>
+	<span class="t-sl-name">
+		if l.Name != "" {
+			<b title={ l.Name }>{ l.Name }</b>
+		} else {
+			<b class="tabular-nums" title={ l.ID }>{ l.Short }</b>
+		}
+		if l.FullID != "" {
+			<span class="flex-none text-muted-foreground tabular-nums" title={ l.FullID }>{ l.Short }</span>
+		}
+		if l.State.Loud || l.State.Said {
+			<span class={ "t-chip", l.State.Chip } title={ l.State.Title } aria-hidden="true">{ l.State.Brief() }</span>
+		}
+		if l.NoTab != "" {
+			<span class="t-chip t-s-amber" title={ "no visible tab: started by " + l.NoTab }>no tab</span>
+		}
+		if l.NoProject != "" {
+			<span class="t-chip t-s-out" title={ l.NoProject }>no project</span>
+		}
+	</span>
+	<span class="t-sl-task">{ l.Task }</span>
+	@activityStrip(l)
+	<span class="t-sl-num tabular-nums" title={ l.UsedTitle }>{ l.Used }</span>
+	<span class="t-sl-num tabular-nums" title="from its start to its last event"><span class="sr-only">open for </span>{ wall(l.Wall) }</span>
+	<time class="t-sl-ago tabular-nums" datetime={ l.Last.UTC().Format("2006-01-02T15:04:05Z") } title={ l.Last.UTC().Format("2006-01-02 15:04 UTC") }>{ l.Ago }</time>
+}
+
+templ activityStrip(l line) {
+	if n := l.Strip.Busy(); n > 0 {
+		<span class="t-seg t-sl-strip" role="img" aria-label={ stripLabel(n) } title={ stripLabel(n) }>
+			for _, c := range l.Strip {
+				<i class={ templ.KV("on", c > 0) }></i>
+			}
+		</span>
+	} else {
+		<span class="t-sl-strip"></span>
+	}
+}
+
+// boardTotals is what the listed sessions used together.
+templ boardTotals(t totals) {
+	<section class="t-panel" aria-labelledby="totals-h">
+		<div class="t-h">
+			<h2 id="totals-h">Totals</h2>
+			<span class="text-muted-foreground truncate">· the listed sessions</span>
+		</div>
+		<dl class="t-stot">
+			<div><dt>tokens</dt><dd>{ t.Tokens }</dd></div>
+			<div><dt>read from cache</dt><dd>{ t.Cached }</dd></div>
+			<div><dt>spent today, UTC</dt><dd>{ t.Today }</dd></div>
+		</dl>
+		if len(t.Models) > 0 {
+			<div class="t-sbar" aria-hidden="true">
+				for _, m := range t.Models {
+					<i style={ m.Width }></i>
+				}
+			</div>
+			<table class="t-table tabular-nums" aria-labelledby="totals-h">
+				<thead><tr><th scope="col">Model</th><th scope="col" class="text-right">Tokens</th><th scope="col" class="text-right">Share</th><th scope="col" class="text-right">Price</th></tr></thead>
+				<tbody>
+					for _, m := range t.Models {
+						<tr>
+							<td class="[overflow-wrap:anywhere]" title={ m.Full }>{ m.Name }</td>
+							<td class="text-right">{ m.Tokens }</td>
+							<td class="text-right">{ m.Share }</td>
+							<td class="text-right">{ m.Price }</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		}
+	</section>
+	if t.Note != "" {
+		<p class="t-note"><b>Note</b> { t.Note }</p>
+	}
+}

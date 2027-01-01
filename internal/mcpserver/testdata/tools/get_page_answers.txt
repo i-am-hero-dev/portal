@@ -1,0 +1,36 @@
+get_page_answers
+
+Read what the owner filled in on a page you published to a task (page_upload_url): one entry per field id (the data-field names in your page) with its value, who saved it and when. Fields the owner did not touch are absent. orphaned lists answers to fields the newest version no longer has, versions the readable versions; pass version to read an earlier one. Ids are in get_task pages.
+
+input {"additionalProperties":false,"required":["task_key","page_id"],"type":"object"}
+input.page_id {"description":"page_id from get_task pages or from the upload answer","type":"string"}
+input.task_key {"description":"task key such as HERO-12","type":"string"}
+input.version {"description":"read an earlier version with the answers it had (a number from versions); default the newest","type":"integer"}
+
+output {"additionalProperties":true,"required":["page_id","title","version","answers","orphaned","fields_reported","versions","note"],"type":"object"}
+output.answers {"type":["null","array"]}
+output.answers[] {"additionalProperties":true,"required":["field","value","by","at"],"type":"object"}
+output.answers[].at {"type":"string"}
+output.answers[].by {"description":"who saved it: the owner's session name","type":"string"}
+output.answers[].field {"type":"string"}
+output.answers[].from_version {"description":"the earlier version the answer was given on; absent when it was given on this one","type":"integer"}
+output.answers[].value {"type":"string"}
+output.fields_reported {"description":"the page told its field ids when the owner opened it; while false, orphaned is always empty","type":"boolean"}
+output.note {"type":"string"}
+output.orphaned {"description":"answers to fields this version no longer has: kept for you, not shown on the page","type":["null","array"]}
+output.orphaned[] {"additionalProperties":true,"required":["field","value","by","at"],"type":"object"}
+output.orphaned[].at {"type":"string"}
+output.orphaned[].by {"description":"who saved it: the owner's session name","type":"string"}
+output.orphaned[].field {"type":"string"}
+output.orphaned[].from_version {"description":"the earlier version the answer was given on; absent when it was given on this one","type":"integer"}
+output.orphaned[].value {"type":"string"}
+output.page_id {"type":"string"}
+output.title {"type":"string"}
+output.version {"type":"integer"}
+output.versions {"description":"the readable versions, oldest first","type":["null","array"]}
+output.versions[] {"additionalProperties":true,"required":["version","url","uploaded_at","by","size"],"type":"object"}
+output.versions[].by {"type":"string"}
+output.versions[].size {"type":"integer"}
+output.versions[].uploaded_at {"type":"string"}
+output.versions[].url {"description":"address of this version, for reading only","type":"string"}
+output.versions[].version {"type":"integer"}

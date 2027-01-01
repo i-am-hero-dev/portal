@@ -1,0 +1,22 @@
+send_session_message
+
+Send a message to one session: by session_id (from list_sessions), or by to {machine, query} matching exactly one open session. A message about a task (task_key, or a key in the text) goes only to a session that works in the task's project, and a session of one project cannot write to one of another: the refusal names the sessions that fit. Always name the task in task_key; only a message about no task names its project in project_key instead. An orchestrator run is refused without either. The orchestrator of a project takes messages too: by its session_id, or to {"query":"orchestrator"} with task_key or project_key; the message wakes it. The machine's runner writes it into the session; pass from_session_id (your own id) and the answer comes back to you as a message. Check delivery and answers with get_session_message. Example: {"to":{"machine":"laptop","query":"setup"},"from_session_id":"<your id>","text":"update the plugin"}.
+
+input {"additionalProperties":false,"required":["text"],"type":"object"}
+input.from_session_id {"description":"your own session id (as in the iamhero messages you get): the receiving session's answer is then sent back to you as a message. An orchestrator run leaves it out","type":"string"}
+input.project_key {"description":"only for a message about no task: the project it is about; it is then sent only to a session that works there. An orchestrator run gives task_key or this","type":"string"}
+input.session_id {"description":"session id from list_sessions; or leave it out and give to","type":"string"}
+input.task_key {"description":"the task the message is about: it is then sent only to a session that works in the task's project","type":"string"}
+input.text {"description":"the message, max 4000 characters","type":"string"}
+input.to {"additionalProperties":false,"description":"instead of session_id: machine and/or query that match exactly one open session (several or none is an error listing them)","type":["null","object"]}
+input.to.machine {"description":"part of the machine name, e.g. laptop or desk-mac","type":"string"}
+input.to.query {"description":"part of the session's name, folder, branch, held task key or id","type":"string"}
+
+output {"additionalProperties":true,"required":["message_id","session_id","status"],"type":"object"}
+output.code {"type":"integer"}
+output.error {"type":"string"}
+output.message_id {"type":"string"}
+output.note {"type":"string"}
+output.retry_after_seconds {"type":"integer"}
+output.session_id {"type":"string"}
+output.status {"type":"string"}

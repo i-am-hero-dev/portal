@@ -1,0 +1,72 @@
+package views
+
+import (
+	"fmt"
+	"strconv"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+	paceviews "iamhero.dev/internal/pace/views"
+	"iamhero.dev/internal/project/model"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// PaceLimitsPage is the page where the owner sets over which numbers the pace card
+// of the project page marks a week.
+templ PaceLimitsPage(v PaceLimitsView) {
+	@layouts.Dashboard(v.ProjectName + " - Pace limits") {
+		<nav aria-label="Breadcrumb" class="mb-2 text-muted-foreground">
+			<a href="/projects" class="t-up">projects</a>
+			<span aria-hidden="true">›</span>
+			<a href={ templ.SafeURL("/projects/" + v.ProjectID) } class="t-up">{ v.ProjectName }</a>
+			<span aria-hidden="true">›</span>
+			<span aria-current="page" class="text-foreground">pace limits</span>
+		</nav>
+		@PaceLimitsForm(v)
+		<p class="t-note max-w-[880px]"><b>Note</b> The limits only decide which numbers the pace card marks. They stop no work, hold no task and send no notification.</p>
+	}
+}
+
+// PaceLimitsForm is the form panel; a failed save swaps it again with the error.
+templ PaceLimitsForm(v PaceLimitsView) {
+	<form id="pace-limits-form" hx-post={ fmt.Sprintf("/projects/%s/settings/pace", v.ProjectID) } hx-target="#pace-limits-form" hx-swap="outerHTML" class="t-panel max-w-[880px]" aria-labelledby="pace-limits-h">
+		<div class="t-h">
+			<h1 id="pace-limits-h">Pace limits</h1>
+			<span class="flex-1"></span>
+			@components.HelpButton("help-pace-limits", "the pace limits")
+		</div>
+		@paceLimitsHelp()
+		if v.Error != "" {
+			<p class="t-form-error" role="alert">{ v.Error }</p>
+		}
+		<div class="t-sec">
+			<label class="t-label" for="pace-repairs">repairs, % of done</label>
+			<div class="flex flex-wrap items-center gap-2">
+				<input id="pace-repairs" name="repairs" type="number" inputmode="numeric" min="1" max={ strconv.Itoa(model.MaxPaceRepairsPct) } step="1" value={ v.RepairsPct } placeholder={ fmt.Sprintf("default %d", model.DefaultPaceRepairsPct) } class="t-in w-28" aria-describedby="pace-repairs-note"/>
+			</div>
+			<p id="pace-repairs-note" class="text-muted-foreground mt-1">1 to { strconv.Itoa(model.MaxPaceRepairsPct) }. Empty means the default, { strconv.Itoa(model.DefaultPaceRepairsPct) } %.</p>
+		</div>
+		<div class="t-sec">
+			<label class="t-label" for="pace-back">taken back in a week</label>
+			<div class="flex flex-wrap items-center gap-2">
+				<input id="pace-back" name="takenBack" type="number" inputmode="numeric" min="1" max={ strconv.Itoa(model.MaxPaceTakenBack) } step="1" value={ v.TakenBack } placeholder={ fmt.Sprintf("default %d", model.DefaultPaceTakenBack) } class="t-in w-28" aria-describedby="pace-back-note"/>
+			</div>
+			<p id="pace-back-note" class="text-muted-foreground mt-1">1 to { strconv.Itoa(model.MaxPaceTakenBack) }. Empty means the default, { strconv.Itoa(model.DefaultPaceTakenBack) }.</p>
+		</div>
+		<div class="t-sec flex flex-wrap items-center gap-2">
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit", Attrs: templ.Attributes{"id": "pace-save"}}) {
+				Save
+			}
+			if v.Saved {
+				<span role="status" class="text-muted-foreground">Saved · { v.SavedAs() }</span>
+			}
+		</div>
+	</form>
+}
+
+templ paceLimitsHelp() {
+	@components.HelpSheet("help-pace-limits", "Pace limits") {
+		<p>The pace card on the project page compares this week with the week before.</p>
+		@paceviews.CountingRules()
+		<p>Saving changes only the limits. The numbers themselves are counted once a day and after each deploy to production or rollback of it; saving does not count them again.</p>
+	}
+}

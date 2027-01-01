@@ -1,0 +1,19 @@
+iamhero is the user's personal task tracker (GTD style).
+Call the "guide" tool (or read iamhero://guide) before your first change: it has the
+agent workflow and a JSON call example for every tool.
+
+Essentials:
+- Address everything by key: projects like HERO, tasks like HERO-12. Dates are YYYY-MM-DD.
+- Tags: "home", "client:acme" (key:value), nested contexts "errands/hardware".
+- Statuses follow the project's workflow (default todo, in_progress, review, done).
+  Move to review when you hand over; done is for the owner. A task cannot move to done
+  while tasks it depends on are open.
+- Working on a task: claim_task (a todo task moves to in_progress), comment_task for short
+  notes (type progress / blocker), report_progress state=ready_for_review (summary, done,
+  verified, left, risks, commits; it moves the task to review), then release_task.
+- Next actions: list_tasks {"view":"available","unclaimed":true}.
+- Unsure where something belongs: add_to_inbox.
+- Files: attachment_upload_url, then upload with curl (never send file bytes through MCP).
+- If a tool fails, returns something odd, or a tool or field you need is missing,
+  report it with send_feedback (bug / missing / confusing / idea).
+- "not found" can also mean the task is outside the areas your token may see.

@@ -1,0 +1,238 @@
+package views
+
+import "fmt"
+import releaseviews "iamhero.dev/internal/release/views"
+import "iamhero.dev/internal/shared/views/components"
+import "iamhero.dev/internal/task/model"
+import "iamhero.dev/pkg/markdown"
+
+// QuestionsPanel is the Questions and Decisions part of the task page.
+// Questions: what the agent (or the owner) needs decided; each open one
+// shows its text, why, the asker's recommendation with ACCEPT, and a field
+// for an own answer. Decisions: the answered ones, kept as the task's record
+// of question, recommendation, answer, who and when (a grilling session
+// ends up here). All text is agent-written markdown: QuestionText renders it
+// sanitised. No questions
+// at all = an empty anchor that refreshes on push, so a new question appears
+// without a reload. Both parts share one element, so one push refreshes both.
+templ QuestionsPanel(d QuestionsData) {
+	if d.Empty() {
+		<div id="task-questions" hx-get={ "/tasks/" + d.TaskID + "/questions" } hx-trigger={ questionsTriggers(d.TaskID) } hx-swap="outerHTML"></div>
+	} else {
+		<section id="task-questions" class="t-q-block" aria-label="Questions and decisions" hx-get={ "/tasks/" + d.TaskID + "/questions" } hx-trigger={ d.triggers() } data-skip-while={ d.skip() } data-keep-focus data-focus-fallback="questions-h" hx-swap="outerHTML">
+			if len(d.Open) > 0 {
+				<div class="t-h">
+					<h2 id="questions-h" tabindex="-1">Questions</h2>
+					<span class="text-muted-foreground tabular-nums">{ d.countLine() }</span>
+					@components.HelpButton("help-questions", "the questions")
+					<span class="flex-1"></span>
+					@components.FreshDot("questions", "#task-questions")
+				</div>
+				for i := range d.Open {
+					@openQuestion(&d, &d.Open[i])
+				}
+				@questionsHelp()
+			}
+			if len(d.Answered)+len(d.Moot) > 0 {
+				<div class="t-h">
+					<h2 id="decisions-h" tabindex="-1">Decisions</h2>
+					if len(d.Answered) > 0 {
+						<span class="text-muted-foreground tabular-nums">{ fmt.Sprint(len(d.Answered)) }</span>
+					}
+					@components.HelpButton("help-decisions", "the decisions")
+					<span class="flex-1"></span>
+					if len(d.Open) == 0 {
+						@components.FreshDot("questions", "#task-questions")
+					}
+				</div>
+				<ul class="t-dec" role="region" tabindex="0" aria-labelledby="decisions-h">
+					for i := range d.Answered {
+						@decision(&d.Answered[i], d.Replaced[d.Answered[i].ID])
+					}
+					for i := range d.Moot {
+						if d.Moot[i].ClosedBy() != "" {
+							@unneeded(&d, &d.Moot[i])
+						} else {
+							@mootDecision(&d.Moot[i])
+						}
+					}
+				</ul>
+				@decisionsHelp()
+			}
+		</section>
+	}
+}
+
+// decision is one answered question: the question, the asker's
+// recommendation (when there was one), the answer, and who answered and when.
+templ decision(q *model.Question, replacedBy string) {
+	<li class={ templ.KV("t-dec-old", replacedBy != "") }>
+		<div class="t-dec-q"><b class="t-q-id">{ q.ID }</b> @components.QuestionText(q.Text)</div>
+		if replacedBy != "" {
+			<p class="t-dec-gone">{ "No longer holds: " + replacedBy + " decides it anew." }</p>
+		}
+		if q.Why != "" {
+			<div class="t-dec-meta">why: @components.QuestionText(q.Why)</div>
+		}
+		if q.Recommended != "" && q.AnsweredWith != model.AnswerRecommended {
+			<div class="t-dec-rec"><span class="t-q-rl">Recommended:</span> @components.QuestionText(q.Recommended)</div>
+		}
+		<div class="t-dec-a"><span class="t-q-rl">Answer:</span> @components.QuestionText(q.Answer)</div>
+		<p class="t-dec-meta">{ decisionMeta(q) }</p>
+	</li>
+}
+
+// mootDecision is a question the system closed because it no longer applies:
+// one dim line, no answer, so it does not read as a decision of the owner.
+templ mootDecision(q *model.Question) {
+	<li class="t-dec-moot">
+		<p class="t-dec-meta"><b class="t-q-id">{ q.ID }</b> { markdown.PlainText(q.Text) } · { decisionMeta(q) }</p>
+	</li>
+}
+
+// unneeded is a question that two models closed: their reason is there to check, without
+// the edge that marks an answer.
+templ unneeded(d *QuestionsData, q *model.Question) {
+	<li>
+		<div class="t-dec-q"><b class="t-q-id">{ q.ID }</b> @components.QuestionText(q.Text)</div>
+		<p class="t-dec-gone">Closed as no longer needed. Not your answer.</p>
+		<div class="t-dec-rec"><span class="t-q-rl">Reason:</span> @components.QuestionText(q.Answer)</div>
+		<p class="t-dec-meta">{ decisionMeta(q) }</p>
+		if again := d.Again[q.ID]; again != "" {
+			<p class="t-dec-meta">asked again as { again }</p>
+		}
+		if d.askable(q) {
+			<form class="mt-1" hx-post={ againURL(d.TaskID, q.ID) } hx-target="#task-questions" hx-swap="outerHTML" data-say-unsent>
+				@components.Button(components.ButtonProps{Type: "submit", Class: "disabled:opacity-50", Attrs: templ.Attributes{"hx-disabled-elt": "this", "id": qDomID("q-again", d.TaskID, q.ID), "data-focus-next": "questions-h", "data-removes-row": true, "aria-label": "Ask me again: " + q.ID}}) {
+					ASK ME AGAIN
+				}
+			</form>
+		}
+	</li>
+}
+
+// openQuestion is one open question with its two forms; each answer
+// re-renders the whole block.
+templ openQuestion(d *QuestionsData, q *model.Question) {
+	{{ taskID := d.TaskID }}
+	<article class="t-q" id={ qDomID("q", taskID, q.ID) } aria-labelledby={ qDomID("q-t", taskID, q.ID) }>
+		<div class="t-q-text" id={ qDomID("q-t", taskID, q.ID) }><b class="t-q-id">{ q.ID }</b> @components.QuestionText(q.Text)</div>
+		if q.AsksAgain != "" {
+			<p class="t-q-why">{ "you asked for " + q.AsksAgain + " again" }</p>
+		}
+		if q.Replaces != "" {
+			<p class="t-q-why"><span class="t-q-lab">{ "replaces " + q.Replaces + ":" }</span> your answer takes its place</p>
+		}
+		if q.Why != "" {
+			<div class="t-q-why"><span class="t-q-lab">why:</span> @components.QuestionText(q.Why)</div>
+		}
+		if q.Tried != "" {
+			<div class="t-q-why"><span class="t-q-lab">checked first:</span> @components.QuestionText(q.Tried)</div>
+		}
+		if q.OwnerHands != "" {
+			<div class="t-q-why"><span class="t-q-lab">{ handsLabel(q) }</span> @components.QuestionText(q.OwnerHands)</div>
+		}
+		@positions(q)
+		if q.AsksAgain == "" {
+			<p class="t-q-why">asked by { q.AskedBy }</p>
+		}
+		if v := d.commits(q); v != nil {
+			@releaseviews.QuestionCommits(v)
+		}
+		if note := d.Blocked[q.ID]; note != "" {
+			<p class="t-q-why"><span class="t-q-lab">{ q.MergePR.String() + ":" }</span>{ note }</p>
+		}
+		if q.Recommended != "" {
+			{{ a, ok := d.accept(q) }}
+			<form class="t-q-rec" hx-post={ answerURL(taskID, q.ID) } hx-target="#task-questions" hx-swap="outerHTML" data-say-unsent if a.confirm != "" {
+				hx-confirm={ a.confirm }
+			}>
+				<input type="hidden" name="accept" value="1"/>
+				@shownCommits(d.pending(q))
+				if q.Publish != nil {
+					@publishLine(q.Publish)
+				}
+				<div class="t-q-rt"><span class="t-q-rl">Recommended:</span> @components.QuestionText(q.Recommended)</div>
+				if ok && d.Blocked[q.ID] == "" {
+					@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit", Class: "disabled:opacity-50" + a.more(), Attrs: templ.Attributes{"hx-disabled-elt": "this", "data-removes-row": true, "id": qDomID("q-ok", taskID, q.ID), "data-focus-next": "decisions-h", "data-row-action": a.row, "aria-label": a.aria}}) {
+						{ a.label }
+					}
+				}
+			</form>
+			if a.note != "" {
+				<p class="t-q-why">{ a.note }</p>
+			}
+		}
+		if q.OwnerHands != "" && q.Publish == nil && !q.Disputed() && d.Blocked[q.ID] == "" {
+			<p class="t-q-why">Never type a secret here: an answer is kept on the task as text. Put it where it belongs and write only where. ACCEPT records your yes, it hands nothing over.</p>
+		}
+		<form class="t-q-own" hx-post={ answerURL(taskID, q.ID) } hx-target="#task-questions" hx-swap="outerHTML" data-focus-after="decisions-h" data-say-unsent>
+			@shownCommits(d.pending(q))
+			<label class="sr-only" for={ qDomID("q-ans", taskID, q.ID) }>{ "Your answer to " + q.ID }</label>
+			<textarea id={ qDomID("q-ans", taskID, q.ID) } name="answer" rows="3" maxlength="4000" required class="t-in" placeholder={ ownPlaceholder(q) }></textarea>
+			@components.Button(components.ButtonProps{Type: "submit", Class: "disabled:opacity-50", Attrs: templ.Attributes{"hx-disabled-elt": "this", "aria-label": "Send your answer to " + q.ID}}) {
+				ANSWER
+			}
+		</form>
+	</article>
+}
+
+// positions are what each model said, before the recommendation.
+templ positions(q *model.Question) {
+	for i := range q.Positions {
+		<div class="t-q-pos">
+			<div class="t-q-pos-by">{ q.Positions[i].Model } says:</div>
+			@components.QuestionText(q.Positions[i].Text)
+			if q.Positions[i].Cut {
+				<div class="t-q-why">This is the start. The whole text is in the comments of the task.</div>
+			}
+		</div>
+	}
+}
+
+// publishLine says, before the button, what one press publishes and that it is for good; code reads it, not the text of the agent.
+templ publishLine(p *model.Publish) {
+	<p class="t-q-pub"><span class="t-q-lab">Publishes:</span>{ p.Repo } <b>{ p.Version }</b> at <a aria-label={ "Commit " + shortSHA(p.SHA) + " on GitHub" } href={ templ.URL("https://github.com/" + p.Repo + "/commit/" + p.SHA) } target="_blank" rel="noopener noreferrer"><code>{ shortSHA(p.SHA) }</code></a> <b class="block">A published version cannot be deleted.</b></p>
+}
+
+// shownCommits name the commits that a yes in this form stands for.
+templ shownCommits(shas []string) {
+	for _, sha := range shas {
+		<input type="hidden" name="commit" value={ sha }/>
+	}
+}
+
+// questionsHelp is the help sheet of the Questions block.
+templ questionsHelp() {
+	@components.HelpSheet("help-questions", "Questions") {
+		<p>An agent that needs a decision from you asks it here instead of burying it in a comment. Each open question from an agent shows why it matters, what the agent checked before asking, and its recommended answer; a new one that lacks any of the three is refused. Older questions and the system's own offers can lack them.</p>
+		<ul class="grid gap-1">
+			<li>Links in a question open in a new tab, so what you typed stays: a web address, a task key, a page of iamhero. They change nothing on the question. Your own answer may hold markdown and links too.</li>
+			<li>You are asked when two models could not agree: the question then shows what each of them says. Or when only you can give something (a secret, an account, money, access): it says what. A permission within the project, an exception to a scenario or an install on the CI machine reaches you only when the models disagree. What the models agree on goes to Decisions as "agreed by …", without a question.</li>
+			<li><b>ACCEPT</b> takes the recommendation as your answer. For a merge it is offered only when a review gave the newest version its ok, its build (if it has one) passed, it has no conflict and it is not closed. Otherwise a line says why; you can still write your own answer.</li>
+			<li><b>Your own answer</b> field plus the ANSWER button stores what you typed (up to 4000 characters). An empty answer is refused.</li>
+			<li>A question may ask to ship commits that a review sent back; one that only lacks a review never reaches you. It lists them, each with its state and its own Approve and Hold: press Approve at the commit; ACCEPT appears when none is left to decide. To ship only some, write your own answer after that. When a listed commit waits only for a review by now, <b>APPROVE N COMMITS</b> or the typed answer "approve" approves it with the answer. Any other text approves nothing.</li>
+			<li>A question may ask to publish a version of a library: it names the repo, the version and the reviewed commit. <b>PUBLISH</b> is all you do, and it does not ask again: iamhero checks the commit for anything private, puts the tag and writes on the task how it ended. An answer in your own words publishes nothing.</li>
+			<li>An answered question cannot be answered again; it moves to Decisions.</li>
+			<li>A task with an open question cannot be set to done, from Status → Done, the X key or an agent's update; the refusal names the questions. When the last subtask of a parent finishes, the parent stays open and gets a comment listing them.</li>
+			<li>The system's "Split it into subtasks?" offer never blocks done: it closes itself when the task gets subtasks or is closed, and shows dim under Decisions as "closed by the system".</li>
+		</ul>
+		<p>After you answer, the answer is posted as a comment on the task and sent to the session that asked, as a message "KEY Qn answered: ...". If that session cannot receive messages it goes to the agent holding the task, else to the session that worked on the task last; if none can receive it, nothing is sent and the agent reads it in get_task. Sending runs nothing by itself: the agent decides what to do.</p>
+	}
+}
+
+// decisionsHelp is the help sheet of the Decisions block.
+templ decisionsHelp() {
+	@components.HelpSheet("help-decisions", "Decisions") {
+		<p>Decisions are the answered questions of this task: what was asked, what the asker recommended, what the answer was, who gave it and when. It is the record to read later instead of searching comments or the chat.</p>
+		<p>"You were not asked" marks what two models agreed on without you. "Closed without your answer" marks a question that waited for you and that two models then settled. Their reasons are in the comments of the task, type decision. To change such a decision, write a comment to the agent with what you want instead.</p>
+		<p>"Closed as no longer needed" marks a request for access that two models closed, because what it asked for had already happened or nobody needed it any more. It is not your yes and allows nothing. The reason says what happened. If it is wrong, press <b>ASK ME AGAIN</b>: the same question is open again, asked by you, and agents cannot close it. That works once for each question, not on a done or cancelled task (open it again first) and not when the pull request it asks to merge is merged.</p>
+		<ul class="grid gap-1">
+			<li><b>Answer</b> is what counts as decided. A question answered here (ACCEPT or your own text) moves into this list at once.</li>
+			<li><b>owner, in chat</b> marks a decision you gave an agent in the terminal; the agent recorded it with the question, and its name is shown as "recorded by".</li>
+			<li>Nothing here can be edited or removed. To change a decision, tell the agent: it records a new question that replaces the old one. Both stay on the task.</li>
+			<li><b>Your answer becomes a scenario</b> with the tag { "@decided" }, so the next report and the next review have to answer whether the work keeps to it. A new decision takes the place of the old scenario. What two models agreed on, and a yes to commits or to a version, make none.</li>
+		</ul>
+		<p>It does not start any work. Agents read the same list in get_task (questions with status answered).</p>
+	}
+}

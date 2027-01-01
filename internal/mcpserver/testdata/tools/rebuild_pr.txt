@@ -1,0 +1,12 @@
+rebuild_pr
+
+Ask for one more build of the head of a task's open pull request, for a key of the role Project manager only. The head needs an ok and its newest build ended red or cancelled, none queued or running; at most 2 by hand per head, shared with the button of the task page. The build starts later: the task's history says the new run, or why it was refused; no line within 10 minutes = it was not started. Example: {"task_key":"HERO-12","sha":"<40 hex>"}.
+
+input {"additionalProperties":false,"required":["task_key","sha"],"type":"object"}
+input.sha {"description":"full sha of the head of the task's open pull request; it needs an ok","type":"string"}
+input.task_key {"description":"task key such as HERO-12","type":"string"}
+
+output {"additionalProperties":true,"required":["repo","number","sha"],"type":"object"}
+output.number {"type":"integer"}
+output.repo {"type":"string"}
+output.sha {"type":"string"}

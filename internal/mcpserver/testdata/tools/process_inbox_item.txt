@@ -1,0 +1,17 @@
+process_inbox_item
+
+Turn an inbox item into a task in a project. Example: {"item_id":"<id from list_inbox>","project_key":"HERO"}.
+
+input {"additionalProperties":false,"required":["item_id","project_key"],"type":"object"}
+input.defer_reason {"description":"with defer_until: what the task waits for, max 200 characters","type":"string"}
+input.defer_until {"type":"string"}
+input.due_at {"type":"string"}
+input.flagged {"type":"boolean"}
+input.item_id {"description":"id from list_inbox","type":"string"}
+input.project_key {"description":"project to create the task in","type":"string"}
+input.someday {"description":"file it as a someday/maybe idea instead of a todo","type":"boolean"}
+input.tags {"type":["null","array"]}
+input.tags[] {"type":"string"}
+input.title {"description":"task title; defaults to the item's first line","type":"string"}
+
+output as add_link

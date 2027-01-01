@@ -1,0 +1,67 @@
+work_in_flight
+
+What is handed out and not finished: tasks assigned to a session that has not claimed them yet, and reviews in progress, with holder and times. "expired":true means nobody posted the review in time: look at it, then start again. ended lists how assignments of open tasks ended in the last 24 hours, with the cause for one that ran out: read it before you hand the task out again. Example: {"project_key":"HERO"}.
+
+annotations {"idempotentHint":false,"readOnlyHint":true}
+
+input {"additionalProperties":false,"type":"object"}
+input.project_key {"description":"project key such as HERO; omit for all projects","type":"string"}
+
+output {"additionalProperties":true,"required":["tasks"],"type":"object"}
+output.cut {"description":"there are more tasks than one call lists","type":"boolean"}
+output.ended {"description":"open tasks whose newest assignment ended in the last 24 hours, the newest end first","type":["null","array"]}
+output.ended[] {"additionalProperties":true,"required":["task_key","title","status","assignment_ended"],"type":"object"}
+output.ended[].assignment_ended {"additionalProperties":true,"required":["session_id","how","assigned_at","ended_at"],"type":"object"}
+output.ended[].assignment_ended.assigned_at {"type":"string"}
+output.ended[].assignment_ended.cause {"description":"what became of the message, for expired: recalled, seen, uncertain, delivered, pending, suppressed, session_ended or never_delivered; for refused only pending","type":"string"}
+output.ended[].assignment_ended.comment_id {"description":"refused: what the session wrote on the task before it refused","type":"string"}
+output.ended[].assignment_ended.ended_at {"type":"string"}
+output.ended[].assignment_ended.how {"description":"claimed, text_settled, refused, declined, silent, withdrawn or expired","type":"string"}
+output.ended[].assignment_ended.message_id {"type":"string"}
+output.ended[].assignment_ended.pending_until {"description":"with pending: the message cannot arrive after it","type":"string"}
+output.ended[].assignment_ended.session_ended {"description":"with uncertain: the session has ended","type":"boolean"}
+output.ended[].assignment_ended.session_id {"type":"string"}
+output.ended[].assignment_ended.session_name {"type":"string"}
+output.ended[].assignment_ended.step {"type":"string"}
+output.ended[].status {"type":"string"}
+output.ended[].task_key {"type":"string"}
+output.ended[].title {"type":"string"}
+output.limit_waits {"description":"agents, of any project unless project_key is given, that wait for the reset of a usage limit","type":["null","array"]}
+output.limit_waits[] {"additionalProperties":true,"required":["task_key","state"],"type":"object"}
+output.limit_waits[].machine {"type":"string"}
+output.limit_waits[].session_id {"type":"string"}
+output.limit_waits[].state {"description":"until when it waits; it goes on by itself, so give it no new work and ask nobody","type":"string"}
+output.limit_waits[].task_key {"type":"string"}
+output.tasks {"type":["null","array"]}
+output.tasks[] {"additionalProperties":true,"required":["task_key","title","status"],"type":"object"}
+output.tasks[].assignment {"additionalProperties":true,"required":["session_id","by","assigned_at","expires_at"],"type":["null","object"]}
+output.tasks[].assignment.assigned_at {"type":"string"}
+output.tasks[].assignment.by {"type":"string"}
+output.tasks[].assignment.expired {"type":"boolean"}
+output.tasks[].assignment.expires_at {"type":"string"}
+output.tasks[].assignment.message_id {"description":"follow it with get_session_message; empty: the message was never confirmed as sent","type":"string"}
+output.tasks[].assignment.note {"type":"string"}
+output.tasks[].assignment.session_busy {"description":"the session works on or reviews another task, so this one is its next","type":"boolean"}
+output.tasks[].assignment.session_id {"type":"string"}
+output.tasks[].assignment.session_name {"type":"string"}
+output.tasks[].assignment.step {"description":"settle_text: the session settles the points of the review of the text and does not claim the task. Empty: it gets the work","type":"string"}
+output.tasks[].claimed_by {"type":"string"}
+output.tasks[].open_questions {"description":"questions on the task without an answer, also those that are still being sorted","type":"integer"}
+output.tasks[].review_in_progress {"additionalProperties":true,"required":["review_id","sha","reviewer","by","started_at","expires_at"],"type":["null","object"]}
+output.tasks[].review_in_progress.again_reason {"description":"why the commit is reviewed once more after its verdict","type":"string"}
+output.tasks[].review_in_progress.by {"type":"string"}
+output.tasks[].review_in_progress.expired {"type":"boolean"}
+output.tasks[].review_in_progress.expires_at {"type":"string"}
+output.tasks[].review_in_progress.model {"type":"string"}
+output.tasks[].review_in_progress.pull_request {"additionalProperties":true,"description":"the open pull request that sha is the last commit of","required":["repo","number"],"type":["null","object"]}
+output.tasks[].review_in_progress.pull_request.number {"type":"integer"}
+output.tasks[].review_in_progress.pull_request.repo {"type":"string"}
+output.tasks[].review_in_progress.pull_request.url {"type":"string"}
+output.tasks[].review_in_progress.review_id {"description":"names this review in review_task and end_review","type":"string"}
+output.tasks[].review_in_progress.reviewer {"type":"string"}
+output.tasks[].review_in_progress.session_id {"type":"string"}
+output.tasks[].review_in_progress.sha {"type":"string"}
+output.tasks[].review_in_progress.started_at {"type":"string"}
+output.tasks[].status {"type":"string"}
+output.tasks[].task_key {"type":"string"}
+output.tasks[].title {"type":"string"}

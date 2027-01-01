@@ -1,0 +1,54 @@
+report_progress
+
+Post a progress report on a task: a summary plus done / verified / left / risks lists and the commits. The task page pins the latest report as a card. Use it when you finish a piece of work or hand it over for review (state ready_for_review, which also moves the task to review along the workflow; the result says the status it ended in). When the task has acceptance scenarios, answer each in scenarios with real evidence (test or command output as text, screenshots only for @ui). In a project that works through pull requests ready_for_review needs the task's pull request (open_pr), or no_code true. When other tasks have all of the work, name them in covered_by with no_code true. With ready_for_review say in pre_reads who read the work before: model, cost, findings, how many were fixed; [] when nobody did. A diagram or document that is committed to the repo is not uploaded: add_link it with kind file at its commit. Use comment_task for short notes.
+
+input {"additionalProperties":false,"required":["task_key","summary"],"type":"object"}
+input.commits {"description":"commits this work produced","type":["null","array"]}
+input.commits[] {"additionalProperties":false,"required":["sha"],"type":"object"}
+input.commits[].sha {"description":"commit sha, 7-40 hex characters","type":"string"}
+input.commits[].title {"description":"commit subject line","type":"string"}
+input.commits[].url {"description":"https link to the commit, e.g. on GitHub","type":"string"}
+input.covered_by {"description":"only with ready_for_review and no_code true: the other tasks that have this work, one entry per part","type":["null","array"]}
+input.covered_by[] {"additionalProperties":false,"required":["task_key","what"],"type":"object"}
+input.covered_by[].evidence {"description":"required for a done task: what shows that it is there, such as a commit, a test or a page; max 500 characters","type":"string"}
+input.covered_by[].task_key {"description":"another task of the same project, not a cancelled one","type":"string"}
+input.covered_by[].what {"description":"the part of this task that it covers, max 500 characters","type":"string"}
+input.done {"description":"what was done, one item each","type":["null","array"]}
+input.done[] {"type":"string"}
+input.hand_over_anyway {"description":"with ready_for_review: move to review although some scenarios stay unanswered","type":"boolean"}
+input.left {"description":"what is still left","type":["null","array"]}
+input.left[] {"type":"string"}
+input.no_code {"description":"with ready_for_review: the work has no code, so it has no pull request; needed only in a project that hands over with pull requests","type":"boolean"}
+input.pre_reads {"description":"with ready_for_review: one entry per read of the work by another model before this hand-over, [] when there was none","type":["null","array"]}
+input.pre_reads[] {"additionalProperties":false,"required":["model","findings","fixed"],"type":"object"}
+input.pre_reads[].classes {"description":"kinds of the findings in a few words each, such as lost update or missing test; max 10","type":["null","array"]}
+input.pre_reads[].classes[] {"type":"string"}
+input.pre_reads[].cost_usd {"description":"what the read cost in USD; leave it out when you do not know, never guess","type":["null","number"]}
+input.pre_reads[].findings {"additionalProperties":false,"description":"how many findings by severity","type":"object"}
+input.pre_reads[].findings.blocker {"type":"integer"}
+input.pre_reads[].findings.nit {"type":"integer"}
+input.pre_reads[].findings.should {"type":"integer"}
+input.pre_reads[].fixed {"description":"how many of the findings were fixed before the hand-over","type":"integer"}
+input.pre_reads[].model {"description":"the model that read it, such as Claude Fable; max 60 characters","type":"string"}
+input.progress_done {"description":"steps done (with progress_total)","type":"integer"}
+input.progress_total {"description":"steps in total, max 100","type":"integer"}
+input.risks {"description":"assumptions or risks the owner should know","type":["null","array"]}
+input.risks[] {"type":"string"}
+input.scenarios {"description":"one answer per acceptance scenario of the task (get_task lists them; see guide topic scenarios)","type":["null","array"]}
+input.scenarios[] {"additionalProperties":false,"required":["id","result","evidence_kind"],"type":"object"}
+input.scenarios[].attachments {"description":"ui evidence only: ids of image attachments of this task (upload with attachment_upload_url), max 4","type":["null","array"]}
+input.scenarios[].attachments[] {"type":"string"}
+input.scenarios[].confidence {"description":"how sure you are, 0-100; leave it out when you do not know","type":["null","integer"]}
+input.scenarios[].evidence {"description":"the evidence as text, max 2000: the real test or command output excerpt, the steps you checked; never just ok/done","type":"string"}
+input.scenarios[].evidence_kind {"description":"test, command, ui, reasoning or none","type":"string"}
+input.scenarios[].id {"description":"the scenario id, S1, S2…","type":"string"}
+input.scenarios[].link {"description":"https link to more evidence (CI run, log)","type":"string"}
+input.scenarios[].note {"description":"why: required for fail and not_run","type":"string"}
+input.scenarios[].result {"description":"pass, fail, partial or not_run","type":"string"}
+input.state {"description":"working (default), ready_for_review or blocked","type":"string"}
+input.summary {"description":"one sentence: where the task stands, max 300 characters","type":"string"}
+input.task_key {"description":"task key such as HERO-12","type":"string"}
+input.verified {"description":"how it was verified: tests, browser checks, prod checks","type":["null","array"]}
+input.verified[] {"type":"string"}
+
+output as comment_task

@@ -1,0 +1,24 @@
+schedule_session_message
+
+Schedule a message to a Claude Code session: at the set time iamhero writes the text into that session's channel (like send_session_message, later). Use it for "tonight, run the job": give your own session id and the time. The target is found again when the time comes (same id, else same session name, else same folder and machine, among sessions with a live channel); only a session that works in the task's project gets it, now and at that time; if none is live the message is skipped, not queued (last_status "skipped: no live session"). One time (at) is the default; cron repeats. Example: {"task_key":"HERO-12","session_id":"...","at":"2026-12-16T02:00:00+02:00","text":"run the nightly import and report"}.
+
+input {"additionalProperties":false,"required":["task_key","session_id","text"],"type":"object"}
+input.at {"description":"send once at this time, RFC 3339 with a zone, e.g. 2026-12-16T02:00:00+02:00; give at or cron","type":"string"}
+input.cron {"description":"repeat on this 5-field cron (UTC); give at or cron","type":"string"}
+input.session_id {"description":"the session that receives the text: your own session id (it is in the iamhero messages you get) or one from list_sessions","type":"string"}
+input.task_key {"description":"the task the message belongs to, e.g. HERO-12","type":"string"}
+input.text {"description":"what the session reads, max 4000 characters; iamhero adds the task key and title in front","type":"string"}
+
+output {"additionalProperties":true,"required":["message","status"],"type":"object"}
+output.message {"additionalProperties":true,"required":["id","session_id","text","enabled"],"type":"object"}
+output.message.at {"description":"when it is sent once, RFC 3339 UTC","type":"string"}
+output.message.cron {"description":"5-field cron in UTC, for a repeating message","type":"string"}
+output.message.enabled {"type":"boolean"}
+output.message.id {"type":"string"}
+output.message.last_run_at {"type":"string"}
+output.message.last_status {"description":"sent, start requested (the run of the task says how it went), or skipped: no live session","type":"string"}
+output.message.session_id {"type":"string"}
+output.message.session_name {"type":"string"}
+output.message.start_if_none {"description":"a new session is started when none is live; only the owner can set it, on the task page","type":"boolean"}
+output.message.text {"type":"string"}
+output.status {"type":"string"}

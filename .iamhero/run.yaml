@@ -1,0 +1,64 @@
+# Run recipe of iamhero.dev (HERO-163). Hooks run on the runner's host from
+# a snapshot of this folder on the default branch; a run's own edits to it
+# are never executed. See docs/dod/runner/project-run-recipe-setup-check-teardown.md.
+setup:
+  run: ./setup.sh
+  timeout: 5m
+check:
+  run: grep -q MONGODB_URI "$IAMHERO_FOLDER/.env.test"
+teardown:
+  run: ./teardown.sh
+  timeout: 2m
+# What the runner checks after the agent, before the push (HERO-285). Runs
+# in the verify-go container (no network, the host's module cache
+# read-only). templ runs at the version pinned in go.mod; go.sum is put back
+# because `go run -mod=mod` adds the generator's own sums to it.
+verify:
+  # Check config the agent may not change on its branch.
+  protect:
+    - .golangci.yml
+  generate:
+    - cp go.sum /tmp/go.sum && go run -mod=mod github.com/a-h/templ/cmd/templ generate && cp /tmp/go.sum go.sum
+    # The built stylesheet, with the same pinned tailwind as `make css`
+    # (HERO-282). static/css/app.css is not in git.
+    - tailwindcss -i internal/apps/assets/css/app.css -o static/css/app.css --minify
+  commands:
+    - go build ./...
+    - go vet ./...
+    # Tests that need MongoDB in Docker skip themselves here (no Docker,
+    # HERO-287); CI and make test run them.
+    # Only the packages that the branch touches and those that import them, all
+    # of them after a change of go.mod that is more than a dependency; checkout/default is the default
+    # branch as the runner brought it. When that cannot be told, everything.
+    # Not when the task's tier needs no tests or has a command of its own, which
+    # the agent runs: build and vet stay, CI lints and runs the suite after the push.
+    - |
+      case "$IAMHERO_TIER_TESTS" in
+        none) echo "the tier needs no tests" ;;
+        command) echo "the agent runs the tier's own tests" ;;
+        *) pkgs=$(go run ./scripts/testchanged checkout/default) || pkgs=./...
+          if [ -n "$pkgs" ]; then go test -short $pkgs; fi ;;
+      esac
+    # Linux binaries for the browser check below (bin/ is not tracked).
+    - go build -o bin/hub ./cmd/hub && go build -o bin/seed ./cmd/seed
+  image: iamhero/verify-go:3
+  max_tries: 6
+  timeout: 20m
+  # The running app in a browser (HERO-303): docker-compose-ui.yaml (Mongo,
+  # Redis, the hub from bin/) under the runner's override, on an internal
+  # Docker network. It signs in as the seeded demo user first (POST /demo,
+  # HERO-306), so the pages behind sign-in are checked too.
+  browser:
+    compose: docker-compose-ui.yaml
+    service: hub
+    port: 3000
+    ready: /login
+    # The app of a commit without its tests, for the walk of a finished epic. The
+    # binary says at GET /qa/identity what it was built at.
+    build:
+      - |
+        go build -ldflags "-X iamhero.dev/pkg/version.GitCommit=$(git rev-parse HEAD)" -o bin/hub ./cmd/hub
+      - go build -o bin/seed ./cmd/seed
+    login:
+      post: /demo
+    pages: [/today, /inbox, /t/HOME-1, /login]

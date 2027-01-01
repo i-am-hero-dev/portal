@@ -1,0 +1,110 @@
+package views
+
+import (
+	"iamhero.dev/internal/shared/views/components"
+	"strconv"
+)
+
+// Sessions says who works on the project: the open sessions of the last hour, the
+// hosted runs of that hour folded into one line, and folded below them the ones
+// that ended and those whose events the project's routing rules caught in the last
+// 30 days. The refresh waits while somebody touches the list, and while the list is
+// on the screen it only updates the lines that are there (data-hold-rows): others
+// wait behind the button in the header.
+// With none of them nothing shows (Empty states rule), but the hidden element
+// keeps asking: the first session has to appear on an open page.
+templ Sessions(v SessionsView) {
+	if len(v.Sessions)+len(v.Recent) == 0 {
+		<div id="agent-sessions" hidden data-keep-place hx-get={ v.url() } hx-trigger="poll-30s from:body" hx-swap="outerHTML"></div>
+	} else {
+		{{ now := v.lastHour() }}
+		<section id="agent-sessions" class="t-panel mt-3 max-w-[880px]" data-keep-focus data-keep-place data-hold-rows="poll-30s" aria-labelledby="asess-h" hx-get={ v.url() } hx-trigger="fresh-refresh, poll-30s from:body" hx-swap="outerHTML" hx-disinherit="hx-swap" data-skip-while="poll|touched|#agent-sessions">
+			<div class="t-h">
+				<h2 id="asess-h" tabindex="-1" class="min-w-0 truncate" title="Sessions that hold a task of this project or work in its folders and repos">Agent sessions</h2>
+				<span id="asess-count" data-live-cell class="text-muted-foreground tabular-nums">{ strconv.Itoa(now.total()) + " " }<span class="sr-only sm:not-sr-only">in the last hour</span></span>
+				@components.Button(components.ButtonProps{Size: components.SizeSM, Attrs: templ.Attributes{"id": "asess-new", "data-show-held": true, "hidden": true, "title": "The list changed while you read it: show it as it is now"}})
+				<span class="sr-only" role="status" data-held-said></span>
+				<span class="flex-1"></span>
+				<a id="asess-all" href={ templ.SafeURL(v.allURL()) } hx-boost="false" class="t-key-link">all details</a>
+				@components.FreshDot("agent sessions", "#agent-sessions")
+			</div>
+			if len(now.Open)+len(now.Runs) == 0 {
+				<p class="t-empty">Nobody works here now</p>
+			}
+			if len(now.Open) > 0 {
+				<ul>
+					for _, l := range now.Open {
+						@panelLine(l)
+					}
+				</ul>
+			}
+			if len(now.Runs) > 0 {
+				<details id="asess-runs" class="t-sgrp" data-keep-open>
+					<summary id="asess-runs-btn">
+						<span class="t-caret" aria-hidden="true">▸</span>
+						<h3>hosted runs</h3>
+						<span class="tabular-nums whitespace-nowrap">{ strconv.Itoa(now.RunCount) }</span>
+						if now.Spent != "" {
+							<span class="text-muted-foreground tabular-nums truncate" title="what these runs cost since each of them started">· { now.Spent }</span>
+						}
+					</summary>
+					<ul>
+						for _, l := range now.Runs {
+							@panelLine(l)
+						}
+					</ul>
+				</details>
+			}
+			if len(now.Earlier) > 0 {
+				<details id="asess-earlier" class="t-idle" data-keep-open>
+					<summary class="t-h" id="asess-earlier-btn">
+						<span class="t-caret" aria-hidden="true">▸</span>
+						<h3>Earlier</h3>
+						<span class="text-muted-foreground tabular-nums">{ strconv.Itoa(len(now.Earlier)) }</span>
+						<span class="text-muted-foreground truncate">· ended or quiet, last 30 days</span>
+					</summary>
+					<ul>
+						for _, l := range now.Earlier {
+							@panelLine(l)
+						}
+					</ul>
+				</details>
+			}
+		</section>
+	}
+}
+
+// panelLine is one session or run on one line at every width. Its name opens it
+// on the Sessions page, which says the rest.
+templ panelLine(l panelRow) {
+	<li id={ domID("asess", l.ID) } class="t-asess">
+		<span class={ "t-sl-st", l.State.Class } title={ l.State.Title }>
+			<span aria-hidden="true">{ l.State.Glyph }</span>
+			if l.State.Label != "" {
+				<span class="sr-only">state: { l.State.Label }, </span>
+			}
+		</span>
+		<span class="t-asess-name">
+			if l.Href != "" {
+				<a id={ domID("asess-open", l.ID) } href={ templ.SafeURL(l.Href) } hx-boost="false" title={ l.Title }>{ l.Name }</a>
+			} else {
+				<span title={ l.Title }>{ l.Name }</span>
+			}
+			if l.Short != "" {
+				<span class="text-muted-foreground tabular-nums" title={ l.FullID }>{ l.Short }</span>
+			}
+			if l.State.Loud || l.State.Said {
+				<span class={ "t-chip", l.State.Chip } title={ l.State.Title } aria-hidden="true">{ l.State.Brief() }</span>
+			}
+			if l.NoTab != "" {
+				<span class="t-chip t-s-amber" title={ "no visible tab: started by " + l.NoTab }>no tab</span>
+			}
+		</span>
+		<span class="t-asess-task">
+			if l.Task != "" {
+				<a id={ domID("ptask", l.ID) } href={ templ.SafeURL("/t/" + l.Task) } class="t-key-link">{ l.Task }</a>
+			}
+		</span>
+		<time class="t-sl-ago tabular-nums" datetime={ l.Last.UTC().Format("2006-01-02T15:04:05Z") } title={ l.Last.UTC().Format("2006-01-02 15:04 UTC") }>{ l.Ago }</time>
+	</li>
+}

@@ -1,0 +1,16 @@
+package components
+
+import "iamhero.dev/pkg/markdown"
+
+// QuestionText is one field of a question to the owner, or the answer, as
+// sanitised markdown. It runs on after a label in the same line. Links open a new
+// tab; boost is off as well, so none can load its page into the block around it.
+templ QuestionText(md string) {
+	<div class="message-content t-q-md" hx-boost="false">
+		if out, err := markdown.RenderToHTML(md, markdown.ForQuestion); err == nil {
+			@templ.Raw(out)
+		} else {
+			{ md }
+		}
+	</div>
+}

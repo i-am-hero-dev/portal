@@ -1,0 +1,30 @@
+answer_reading
+
+The answer of the session that was asked to read the text of a task before anybody works on it (start_review with kind task). It becomes a comment that starts with "Spec review". Only that session can answer, once. Example: {"task_key":"HERO-12","reading_id":"<id>","outcome":"ready","goal":"...","fit":"...","size":"...","done":"...","states":[],"races":["..."],"tests":["..."],"out_of_scope":[]}.
+
+input {"additionalProperties":false,"required":["task_key","reading_id","outcome","goal","fit","size","done","states","races","tests","out_of_scope"],"type":"object"}
+input.done {"description":"do the scenarios show when it is done, and does the tier fit?","type":"string"}
+input.fit {"description":"which domains, rules and docs it touches, and whether it contradicts one of them","type":"string"}
+input.goal {"description":"does the task serve the goal it belongs to? Max 600 characters, like every text here","type":"string"}
+input.out_of_scope {"description":"required, an empty list says there are none: what not to touch","type":["null","array"]}
+input.out_of_scope[] {"type":"string"}
+input.outcome {"description":"ready: an agent can start with this text and your notes; back: something has to be settled first","type":"string"}
+input.points {"description":"with back only, required there: what has to be settled, and what would settle it. Max 12 items, like every list here","type":["null","array"]}
+input.points[] {"type":"string"}
+input.races {"description":"required, an empty list says there are none: orders of events that can go wrong","type":["null","array"]}
+input.races[] {"type":"string"}
+input.reading_id {"description":"the id you were given with the request","type":"string"}
+input.session_id {"description":"your own session id (Codex: codex- and $CODEX_THREAD_ID). A hosted session leaves it out","type":"string"}
+input.size {"description":"can one agent finish it and one reviewer read it?","type":"string"}
+input.states {"description":"required, an empty list says there are none: states the work has to know, and who changes them","type":["null","array"]}
+input.states[] {"type":"string"}
+input.task_key {"description":"task key such as HERO-12","type":"string"}
+input.tests {"description":"required, an empty list says there are none: cases the tests have to cover","type":["null","array"]}
+input.tests[] {"type":"string"}
+input.tier {"description":"only when the predicted tier is wrong: the right one, a name of get_project task_tiers","type":"string"}
+
+output {"additionalProperties":true,"required":["task_key","comment_id","outcome"],"type":"object"}
+output.comment_id {"type":"string"}
+output.note {"type":"string"}
+output.outcome {"type":"string"}
+output.task_key {"type":"string"}

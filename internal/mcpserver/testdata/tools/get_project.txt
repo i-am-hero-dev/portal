@@ -1,0 +1,10 @@
+get_project
+
+Get one project with its description, overview (current state, with overview_updated_at) and prd: the owner's product document (why the project exists, users, revenue, goals, non-goals). Read the prd before you create tasks in the project; only the owner changes it. Also task_tiers: the task tier set in force (flags, source, version, gates switch) and settings (review_every_hand_over, auto_merge, required_checks, default_repo, run_mode, pipeline), both read-only, and pace: time to production, share of repairs and what was taken back, this week and the week before, with what is over the project's limits. Example: {"project_key":"HERO"}.
+
+annotations {"idempotentHint":false,"readOnlyHint":true}
+
+input {"additionalProperties":false,"required":["project_key"],"type":"object"}
+input.project_key {"description":"project key such as HERO","type":"string"}
+
+output as create_project

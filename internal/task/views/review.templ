@@ -1,0 +1,170 @@
+package views
+
+import (
+	"iamhero.dev/internal/shared/views/components"
+	"net/url"
+	"slices"
+
+	"iamhero.dev/internal/task/model"
+)
+
+// reviewCard is the newest review (verdict, findings, what was checked)
+// with the earlier ones folded under it (HERO-225). A task can have many:
+// other reviewers, rounds after fixes. Nothing when there is none.
+templ reviewCard(rs []ReviewView) {
+	if len(rs) > 0 {
+		{{ r := rs[0] }}
+		<section class="t-panel t-rep t-rev mt-3" aria-labelledby="review-h">
+			<div class="t-rep-h">
+				<h2 id="review-h">Review</h2>
+				@components.HelpButton("help-task-review", "the parts of a review")
+				<span class={ "t-chip", verdictClass(&r) }>{ verdictLabel(r.Verdict) }</span>
+				if r.ForRelease {
+					<span class="t-chip t-c-gray" data-testid="review-for-release">release only</span>
+				}
+				if r.Void != "" {
+					<span class="t-chip t-chip-wrap t-s-amber" data-testid="review-void">does not count: { r.Void }</span>
+				}
+				<span class={ "min-w-0 [overflow-wrap:anywhere]", templ.KV("text-[var(--t-cyan-text)]", r.IsAgent) }>
+					if r.IsAgent {
+						<span aria-hidden="true">◆ </span>
+					}
+					{ r.Author }
+				</span>
+				<time class="text-muted-foreground tabular-nums" datetime={ r.ISO } title={ r.TimeAgo }>{ r.At }</time>
+				if r.SHA != "" {
+					<span class="text-muted-foreground tabular-nums" title="the commit that was reviewed">commit { r.SHA }</span>
+				}
+				if r.Price != "" {
+					<span class="text-muted-foreground tabular-nums" title="API list price of the hosted session that gave this review">review cost { r.Price }</span>
+				}
+			</div>
+			<p class="t-rep-sum">{ r.Summary }</p>
+			if len(r.Points) > 0 {
+				<div class="t-blk">
+					<h3>points</h3>
+					@reviewPoints(r.Points)
+				</div>
+			}
+			if len(r.FollowUps) > 0 {
+				<div class="t-blk" data-testid="review-follow-ups">
+					<h3>later</h3>
+					<div class="min-w-0">
+						@followUpNote(r.FollowUp, r.Unfiled, r.FollowUps)
+						@reviewPoints(r.FollowUps)
+					</div>
+				</div>
+			}
+			@reportBlock("checked", "t-blk-ver", r.Checked)
+			@reportBlock("not checked", "t-blk-left", r.NotChecked)
+			if len(rs) > 1 {
+				<details class="t-older">
+					<summary>{ earlierReviews(rs[1:]) }</summary>
+					<ol class="t-ev-list">
+						for _, e := range rs[1:] {
+							<li class="t-ev">
+								<time class="t-ev-ts tabular-nums" datetime={ e.ISO } title={ e.TimeAgo }>{ e.At }</time>
+								<div class="min-w-0 break-words">
+									<span class={ "t-chip", verdictClass(&e) }>{ verdictLabel(e.Verdict) }</span>
+									if e.Price != "" {
+										<span class="text-muted-foreground tabular-nums whitespace-nowrap" title="API list price of the hosted session that gave this review">review cost { e.Price }</span>
+									}
+									if e.ForRelease {
+										<span class="t-chip t-c-gray" title="about one commit of main alone; counts only for its release">release only</span>
+									}
+									if e.Void != "" {
+										<span class="t-chip t-chip-wrap t-s-amber">does not count: { e.Void }</span>
+									}
+									{ " " + e.Author + ": " + e.Summary }
+									if len(e.Points) > 0 {
+										@reviewPoints(e.Points)
+									}
+									if len(e.FollowUps) > 0 {
+										@followUpNote(e.FollowUp, e.Unfiled, e.FollowUps)
+										@reviewPoints(e.FollowUps)
+									}
+								</div>
+							</li>
+						}
+					</ol>
+				</details>
+			}
+		</section>
+		if r.ForRelease {
+			<p class="t-note" data-testid="review-for-release-note">
+				<b>Note</b> This review is about commit { r.SHA } on main alone. The task's status, OK and merge do not change.
+				if r.Void == "" {
+					It counts only for releasing that commit.
+				}
+			</p>
+		}
+		if r.Void != "" {
+			<p class="t-note"><b>Note</b> This OK does not count for a release or for closing the task.</p>
+		}
+	}
+}
+
+// followUpNote names the task that has the findings which did not send this one back.
+templ followUpNote(key string, unfiled bool, ps []model.ReviewPoint) {
+	if key != "" {
+		<p class="t-rev-later">Related follow-up task: <a href={ templ.SafeURL("/t/" + url.PathEscape(key)) } hx-boost="false" class="t-key-link">{ key }</a></p>
+	} else if unfiled {
+		<p class="t-rev-later">Findings above a nit will go to a follow-up task.</p>
+	} else if slices.ContainsFunc(ps, func(p model.ReviewPoint) bool { return p.CoveredBy != "" }) {
+		<p class="t-rev-later">No new task was filed.</p>
+	} else {
+		<p class="t-rev-later">These findings stay in this review.</p>
+	}
+}
+
+// reviewPoints is the numbered findings list of a review.
+templ reviewPoints(ps []model.ReviewPoint) {
+	<ol class="t-rev-pts">
+		for _, p := range ps {
+			<li>
+				<span class={ "t-chip", severityClass(p.Severity) }>{ p.Severity }</span>
+				if p.Unfixed {
+					<span class="font-bold">repeated</span>
+				}
+				if p.Where != "" {
+					<span class="text-muted-foreground">{ p.Where }:</span>
+				}
+				<span>{ p.What }</span>
+				if p.Reached != "" {
+					<span class="text-muted-foreground">(reached: { p.Reached })</span>
+				}
+				if p.Fix != "" {
+					<span class="text-muted-foreground">→ { p.Fix }</span>
+				}
+				if p.CoveredBy != "" {
+					<span class="text-muted-foreground">· covered by <a href={ templ.SafeURL("/t/" + url.PathEscape(p.Destination)) } hx-boost="false" class="t-key-link">{ p.Destination }</a></span>
+				} else if p.Destination != "" {
+					<span class="text-muted-foreground">
+						· filed in { p.Destination }
+						if p.AgainAfter != "" {
+							, again after { p.AgainAfter }
+						}
+					</span>
+				} else if p.AgainAfter != "" {
+					<span class="text-muted-foreground">· again after { p.AgainAfter }</span>
+				}
+			</li>
+		}
+	</ol>
+}
+
+// reviewHelp is the "?" sheet of the review card. The page has it beside the card, as the
+// report's: a live refresh of the card would close a sheet that is open inside it.
+templ reviewHelp() {
+	@components.HelpSheet("help-task-review", "Review") {
+		<p>The newest verdict on this task by a reviewer, another model than the one that did the work. A verdict marked <b>release only</b> is about one commit, not the task. Nothing on this card changes the task.</p>
+		<ul class="grid gap-1">
+			<li><b>OK</b> accepts the work up to the commit it names; <b>BACK</b> on the task's work sends it back to its author.</li>
+			<li><b>release only</b>: the review is about one commit of the main branch that no report of this task names. Only the release of that commit counts it. The task keeps its status, its OK and its merge, also after a BACK.</li>
+			<li>An amber chip on an OK says it counts neither for a release nor for closing the task, and why: the reviewing session is not known, its review was over, another reviewer's BACK stands, its commit is not the work under review, or it stands beside another verdict.</li>
+			<li><b>commit</b> is the first digits of the commit that was reviewed; <b>review cost</b> is what the hosted session cost, when known.</li>
+			<li><b>points</b> are what the reviewer wants fixed: <b>blocker</b> must be, <b>should</b> ought to be, <b>nit</b> is a detail; <b>reached</b> says how it happens; <b>repeated</b> was said in an earlier round too. <b>checked</b> and <b>not checked</b> say what the reviewer looked at. <b>later</b> are findings outside the last fix; nits stay in the review. <b>covered by</b> names a task that already has the finding, <b>filed in</b> the follow-up task that got it, <b>again after</b> a closed task that had it before.</li>
+			<li><b>earlier reviews</b> folds the older verdicts, newest first.</li>
+		</ul>
+	}
+}

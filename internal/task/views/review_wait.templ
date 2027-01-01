@@ -1,0 +1,23 @@
+package views
+
+import (
+	"net/url"
+
+	"iamhero.dev/internal/task/model"
+)
+
+// ReviewWaitMark says what a reviewed task still waits for: "ok, waits for
+// DEMO-12 and you". A task it waits for is a link.
+templ ReviewWaitMark(w *model.ReviewWait) {
+	<span class="t-ok-wait" title="The newest review is ok, and this still holds the task back from done">
+		{ model.WaitLead }
+		for _, p := range w.Parts() {
+			{ p.Before }
+			if p.Key != "" {
+				<a href={ templ.SafeURL("/t/" + url.PathEscape(p.Key)) }>{ p.Key }</a>
+			} else {
+				<span class={ templ.KV("whitespace-nowrap", len(p.Text) <= 24) }>{ p.Text }</span>
+			}
+		}
+	</span>
+}

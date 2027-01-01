@@ -1,0 +1,49 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+// Row is the "reviews" row of the task header: one line per automatic review
+// of the current commits. A task without any keeps the hidden root, so the row
+// appears once a hand-over starts one.
+templ Row(v *RowView) {
+	<div id="task-reactions" class="t-src" hx-get={ v.url() } hx-trigger={ v.triggers() } data-skip-while="run-changed task-panel-comments|busy|#task-reactions" hx-swap="outerHTML" hidden?={ len(v.current()) == 0 }>
+		<span class="t-src-l self-start inline-flex items-start md:items-center flex-col md:flex-row gap-1 min-w-[76px] md:min-w-0 pt-1 md:pt-0 md:min-h-[24px]">reviews @components.HelpButton(v.helpID(), "automatic reviews")</span>
+		<ul class="flex flex-1 min-w-0 flex-col gap-y-1 m-0 p-0 list-none">
+			for _, r := range v.current() {
+				<li class="flex min-w-0 flex-wrap items-center gap-x-2 md:min-h-[24px]" data-testid="reaction">
+					<span>{ r.Review }:</span>
+					<span class={ "t-chip", stateChip(&r) }>{ stateWord(&r) }</span>
+					<span class="text-muted-foreground tabular-nums min-w-0 [overflow-wrap:anywhere]">{ detail(&r) }</span>
+					if r.Reason != "" {
+						<span class="basis-full text-muted-foreground min-w-0 [overflow-wrap:anywhere]">{ r.Reason }</span>
+					}
+				</li>
+			}
+		</ul>
+		@components.HelpSheet(v.helpID(), "Automatic reviews") {
+			<p><b>What it is.</b> When the task is handed over, someone who did not do the work reads the commit: a Claude model on your machine (check, security) or a Codex session (codex, which can also be the check). The verdict is a review comment on the task.</p>
+			<dl class="grid grid-cols-[minmax(0,1fr)] gap-2">
+				<dt><b>check</b></dt>
+				<dd class="text-muted-foreground">Does the change do what the task asks, and does it have bugs. When a computer of yours hosts Codex and Codex did none of the work, a Codex session does it and the row says codex. Turn it on for every hand-over in <a class="underline" href="/settings/runners#run-defaults" hx-boost="false">Settings → Runners</a> → run defaults, or ask for it in a tier (a kind of change you describe in <a class="underline" href="/settings/tiers" hx-boost="false">Settings → Tiers</a>).</dd>
+				<dt><b>security</b></dt>
+				<dd class="text-muted-foreground">Only what an attacker could use. A tier asks for it.</dd>
+				<dt><b>codex</b></dt>
+				<dd class="text-muted-foreground">A review by Codex: a check that Codex does, or a second look that a tier wants. When a computer of yours hosts Codex, iamhero starts a Codex session there for this review and ends it after the verdict. When none can, or two such sessions gave no verdict, it writes to a Codex session of yours that is open and connected, works in this project and did not work on this task; a free one goes first. If there is none, the review waits.</dd>
+				<dt><b>requested</b></dt>
+				<dd class="text-muted-foreground">Not started yet. It waits for a free machine or, for codex, for a computer or a session it can ask. It also waits while another review of the task goes on (that verdict can count here if it is about the same commit), while the project's daily limit of reviews is used up, or for a decision when reviews sent the task back too often today. Then it goes on by itself.</dd>
+				<dt><b>running</b></dt>
+				<dd class="text-muted-foreground">A reviewer is at work, or is chosen and still waits for one of the things listed under requested. Once at work it has 30 minutes, the wait for a machine included.</dd>
+				<dt><b>asked</b></dt>
+				<dd class="text-muted-foreground">Codex only: the review was sent to a Codex session. Without a verdict 24 hours after the review was asked for, it ends; a wait for the daily limit of reviews or for another review of the task does not count.</dd>
+				<dt><b>ok</b></dt>
+				<dd class="text-muted-foreground">Nothing has to be fixed. What waited goes on.</dd>
+				<dt><b>back</b></dt>
+				<dd class="text-muted-foreground">The reviewer found something to fix. If merging or closing waits for this review, the task goes back to in progress; a new commit gets a new review.</dd>
+				<dt><b>merging</b>, <b>closing wait</b></dt>
+				<dd class="text-muted-foreground">Auto-merge does not merge the commit, or an agent cannot close the task, until this review says ok.</dd>
+				<dt><b>no reviewer</b></dt>
+				<dd class="text-muted-foreground">Nobody gave a verdict: two models were tried, or none could start, or 24 hours passed for codex, waits for the daily limit or another review not counted (you get one notification). What waited keeps waiting for you: merge on GitHub or close the task here; closing it is noted in the audit log.</dd>
+			</dl>
+		}
+	</div>
+}

@@ -1,0 +1,29 @@
+wal_append
+
+Append an entry to a project's WAL, the state log the next session reads first. Write one after every finished lane, push, deploy, decision or abandoned path. Entries are append-only; a correction is a new entry. The time is the server's. Say what you observed with [source: ...] (commit, test, URL), a decision with its why, negative results, open items with who does them. The owner does not read it: ask them with ask_owner. Pass session_id (your own) so the Stop hook finds your entry. Example: {"project_key":"HERO","title":"HERO-12 import fixed","kind":"RESULT","body":"- result: 665 entries imported [source: make test]","task_keys":["HERO-12"],"commits":["a1b2c3d4"],"session_id":"<your id>"}.
+
+input {"additionalProperties":false,"required":["project_key","title"],"type":"object"}
+input.body {"description":"markdown, up to 20000 characters: what was observed with [source: ...], decisions with why, negative results, open items","type":"string"}
+input.commits {"description":"commit SHAs (7-40 hex) the entry is about","type":["null","array"]}
+input.commits[] {"type":"string"}
+input.kind {"description":"RESULT (finished and checked), DECISION (a choice with its reason), LIVE (now running on production) or NOTE (default)","type":"string"}
+input.project_key {"description":"the project key, e.g. HERO","type":"string"}
+input.session_id {"description":"your own session id; the Stop hook looks for the entries of your session","type":"string"}
+input.task_keys {"description":"task keys the entry is about, e.g. [\"HERO-12\"]; they become links","type":["null","array"]}
+input.task_keys[] {"type":"string"}
+input.title {"description":"one line, up to 200 characters: what happened, with the task key if there is one","type":"string"}
+
+output {"additionalProperties":true,"required":["entry"],"type":"object"}
+output.entry {"additionalProperties":true,"required":["id","at","kind","title"],"type":"object"}
+output.entry.at {"type":"string"}
+output.entry.author {"type":"string"}
+output.entry.body {"type":"string"}
+output.entry.commits {"type":["null","array"]}
+output.entry.commits[] {"type":"string"}
+output.entry.id {"type":"string"}
+output.entry.kind {"type":"string"}
+output.entry.session_id {"type":"string"}
+output.entry.task_keys {"type":["null","array"]}
+output.entry.task_keys[] {"type":"string"}
+output.entry.title {"type":"string"}
+output.warning {"type":"string"}

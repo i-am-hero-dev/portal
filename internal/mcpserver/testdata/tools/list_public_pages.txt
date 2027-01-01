@@ -1,0 +1,17 @@
+list_public_pages
+
+List the account's public pages, newest first: page_id, title, url, size, version. Use it before publishing a public page, to replace one that is already there (public_page_upload_url with its page_id) instead of making a second address. Task pages are listed by get_task, not here.
+
+input {"additionalProperties":false,"type":"object"}
+
+output {"additionalProperties":true,"required":["pages","limit"],"type":"object"}
+output.limit {"description":"how many public pages the account may hold","type":"integer"}
+output.pages {"type":["null","array"]}
+output.pages[] {"additionalProperties":true,"required":["page_id","title","url","size","version","created_at"],"type":"object"}
+output.pages[].created_at {"type":"string"}
+output.pages[].page_id {"type":"string"}
+output.pages[].size {"description":"bytes","type":"integer"}
+output.pages[].title {"type":"string"}
+output.pages[].updated_at {"description":"when the content was last replaced; absent if never","type":"string"}
+output.pages[].url {"description":"the address anyone with it can open","type":"string"}
+output.pages[].version {"description":"1, plus one per replace","type":"integer"}

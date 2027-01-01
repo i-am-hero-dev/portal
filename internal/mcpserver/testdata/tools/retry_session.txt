@@ -1,0 +1,22 @@
+retry_session
+
+Owner tokens only: continue the task's newest runner session after it lost its agent, as the Retry button on the session page does (the run says "needs you: Retry"). The runner connects to the agent again; if it has stopped, the runner starts it again and sends one message asking it to check what already happened. Refused while a retry is on its way, and for a session that cannot be continued. Example: {"task_key":"HERO-12"}.
+
+input {"additionalProperties":false,"required":["task_key"],"type":"object"}
+input.task_key {"description":"task key such as HERO-12","type":"string"}
+
+output {"additionalProperties":true,"required":["task_key"],"type":"object"}
+output.run {"additionalProperties":true,"required":["state","mode","updated_at"],"type":["null","object"]}
+output.run.machine {"type":"string"}
+output.run.mode {"type":"string"}
+output.run.needs_pr {"type":["null","array"]}
+output.run.needs_pr[] {"type":"string"}
+output.run.prs {"type":["null","array"]}
+output.run.prs[] {"type":"string"}
+output.run.reason {"type":"string"}
+output.run.session_id {"type":"string"}
+output.run.state {"type":"string"}
+output.run.updated_at {"type":"string"}
+output.run.waits {"description":"the agent stopped at the usage limit of its login and goes on by itself at this time; nobody has to do anything","type":"string"}
+output.task_key {"type":"string"}
+output.text_not_reviewed {"type":"string"}

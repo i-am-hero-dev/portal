@@ -1,0 +1,63 @@
+package views
+
+import (
+	"strconv"
+
+	"iamhero.dev/pkg/utc"
+
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// PaceBlock is the pace card of the project page: done, time to production,
+// repairs, taken back and done-not-live, this week against the week before.
+templ PaceBlock(b Block) {
+	<section id="project-pace" class="t-panel mt-3 max-w-[880px]" aria-labelledby="pace-h">
+		<div class="t-h flex-wrap">
+			<h2 id="pace-h">Pace</h2>
+			@components.HelpButton("project-pace-help", "the pace numbers")
+			<span class="flex-1"></span>
+			if b.Counted {
+				<span id="pace-counted" class="text-muted-foreground">
+					{ b.CountedLabel() }
+					if b.Stale(utc.Now()) {
+						<b class="text-destructive"> · stale</b>
+					}
+				</span>
+			}
+			<a id="pace-limits" href={ templ.SafeURL(b.LimitsURL()) } class="t-chip t-s-out hover:text-foreground">LIMITS</a>
+		</div>
+		if !b.Counted {
+			<p class="t-empty">not counted yet: the count runs once a day and after each production deploy or rollback</p>
+		} else {
+			<table class="t-table tabular-nums w-full text-left" aria-labelledby="pace-h">
+				<thead>
+					<tr><th scope="col"><span class="sr-only">number</span></th><th scope="col">last 7 days</th><th scope="col">7 days before</th></tr>
+				</thead>
+				<tbody>
+					for _, l := range b.Rows {
+						<tr id={ "pace-" + l.ID }>
+							<th scope="row">{ l.Name }</th>
+							@paceCell(l.This)
+							@paceCell(l.Last)
+						</tr>
+					}
+				</tbody>
+			</table>
+		}
+		@components.HelpSheet("project-pace-help", "Pace") {
+			<p><b>What it is.</b> How the project's work went in the 7 days before the count against the 7 days before those. It is counted once a day and after each deploy to production or rollback of it; the page only reads that count and says when it ran. <b>stale</b>: the last count is older than 36 hours.</p>
+			@CountingRules()
+			<p><b>LIMITS</b> opens the page where you set the two limits. Now: repairs { strconv.Itoa(b.RepairsPct) } %, taken back { strconv.Itoa(b.TakenBack) }. They only decide the marks: no task is held and nobody is told.</p>
+		}
+	</section>
+}
+
+templ paceCell(c Cell) {
+	if c.Over {
+		<td class="text-destructive" title={ c.Limit }><b>{ c.Text }</b> <span class="sr-only">{ c.Limit }</span><span aria-hidden="true">!</span></td>
+	} else if c.Dim {
+		<td class="text-muted-foreground">{ c.Text }</td>
+	} else {
+		<td>{ c.Text }</td>
+	}
+}

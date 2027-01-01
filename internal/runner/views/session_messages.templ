@@ -1,0 +1,284 @@
+package views
+
+import (
+	"fmt"
+	"time"
+
+	"iamhero.dev/internal/runner/proto"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// SessionMessages is the whole panel. A refresh replaces it only when the text
+// field appears; otherwise SessionMessageParts leaves the field alone.
+templ SessionMessages(d MessagesData, oob bool) {
+	<div
+		id="runner-session-messages"
+		if oob {
+			hx-swap-oob="outerHTML"
+		}
+	>
+		if d.shown() {
+			<section class="t-panel mt-3" aria-labelledby="session-messages">
+				<div class="t-h flex-wrap py-1">
+					<h2 id="session-messages" tabindex="-1" data-focus-for="session-retry-button">Messages</h2>
+					<span class="flex-1"></span>
+					<button type="button" class="t-chip t-s-out t-help" data-dialog-open="help-messages" aria-haspopup="dialog" aria-label="Help: messages and Retry" title="What a message and Retry do">?</button>
+				</div>
+				@sessionRetry(d, false)
+				if d.Compose {
+					<form
+						id="session-message"
+						class="grid gap-2 px-2.5 py-2 border-t min-w-0"
+						hx-post={ "/runner-sessions/" + d.RunID + "/messages" }
+						hx-target="#runner-session-messages"
+						hx-swap="outerHTML"
+						hx-disabled-elt="find #session-send-button"
+						data-say-unsent
+					>
+						<input type="hidden" name="id" value={ d.NextID }/>
+						<label for="session-message-text">Message to the agent</label>
+						<textarea id="session-message-text" name="text" rows="3" required data-send-keys class="t-in t-in-area w-full" aria-describedby="session-send-note">{ d.Draft }</textarea>
+						@sessionSend(d, false)
+					</form>
+				}
+				@sessionSent(d, false)
+			</section>
+		}
+	</div>
+}
+
+// SessionMessageParts redraws everything around the text field.
+templ SessionMessageParts(d MessagesData) {
+	@sessionRetry(d, true)
+	@sessionSend(d, true)
+	@sessionSent(d, true)
+	@sessionSay(d)
+}
+
+// SessionSent answers a press of Send.
+templ SessionSent(d MessagesData) {
+	@SessionMessages(d, false)
+	@sessionSay(d)
+}
+
+// sessionSay tells a screen reader what became of the newest message. The node
+// itself stays on the page, only its text changes.
+templ sessionSay(d MessagesData) {
+	<p id="session-say" hx-swap-oob="innerHTML">{ d.said() }</p>
+}
+
+// SessionRetried answers a press of Retry in one of the two panels: that one
+// takes the place of the pressed form, the other follows out of band.
+templ SessionRetried(d MessagesData, a ApprovalsData, inApprovals bool) {
+	@SessionApprovals(a, !inApprovals)
+	if inApprovals {
+		@sessionRetry(d.quiet(), true)
+	} else {
+		@sessionRetry(d, false)
+	}
+	@sessionSend(d.quiet(), true)
+	@sessionSent(d, true)
+	@sessionSay(d)
+}
+
+templ sessionSend(d MessagesData, oob bool) {
+	<div
+		id="session-send"
+		class="grid gap-2 min-w-0"
+		if oob {
+			hx-swap-oob="outerHTML"
+		}
+	>
+		<input type="hidden" name="epoch" value={ fmt.Sprint(d.Epoch) }/>
+		if d.Block != "" {
+			// One line instead of the button, which keeps the focus.
+			<div id="session-send-button" tabindex="-1">
+				if d.Error != "" {
+					<p id="session-send-note" class="t-form-error" role="alert">{ d.Error }</p>
+				} else {
+					<p id="session-send-note" role="status">{ d.blocked() }</p>
+				}
+			</div>
+		} else {
+			if d.Error != "" {
+				<p class="t-form-error" role="alert">{ d.Error }</p>
+			}
+			<p id="session-send-note" class="text-muted-foreground">The agent reads it after its current step. The work goes on.</p>
+			<div>
+				@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit", Attrs: templ.Attributes{"id": "session-send-button"}}) {
+					Send
+				}
+			</div>
+		}
+	</div>
+}
+
+templ sessionRetry(d MessagesData, oob bool) {
+	<div
+		id="session-retry"
+		if oob {
+			hx-swap-oob="outerHTML"
+		}
+	>
+		if d.Needs != "" {
+			<form
+				class="grid gap-2 px-2.5 py-2 border-t min-w-0"
+				hx-post={ "/runner-sessions/" + d.RunID + "/retry" }
+				hx-target="#session-retry"
+				hx-swap="outerHTML"
+				hx-disabled-elt="find button"
+				data-say-unsent
+			>
+				@retryFields(d, "session-retry", "")
+			</form>
+		} else {
+			if !d.EndsAt.IsZero() {
+				<p id="session-ends" class="px-2.5 py-2 border-t min-w-0">
+					Its computer is away.
+					@sessionEnds(d)
+				</p>
+			}
+			if d.Error != "" && !d.Compose {
+				<p id="session-retry-button" class="t-form-error" role="alert" tabindex="-1">{ d.Error }</p>
+			}
+		}
+	</div>
+}
+
+// retryFields is the inside of a form that posts a retry: why it is needed and
+// the button, or what stands in its place. The approvals panel has one too, so
+// id keeps the two apart. note says more about the button.
+templ retryFields(d MessagesData, id, note string) {
+	<input type="hidden" name="id" value={ d.NextID }/>
+	<input type="hidden" name="epoch" value={ fmt.Sprint(d.Epoch) }/>
+	<p id={ id + "-why" } class="min-w-0 [overflow-wrap:anywhere]">
+		{ d.Needs }
+		@sessionEnds(d)
+	</p>
+	if d.Error != "" && !d.Compose {
+		<p class="t-form-error" role="alert">{ d.Error }</p>
+	}
+	if d.Retrying {
+		<p id={ id + "-button" } role="status" tabindex="-1">Retry is on its way. The runner brings the agent back.</p>
+	} else if d.Final {
+		// The sentence above says it: no "stop it yourself" next to "it ends by itself".
+	} else if d.RetryBlock != "" {
+		<p id={ id + "-button" } role="status" tabindex="-1">{ d.RetryBlock }</p>
+	} else {
+		{{ about := id + "-why" }}
+		if note != "" {
+			{{ about += " " + id + "-note" }}
+			<p id={ id + "-note" } class="text-muted-foreground">{ note }</p>
+		}
+		<div>
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit", Attrs: templ.Attributes{"id": id + "-button", "aria-describedby": about}}) {
+				Retry
+			}
+		</div>
+	}
+}
+
+// sessionEnds is the sentence with the time a run of the orchestrator ends.
+templ sessionEnds(d MessagesData) {
+	if !d.EndsAt.IsZero() {
+		if d.Final {
+			{ " It cannot be continued. iamhero ends it at " }
+		} else {
+			{ " The orchestrator started this run, so iamhero ends it at " }
+		}
+		<time class="tabular-nums whitespace-nowrap" datetime={ d.EndsAt.UTC().Format(time.RFC3339) }>{ d.EndsAt.UTC().Format("15:04 UTC") }</time>{ d.unless() }
+	}
+}
+
+templ sessionSent(d MessagesData, oob bool) {
+	<div
+		id="session-sent"
+		if oob {
+			hx-swap-oob="outerHTML"
+		}
+	>
+		if len(d.Sent) > 0 {
+			<h3 class="px-2.5 py-1 border-t text-muted-foreground">
+				if d.Total > len(d.Sent) {
+					{ fmt.Sprintf("Sent · last %d of %d · newest first · UTC", len(d.Sent), d.Total) }
+				} else {
+					Sent · newest first · UTC
+				}
+			</h3>
+			<ol class="grid gap-2 px-2.5 pb-2" role="list">
+				for i := range d.Sent[:min(len(d.Sent), openMessages)] {
+					@sentCommand(&d.Sent[i], &d)
+				}
+			</ol>
+			if len(d.Sent) > openMessages {
+				<details id="session-sent-older" data-keep-open class="px-2.5 pb-2">
+					<summary id="session-sent-older-line" class="cursor-pointer min-h-11 md:min-h-6">{ fmt.Sprintf("Older · %d", len(d.Sent)-openMessages) }</summary>
+					<ol class="grid gap-2 pt-2" role="list">
+						for i := range d.Sent[openMessages:] {
+							@sentCommand(&d.Sent[openMessages+i], &d)
+						}
+					</ol>
+				</details>
+			}
+		}
+	</div>
+}
+
+templ sentCommand(c *proto.SessionCommand, d *MessagesData) {
+	{{ word, chip, note := commandState(c, d.Block == "") }}
+	<li class="grid gap-1 min-w-0">
+		<div class="flex flex-wrap items-center gap-x-2 min-w-0">
+			<span class={ "t-chip", chip }>{ word }</span>
+			if c.Kind == proto.CommandRetry {
+				<strong>Retry</strong>
+			} else if c.Kind == proto.CommandGoalTurn {
+				<strong>Goal changed</strong>
+				<span class="text-muted-foreground">sent by iamhero</span>
+			}
+			if c.QueuedAt != nil {
+				<time class="tabular-nums text-muted-foreground" datetime={ c.QueuedAt.UTC().Format(time.RFC3339) }>{ c.QueuedAt.UTC().Format("02 Jan 15:04:05") }</time>
+			}
+			if from := commandFrom(c, d.Viewer); from != "" {
+				<span class="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{ from }</span>
+			}
+		</div>
+		if c.Kind == proto.CommandGoalTurn {
+			<details id={ "sent-" + c.ID } data-keep-open class="min-w-0">
+				<summary id={ "sent-line-" + c.ID } class="cursor-pointer min-h-11 md:min-h-6 text-muted-foreground">Text of this turn</summary>
+				<p class="whitespace-pre-wrap [overflow-wrap:anywhere]">{ c.Text }</p>
+			</details>
+		} else if c.Text != "" {
+			if head, cut := clipSessionText(c.Text, 300); cut {
+				<details id={ "sent-" + c.ID } data-keep-open class="group/sent min-w-0">
+					<summary id={ "sent-line-" + c.ID } class="cursor-pointer min-h-11 md:min-h-6">
+						<span class="group-open/sent:hidden whitespace-pre-wrap [overflow-wrap:anywhere]">{ head }…</span>
+						<span class="hidden group-open/sent:inline">Show less</span>
+					</summary>
+					<p class="whitespace-pre-wrap [overflow-wrap:anywhere]">{ c.Text }</p>
+				</details>
+			} else {
+				<p class="whitespace-pre-wrap [overflow-wrap:anywhere]">{ c.Text }</p>
+			}
+		}
+		if note != "" {
+			<p class="text-muted-foreground">{ note }</p>
+		}
+	</li>
+}
+
+templ messagesHelp() {
+	@components.HelpSheet("help-messages", "Messages and Retry") {
+		<p>Write to the agent while it works. The runner on your machine passes the message on, so it takes a few seconds.</p>
+		<ul class="grid gap-1">
+			<li><b>queued</b>: stored here, the runner has not taken it. After 5 minutes it is dropped, not sent late.</li>
+			<li><b>sending</b>: the runner has it and is passing it to the agent.</li>
+			<li><b>delivered</b>: the agent has it and reads it after its current step.</li>
+			<li><b>executed</b>: the agent read it and works with it. It does not mean that the work is finished.</li>
+			<li><b>uncertain</b>: the connection broke at the wrong moment and nobody can say if it arrived. It is never repeated by itself: check the events, then decide.</li>
+			<li><b>not sent</b> and <b>failed</b>: the agent never got it.</li>
+		</ul>
+		<p><b>Retry</b> is offered when the session lost its agent in the middle of its work. The runner connects to the agent again. If the agent has stopped, the runner starts it again in the same conversation and folder and sends one message: check what already took effect before repeating anything. It approves nothing and does not undo anything.</p>
+		<p><b>Goal changed</b>: iamhero sent this one, to start one more turn for a goal that changed. See the help of the Goal panel.</p>
+		<p>When the agent finishes its work, the session ends and takes no more messages.</p>
+	}
+}

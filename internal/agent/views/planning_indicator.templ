@@ -1,0 +1,35 @@
+package views
+
+import "fmt"
+
+// PlanningIndicator renders a status chip for an active or completed planning run.
+// Shows step progress, polls while non-terminal, stops on terminal.
+// Polls the view handler route (not the JSON API) to get an HTML fragment back.
+templ PlanningIndicator(taskID, status string, subtaskCount int, progress int, errMessage string) {
+	<div
+		id={ fmt.Sprintf("planning-status-%s", taskID) }
+		if !isTerminalStatus(status) {
+			hx-get={ fmt.Sprintf("/tasks/%s/planning-status", taskID) }
+			hx-trigger="every 5s"
+			hx-swap="innerHTML"
+		}
+	>
+		if status == "failed" && errMessage != "" {
+			@PlanningFailed(taskID, errMessage)
+		} else {
+			<div class="flex items-center gap-2">
+				<span class={ "t-chip", planningStatusColor(status) }>
+					{ stepLabel(status) }
+					if subtaskCount > 0 && status != "failed" {
+						{ fmt.Sprintf("(%d subtasks)", subtaskCount) }
+					}
+				</span>
+				if progress > 0 && !isTerminalStatus(status) {
+					<span class="text-muted-foreground tabular-nums">
+						{ fmt.Sprintf("%d%%", progress) }
+					</span>
+				}
+			</div>
+		}
+	</div>
+}

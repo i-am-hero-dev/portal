@@ -1,0 +1,11 @@
+start_run
+
+Owner tokens, and an orchestrator run for a task of its project (task_key alone, up to the project's limit of live runs): start an agent run of a task on one of your paired machines, as the Run button on the task page does. An orchestrator run is refused a task below critical while a step of a critical task has nobody. Example: {"task_key":"HERO-12","machine":"studio"}. pipeline picks how it works: "codex-session@v1" is a Codex session hosted on that machine. Watch it with get_task ("run").
+
+input {"additionalProperties":false,"required":["task_key"],"type":"object"}
+input.machine {"description":"runner name, e.g. studio; empty = any machine","type":"string"}
+input.mode {"description":"auto (default), hands-on or test","type":"string"}
+input.pipeline {"description":"how an auto run works, e.g. codex-session@v1 or review@v1, for this run only; empty = the task's pipeline tag, else the project's default","type":"string"}
+input.task_key {"description":"task key such as HERO-12; the task needs the agent tag","type":"string"}
+
+output as retry_session

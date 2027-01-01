@@ -1,0 +1,198 @@
+package views
+
+import (
+	"fmt"
+	"iamhero.dev/internal/shared/views/components"
+	"iamhero.dev/internal/spend/model"
+	"net/url"
+)
+
+// Chart is the "Spend" card of the project page (mockup
+// docs/mockups/project-spend-chart.html). Every control reads the whole card
+// again with its view and bar, so the address of the card is its state. A
+// click of the person wins over a refresh that is under way (hx-sync), and an
+// open help sheet holds the refresh back.
+templ Chart(v *ChartView) {
+	<section
+		id="project-spend-chart"
+		class="t-panel mt-3 max-w-[880px]"
+		aria-labelledby="pchart-h"
+		data-own-tz
+		data-lazy-fail="Couldn't load the spend chart"
+		data-keep-focus
+		data-skip-while="spend-changed|any|#project-spend-chart-help[open]"
+		hx-get={ v.URL() }
+		hx-trigger={ v.triggers() }
+		hx-target="this"
+		hx-swap="outerHTML"
+		hx-sync="this:drop"
+	>
+		<div class="t-h">
+			<h2 id="pchart-h" tabindex="-1">{ v.title() }</h2>
+			if v.days() && v.Chart.Empty() {
+				<span class="t-spend-none">no agent work in 30 days</span>
+			} else {
+				@components.HelpButton("project-spend-chart-help", "the numbers of the chart")
+				<span class="flex-1"></span>
+				<span class="t-spend-views" role="group" aria-label="Period">
+					@chartView(v, model.ViewDays, "30 days")
+					@chartView(v, model.ViewHours, "48 hours")
+				</span>
+			}
+			@components.FreshDot("project-spend-chart", "#project-spend-chart")
+		</div>
+		if !v.days() || !v.Chart.Empty() {
+			<dl class="t-spend-sum">
+				for _, s := range v.stats() {
+					<div>
+						<dt>{ s.Name }</dt>
+						<dd>
+							{ s.Value }
+							if s.Note != "" {
+								<small>{ s.Note }</small>
+							}
+						</dd>
+					</div>
+				}
+			</dl>
+			@chartPlot(v)
+			@chartPick(v)
+			@chartHelp()
+		}
+	</section>
+}
+
+templ chartView(v *ChartView, view, name string) {
+	<button type="button" id={ "pchart-" + view } class="t-chip t-s-out" aria-pressed={ fmt.Sprintf("%t", v.Chart.View == view) } hx-get={ v.viewURL(view) } hx-sync="#project-spend-chart:replace">{ name }</button>
+}
+
+// chartPlot is the bars, the hours or days under them and the lane of work
+// without a price. The chosen bar is one stop for Tab; the arrow keys choose
+// the next one (static/js/handlers.js), like the two buttons under the chart.
+templ chartPlot(v *ChartView) {
+	<div class="t-spend-plot" role="group" aria-label="Spend, a bar for each period">
+		for _, l := range v.lines() {
+			<div class="t-spend-line" style={ bottom(l.Part) } aria-hidden="true"><span>{ l.Label }</span></div>
+		}
+		<div class="t-spend-bars">
+			for i := range v.Chart.Bars {
+				<button
+					type="button"
+					id={ fmt.Sprintf("pchart-bar-%d", i) }
+					class="t-spend-bar"
+					tabindex={ v.tabIndex(i) }
+					aria-label={ v.label(&v.Chart.Bars[i]) }
+					aria-pressed={ fmt.Sprintf("%t", i == v.Chosen) }
+					hx-get={ v.barURL(i) }
+					hx-sync="#project-spend-chart:replace"
+				>
+					if v.Chart.Bars[i].USD > 0 {
+						<i style={ v.height(v.Chart.Bars[i].USD) }></i>
+						if i == v.Chart.Peak {
+							<b style={ bottom(v.Chart.Bars[i].USD / v.top) }>{ Money(v.Chart.Bars[i].USD) }</b>
+						}
+					}
+					<span class="t-spend-tip" style={ tipPlace(i, len(v.Chart.Bars)) } aria-hidden="true">{ v.label(&v.Chart.Bars[i]) }</span>
+				</button>
+			}
+		</div>
+	</div>
+	<div class="t-spend-axis" aria-hidden="true">
+		for i := range v.Chart.Bars {
+			<span>
+				if full, short, strong := v.tick(&v.Chart.Bars[i]); full != "" {
+					<em class={ templ.KV("t-spend-day", strong) }><span class="hidden md:inline">{ full }</span><span class="md:hidden">{ short }</span></em>
+				}
+			</span>
+		}
+	</div>
+	if v.Chart.Tokens > 0 {
+		<div class="t-spend-lane" aria-hidden="true">
+			<b>no price</b>
+			for i := range v.Chart.Bars {
+				<span>
+					if v.Chart.Bars[i].Tokens > 0 {
+						<i></i>
+					}
+				</span>
+			}
+		</div>
+	}
+}
+
+// chartPick lists the tasks of the chosen bar.
+templ chartPick(v *ChartView) {
+	<div class="t-spend-pick">
+		<div class="t-spend-ph">
+			<span class="flex gap-1">
+				@chartStep(v, "pchart-prev", "‹", "Earlier", v.Chosen-1)
+				@chartStep(v, "pchart-next", "›", "Later", v.Chosen+1)
+			</span>
+			<span class="contents" data-spend-said>
+				if v.Chart.View == model.ViewDay {
+					<span class="sr-only">{ v.Chart.From().Format("Mon 2 Jan") }, </span>
+				}
+				<span>{ v.name(v.bar()) }</span>
+				<b>{ v.amount(v.bar().USD, v.bar().Tokens) }</b>
+				<span class="text-muted-foreground">{ v.about() }</span>
+				if v.bar().USD > 0 && v.bar().Tokens > 0 {
+					<span class="text-muted-foreground">+ { Tokens(v.bar().Tokens) } tokens without a price</span>
+				}
+			</span>
+			<span class="flex-1"></span>
+			if v.days() && !v.bar().Empty() {
+				<button type="button" id="pchart-open" class="t-chip t-s-out" data-focus-after="pchart-next" hx-get={ v.hoursURL() } hx-sync="#project-spend-chart:replace">open hours ›</button>
+			}
+		</div>
+		if len(v.Tasks) > 0 {
+			<ul>
+				for _, t := range v.first() {
+					@chartTask(v, &t)
+				}
+			</ul>
+		}
+		if len(v.rest()) > 0 {
+			<details id={ v.moreID() } class="t-spend-more" data-keep-open>
+				<summary id={ v.moreID() + "-s" }>{ v.more() }</summary>
+				<ul>
+					for _, t := range v.rest() {
+						@chartTask(v, &t)
+					}
+				</ul>
+			</details>
+		}
+	</div>
+}
+
+templ chartTask(v *ChartView, t *ChartTask) {
+	<li class="t-spend-task">
+		if t.Key != "" {
+			<a id={ "pchart-task-" + t.Key } href={ templ.SafeURL("/t/" + url.PathEscape(t.Key)) } class="t-key-link" hx-boost="false">{ t.Key }</a>
+			<span class="t-spend-title">{ t.Title }</span>
+		} else {
+			<span class="text-muted-foreground">–</span>
+			<span class="t-spend-title text-muted-foreground">a task that was deleted or that you cannot see</span>
+		}
+		<span class="t-spend-n">{ v.amount(t.USD, t.Tokens) }</span>
+		<span class="t-spend-n t-spend-share">{ v.share(t) }</span>
+	</li>
+}
+
+templ chartStep(v *ChartView, id, sign, name string, to int) {
+	if to >= 0 && to < len(v.Chart.Bars) {
+		<button type="button" id={ id } class="t-chip t-s-out" aria-label={ name } hx-get={ v.barURL(to) } hx-sync="#project-spend-chart:replace">{ sign }</button>
+	} else {
+		<button type="button" id={ id } class="t-chip t-s-out" aria-label={ name } aria-disabled="true">{ sign }</button>
+	}
+}
+
+templ chartHelp() {
+	@components.HelpSheet("project-spend-chart-help", "Spend by day and hour") {
+		<p><b>What it is.</b> What agents spent on the tasks of this project, at the moment they spent it, at API list prices (checked { pricesChecked() }). All tasks count, open and done.</p>
+		<p><b>What it is not.</b> Not a bill and not a budget. On a subscription nothing is billed per token.</p>
+		<p><b>Which task.</b> The answers of a session count for the task it had claimed when it gave them. The answers of a Codex session during a review count for the task it reviewed. A step of an automatic run counts in the hour the step ended. Work that belongs to no task is not here. A task cannot move to another project, so what was spent on it stays in this chart.</p>
+		<p><b>no price</b>: tokens of a model that is not in the price table, for example Codex's automatic reviewer. They are marked under the chart and are in no dollar number. Codex sessions count at the standard rate, also when they ran in a faster, more expensive mode. A session that sent no token counts at all is not seen here; the task's own page says so.</p>
+		<p><b>Times</b> are in your browser's time zone. In a zone that is half an hour or 45 minutes off, a bar can hold work of up to 45 minutes before or after it, because spend is kept by whole UTC hours. The numbers follow the work by about a minute after a session sends its answers, at the end of each turn.</p>
+		<p><b>The weekly table</b> of finished tasks, when the page has one, puts the whole price of a task in the week it was done, so its sums differ from this chart.</p>
+	}
+}

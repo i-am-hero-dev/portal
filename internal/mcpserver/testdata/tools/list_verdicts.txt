@@ -1,0 +1,30 @@
+list_verdicts
+
+The review verdicts of a project since a time, newest first: task, status, commit, ok or back, reviewer, summary and how many points. Default the last 24 hours. next_since goes into since the next time you look. While the answer has next_before there are older ones: read them with before first. The points themselves are in get_task reviews. Example: {"project_key":"HERO","since":"2026-12-24T10:00:00Z"}.
+
+annotations {"idempotentHint":false,"readOnlyHint":true}
+
+input {"additionalProperties":false,"required":["project_key"],"type":"object"}
+input.before {"description":"the next, older page: next_before of the last answer, as it is. It keeps the since of the first page, so leave since out","type":"string"}
+input.limit {"description":"1-200, default 50","type":"integer"}
+input.project_key {"description":"project key such as HERO","type":"string"}
+input.since {"description":"only verdicts from this time on: RFC3339 or YYYY-MM-DD (midnight UTC); default the last 24 hours. Pass next_since of your last answer to get what is new","type":"string"}
+
+output {"additionalProperties":true,"required":["verdicts"],"type":"object"}
+output.next_before {"type":"string"}
+output.next_since {"type":"string"}
+output.verdicts {"type":["null","array"]}
+output.verdicts[] {"additionalProperties":true,"required":["task_key","title","status","comment_id","at","by","by_type","summary"],"type":"object"}
+output.verdicts[].at {"type":"string"}
+output.verdicts[].by {"type":"string"}
+output.verdicts[].by_type {"type":"string"}
+output.verdicts[].comment_id {"type":"string"}
+output.verdicts[].follow_up_task {"type":"string"}
+output.verdicts[].points {"additionalProperties":true,"type":"object"}
+output.verdicts[].reviewer_unknown {"type":"boolean"}
+output.verdicts[].sha {"type":"string"}
+output.verdicts[].status {"type":"string"}
+output.verdicts[].summary {"type":"string"}
+output.verdicts[].task_key {"type":"string"}
+output.verdicts[].title {"type":"string"}
+output.verdicts[].verdict {"type":"string"}

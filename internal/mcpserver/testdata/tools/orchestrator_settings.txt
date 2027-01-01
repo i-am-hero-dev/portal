@@ -1,0 +1,43 @@
+orchestrator_settings
+
+The settings of a project's orchestrator: on, paused, goal, live executors, heartbeat, the daily limits of the orchestrator and of the reviews and what was spent today, each open session with its use, and the newest changes. Only for a key of the project manager. Example: {"project_key":"HERO"}.
+
+annotations {"idempotentHint":false,"readOnlyHint":true}
+
+input {"additionalProperties":false,"required":["project_key"],"type":"object"}
+input.project_key {"description":"project key such as HERO","type":"string"}
+
+output {"additionalProperties":true,"required":["project_key","on","paused","status","executors","live_executors","heartbeat_minutes","daily_usd","spent_today_usd","spent_reviews_usd","sessions","settings_url"],"type":"object"}
+output.changes {"type":["null","array"]}
+output.changes[] {"additionalProperties":true,"required":["at","by","what"],"type":"object"}
+output.changes[].at {"type":"string"}
+output.changes[].by {"type":"string"}
+output.changes[].session_id {"type":"string"}
+output.changes[].what {"type":["null","array"]}
+output.changes[].what[] {"type":"string"}
+output.daily_usd {"type":"number"}
+output.executors {"type":"integer"}
+output.goal {"type":"string"}
+output.hand_out {"type":"string"}
+output.heartbeat_minutes {"type":"integer"}
+output.live_executors {"type":"integer"}
+output.not_started {"type":"string"}
+output.on {"type":"boolean"}
+output.paused {"type":"boolean"}
+output.project_key {"type":"string"}
+output.reviews_daily_usd {"type":["null","number"]}
+output.reviews_stopped {"type":"boolean"}
+output.sessions {"type":["null","array"]}
+output.sessions[] {"additionalProperties":true,"required":["session_id","use"],"type":"object"}
+output.sessions[].ended {"type":"boolean"}
+output.sessions[].gone_since {"description":"when a session that shows no sign of life was last seen; it gets no work","type":"string"}
+output.sessions[].machine {"type":"string"}
+output.sessions[].name {"type":"string"}
+output.sessions[].not_used {"description":"why the session is never used","type":"string"}
+output.sessions[].session_id {"type":"string"}
+output.sessions[].use {"type":"string"}
+output.settings_url {"type":"string"}
+output.spent_at_least {"type":"boolean"}
+output.spent_reviews_usd {"type":"number"}
+output.spent_today_usd {"type":"number"}
+output.status {"type":"string"}

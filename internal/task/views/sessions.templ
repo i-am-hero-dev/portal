@@ -1,0 +1,106 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+// sessionsPane is the Sessions tab: one folded row per session that worked
+// on the task; opening a row loads its transcript.
+templ sessionsPane(d SheetData) {
+	<div class="t-h">
+		<h3>Sessions</h3>
+		<span class="flex-1"></span>
+		<span class="text-muted-foreground">{ plural(len(d.Sessions), "session") }</span>
+		@components.FreshDot("sessions", "#task-sheet")
+	</div>
+	for _, s := range d.Sessions {
+		<details class="t-sess" id={ sessDomID(s.TaskID, s.SessionID) } data-keep-open>
+			<summary class="t-sess-h">
+				<span class={ "t-live", "t-live-" + s.State } title={ s.StateText } aria-label={ s.StateText } role="img">{ s.Glyph }</span>
+				if s.SubKey != "" {
+					<a href={ templ.SafeURL("/tasks/" + s.TaskID) } hx-boost="false" class="t-chip t-s-out tabular-nums" title="Worked on this subtask">{ s.SubKey }</a>
+				}
+				<span class="t-sess-m">{ s.Machine }</span>
+				<time class="tabular-nums text-muted-foreground" datetime={ s.ISO }>{ s.Started }</time>
+				<span class="tabular-nums text-muted-foreground">{ s.Duration }</span>
+				<span id={ "turns-" + sessDomID(s.TaskID, s.SessionID) } class="tabular-nums text-muted-foreground">{ s.Turns }</span>
+			</summary>
+			if s.NoTranscript {
+				<p class="t-empty">No transcript uploaded. Last hook event { s.LastAgo }: either no turn has ended yet or the transcript hook is not installed on { s.Machine }.</p>
+			} else {
+				<!-- Preserved: a refresh of the tab keeps the turns that were loaded and the place in them. -->
+				<div id={ "body-" + sessDomID(s.TaskID, s.SessionID) } hx-preserve="true" hx-get={ sessionTurnsURL(s.TaskID, s.SessionID) } hx-trigger="intersect once" hx-swap="innerHTML" data-lazy-fail="Couldn't load the transcript">
+					<p class="t-empty">loading…</p>
+				</div>
+			}
+		</details>
+	}
+}
+
+// TurnList is the transcript fragment of one session (first page or a
+// "more" page). Prompts and answers are sanitized markdown; tool calls are
+// one folded line each, with their parameters inside.
+templ TurnList(v TurnsView) {
+	if v.First {
+		<div class="t-h t-h-form">
+			<span id={ "count-" + sessDomID(v.TaskID, v.SessionID) } class="text-muted-foreground tabular-nums">{ plural(v.Total, "turn") }</span>
+			<span class="flex-1"></span>
+			<button type="button" id={ "whole-" + sessDomID(v.TaskID, v.SessionID) } class="t-chip t-s-out hover:text-foreground" hx-get={ v.ToggleURL } hx-target={ "#body-" + sessDomID(v.TaskID, v.SessionID) } hx-swap="innerHTML">{ v.ToggleLabel }</button>
+		</div>
+	}
+	if !v.First {
+		<span id={ "count-" + sessDomID(v.TaskID, v.SessionID) } hx-swap-oob="true" class="text-muted-foreground tabular-nums">{ plural(v.Total, "turn") }</span>
+	}
+	if v.RowTurns != "" {
+		<span id={ "turns-" + sessDomID(v.TaskID, v.SessionID) } hx-swap-oob="true" class="tabular-nums text-muted-foreground">{ v.RowTurns }</span>
+	}
+	if len(v.Rows) == 0 && v.First {
+		<p class="t-empty">no turns in this task's interval - try "show whole session"</p>
+	}
+	<!-- After "Load more" the focus goes to the turns it brought: the button is gone. -->
+	if len(v.Rows) > 0 {
+		<ol class="t-tr" tabindex="-1" data-focus-for={ v.LoadedBy }>
+			for _, r := range v.Rows {
+				<li class={ "t-tr-" + r.Role, templ.KV("t-tr-side", r.Sidechain) }>
+					<time class="t-tr-ts tabular-nums" datetime={ r.ISO }>{ r.Clock }</time>
+					if r.Role == "tool" {
+						<details class="t-tr-tool min-w-0">
+							<summary title={ r.Tool + " " + r.Summary }>
+								<span class={ "text-[var(--t-cyan-text)]", templ.KV("text-destructive", r.Error) }>{ r.Tool }</span>
+								if r.Summary != "" {
+									{ " " + r.Summary }
+								}
+							</summary>
+							<pre class="t-raw">{ r.Input }</pre>
+						</details>
+					} else {
+						<div class="min-w-0">
+							<span class={ "t-tr-who", templ.KV("text-[var(--t-cyan-text)]", r.Role == "assistant") }>
+								if r.Role == "user" && r.Sidechain {
+									{ "task for subagent" }
+								} else if r.Role == "user" {
+									you
+								} else if r.Sidechain {
+									{ "subagent" }
+								} else {
+									agent
+								}
+							</span>
+							if r.HTML != "" {
+								<div class="message-content">
+									@templ.Raw(r.HTML)
+								</div>
+							} else {
+								<div class="message-content"><p>{ r.Text }</p></div>
+							}
+						</div>
+					}
+				</li>
+			}
+		</ol>
+	}
+	<!-- A form, so that a request that failed says so here and not on top of the sheet. -->
+	<form class="m-2.5" hx-get={ v.NextURL } hx-target={ v.MoreTarget } hx-swap={ v.MoreSwap } data-say-unsent>
+		@components.Button(components.ButtonProps{Type: "submit", Attrs: templ.Attributes{"id": v.MoreID}}) {
+			{ v.MoreLabel }
+		}
+	</form>
+}

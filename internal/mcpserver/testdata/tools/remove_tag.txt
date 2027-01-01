@@ -1,0 +1,10 @@
+remove_tag
+
+Remove a tag: with value only that value, without it every value of the key. Examples: {"task_key":"HERO-12","key":"person","value":"anna"}, {"task_key":"HERO-12","key":"client"}.
+
+input {"additionalProperties":false,"required":["task_key","key"],"type":"object"}
+input.key {"description":"tag key, e.g. home","type":"string"}
+input.task_key {"description":"task key such as HERO-12","type":"string"}
+input.value {"description":"optional value; remove_tag with a value removes only that value, without it every value of the key","type":"string"}
+
+output as add_link

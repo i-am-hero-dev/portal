@@ -1,0 +1,197 @@
+package views
+
+import (
+	"fmt"
+	"time"
+
+	"iamhero.dev/internal/runner/model"
+	"iamhero.dev/internal/runner/service"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// SessionApprovals is the panel of open tool requests and past decisions. It
+// is redrawn only when something in it changed, so a refresh of the event
+// list never takes the focus from a button.
+templ SessionApprovals(d ApprovalsData, oob bool) {
+	<section
+		id="runner-session-approvals"
+		class="t-panel mt-3"
+		aria-labelledby="session-approvals"
+		if oob {
+			hx-swap-oob="outerHTML"
+		}
+	>
+		<div class="t-h flex-wrap py-1">
+			<h2 id="session-approvals" tabindex="-1" data-focus-for="approvals-retry-button">Approvals</h2>
+			if n := d.waiting(); n > 0 {
+				<span class="t-chip t-s-amber">{ fmt.Sprintf("%d waiting for you", n) }</span>
+			} else if d.Lost {
+				<span class="text-muted-foreground">{ d.lostWord() }</span>
+			} else if d.Left != nil {
+				<span class="t-chip t-s-amber">1 waiting in the terminal</span>
+			} else if d.Danger {
+				<span class="min-w-0 whitespace-normal">danger mode: every tool call allowed, nobody asked</span>
+			} else {
+				<span class="text-muted-foreground">· none waiting</span>
+			}
+			<span class="flex-1"></span>
+			<button type="button" class="t-chip t-s-out t-help" data-dialog-open="help-approvals" aria-haspopup="dialog" aria-label="Help: approvals" title="What approvals do">?</button>
+		</div>
+		if d.messageOnTop() {
+			<p id={ d.Pressed } class="t-form-error" role="alert" tabindex="-1">{ d.Message }</p>
+		}
+		if d.Lost && d.Retry.Needs != "" {
+			<form
+				id="approvals-retry"
+				class="grid gap-2 px-2.5 py-2 border-t min-w-0"
+				hx-post={ "/runner-sessions/" + d.RunID + "/retry" }
+				hx-target="#runner-session-approvals"
+				hx-swap="outerHTML"
+				hx-disabled-elt="find button"
+				data-say-unsent
+			>
+				<input type="hidden" name="from" value="approvals"/>
+				@retryFields(d.Retry, "approvals-retry", d.retryNote())
+			</form>
+		}
+		if d.Left != nil {
+			<p class="px-2.5 py-2 border-t min-w-0 [overflow-wrap:anywhere]">
+				The agent asks to use <strong>{ visible(d.Left.Tool) }</strong>. Answer in the { d.Where }.
+				<span class="block text-muted-foreground">The judge left it to you: { visible(d.Left.Rule) }</span>
+			</p>
+		}
+		for i := range d.Cards {
+			@approvalCard(d, &d.Cards[i])
+		}
+		if len(d.Log) > 0 {
+			<details id="session-approvals-decisions" data-keep-open class="px-2.5 py-1 border-t">
+				<summary id="session-approvals-log" class="cursor-pointer min-h-11 md:min-h-6 flex items-center text-muted-foreground underline">
+					if d.Total > len(d.Log) {
+						{ fmt.Sprintf("Decisions · last %d of %d", len(d.Log), d.Total) }
+					} else {
+						{ fmt.Sprintf("Decisions · %d", d.Total) }
+					}
+				</summary>
+				<ol class="grid gap-1 py-1">
+					for i := range d.Log {
+						<li class="flex flex-wrap items-center gap-x-2 min-w-0 [overflow-wrap:anywhere]">
+							<time class="tabular-nums text-muted-foreground" datetime={ d.Log[i].At.UTC().Format(time.RFC3339) }>{ d.Log[i].At.UTC().Format("02 Jan 15:04:05 UTC") }</time>
+							<span class={ "t-chip", logChip(&d.Log[i]) }>{ decisionWord(d.Log[i].Decision) }</span>
+							<strong class="min-w-0">{ visible(d.Log[i].Tool) }</strong>
+							<span class="min-w-0 text-muted-foreground">{ visible(decidedBy(&d.Log[i], d.Viewer)) }</span>
+						</li>
+					}
+				</ol>
+			</details>
+		}
+	</section>
+}
+
+// approvalButtonsOff names both buttons of an approval card for hx-disabled-elt:
+// "find button" is the first one only. A card without Allow has only the other.
+const approvalButtonsOff = `find [value="` + model.Allow + `"], find [value="` + model.Deny + `"]`
+
+templ approvalCard(d ApprovalsData, c *service.ApprovalCard) {
+	<form
+		id={ "approval-" + c.Handle }
+		class="grid gap-2 px-2.5 py-2 border-t min-w-0"
+		hx-post={ "/runner-sessions/" + d.RunID + "/approvals" }
+		hx-target="#runner-session-approvals"
+		hx-swap="outerHTML"
+		hx-disabled-elt={ approvalButtonsOff }
+		data-say-unsent
+		aria-labelledby={ "approval-" + c.Handle + "-tool" }
+	>
+		<input type="hidden" name="epoch" value={ fmt.Sprint(d.Epoch) }/>
+		<input type="hidden" name="handle" value={ c.Handle }/>
+		<p id={ "approval-" + c.Handle + "-what" } class="min-w-0 [overflow-wrap:anywhere]">
+			if d.Lost {
+				The agent asked to use
+			} else {
+				The agent asks to use
+			}
+			{ " " }<strong id={ "approval-" + c.Handle + "-tool" }>{ visible(c.Tool) }</strong>
+			if c.Description != "" {
+				<span class="block text-muted-foreground">{ visible(c.Description) }</span>
+			}
+			if c.Reason != "" {
+				<span class="block mt-1 text-muted-foreground">The judge left it to you: { visible(c.Reason) }</span>
+			}
+		</p>
+		if c.Complete {
+			{{ shown, folded := d.input(c) }}
+			for _, f := range shown {
+				@approvalField(f)
+			}
+			if len(folded) > 0 {
+				<details id={ "approval-" + c.Handle + "-more" } data-keep-open>
+					<summary id={ "approval-" + c.Handle + "-more-toggle" } class="cursor-pointer min-h-11 md:min-h-6 flex items-center text-muted-foreground underline">{ foldedLabel(len(folded)) }</summary>
+					<div class="grid gap-2">
+						for _, f := range folded {
+							@approvalField(f)
+						}
+					</div>
+				</details>
+			}
+		}
+		if d.messageIn(c) && c.Decision == "" && d.Block != "" {
+			// The pressed button is gone: the focus goes here.
+			<p id={ d.Pressed } class="t-form-error" role="alert" tabindex="-1">{ d.Message }</p>
+		} else if d.messageIn(c) {
+			<p class="t-form-error" role="alert">{ d.Message }</p>
+		}
+		if c.Decision != "" && d.Lost {
+			<p id={ d.settledID(c) } tabindex="-1"><span class={ "t-chip", decisionChip(c.Decision) }>{ decisionWord(c.Decision) }</span> { d.unconfirmed() }</p>
+		} else if c.Decision != "" {
+			<p id={ d.settledID(c) } role="status" tabindex="-1"><span class={ "t-chip", decisionChip(c.Decision) }>{ decisionWord(c.Decision) }</span> Sent. Waiting for the runner to pass it on.</p>
+		} else if d.Block != "" {
+			<p class="text-muted-foreground">{ d.Block }</p>
+		} else {
+			if !c.AnswerBy.IsZero() {
+				<p class="text-muted-foreground">Answer by <time class="tabular-nums" datetime={ c.AnswerBy.UTC().Format(time.RFC3339) }>{ c.AnswerBy.UTC().Format("15:04 UTC") }</time>, or it is denied.</p>
+			}
+			if c.Tool == model.QuestionTool {
+				<p class="text-muted-foreground">This is a question. Written answers are not possible here yet; Deny lets the agent go on without one.</p>
+			} else if !c.Complete {
+				<p class="text-muted-foreground">The full request is not stored here, so you can only deny it. To allow it, use iamhero runner approval on the paired machine.</p>
+			}
+			<div class="flex flex-wrap gap-3">
+				if c.Complete && c.Tool != model.QuestionTool {
+					@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit", Attrs: templ.Attributes{"id": "allow-" + c.Handle, "aria-describedby": "approval-" + c.Handle + "-what", "name": "decision", "value": model.Allow}}) {
+						Allow once
+					}
+				}
+				@components.Button(components.ButtonProps{Kind: components.KindDanger, Type: "submit", Attrs: templ.Attributes{"id": "deny-" + c.Handle, "aria-describedby": "approval-" + c.Handle + "-what", "name": "decision", "value": model.Deny}}) {
+					Deny
+				}
+			</div>
+		}
+	</form>
+}
+
+templ approvalField(f inputField) {
+	<div class="min-w-0">
+		<span class="text-muted-foreground">{ f.Name }</span>
+		<pre class="whitespace-pre-wrap [overflow-wrap:anywhere] border-l-2 pl-2">{ f.Value }</pre>
+	</div>
+}
+
+templ approvalsHelp() {
+	@components.HelpSheet("help-approvals", "Approvals") {
+		<p>The agent stops before it uses a tool that needs a yes. A request left to you waits here for one answer, or in the session's own terminal.</p>
+		<ul class="grid gap-1">
+			<li><b>Allow once</b>: the agent runs exactly this call. The next one asks again.</li>
+			<li><b>Deny</b>: the call does not run. The agent is told so and goes on.</li>
+			<li><b>The agent stopped</b>: nobody waits for an answer any more, so there is nothing to allow. Retry starts the agent again, and it asks anew if it still needs the call.</li>
+			<li><b>The connection to the agent is lost</b>: the runner cannot reach the agent, which may still wait for your answer. Press Retry: if it does, you can answer the same request after it, and an answer you already gave is passed on. If the agent has stopped, it starts again and asks anew.</li>
+			<li><b>Two devices</b>: the first answer counts. The other one says it was already answered.</li>
+			<li><b>Runs an orchestrator started, and reviews</b> (of a commit, of a task text, an answer to a decision): a request nobody answers within 15 minutes is denied, and the agent goes on without it. The request says when. In any other session it waits for you. A run an orchestrator started uses iamhero's own tools to read, to report on its task and to ask you a question without asking; to delete, create tasks, write the project log or stop a release it asks. A project rule that denies one of them wins.</li>
+			<li><b>Project rules</b>: Settings → Runners → Run defaults can allow or deny routine calls, so they never reach you.</li>
+			<li><b>The judge</b>: another model answers first when the session has no sandbox around it (Open Claude, Resume, Take over, Codex) or works in a saved folder on your computer. It allows ordinary work in the working folder, denies what can harm the computer or the project, and leaves the rest to you with its reason. When it fails or takes too long, you decide. Its decisions are listed under Decisions. A computer can switch it off: <code>noJudge</code> in the runner's config file.</li>
+			<li><b>To overrule the judge</b>: a project rule comes before it, so write an allow rule for a call it denies, or a deny rule for one it allows. In Open Claude, Resume and Take over only your deny rules count; there you answer in the terminal, or run the command yourself with <b>!</b> in front.</li>
+			<li><b>Danger mode</b>: every tool call is allowed and nothing waits here; project rules, also the deny ones, are not used. The agent still works inside its sandbox. The first line under Decisions says who started it that way.</li>
+			<li><b>Decisions</b>: who answered, from which address and device, and when.</li>
+		</ul>
+		<p>Values that look like passwords or tokens are hidden in the request. An answer reaches the runner within a few seconds and does not stop the session.</p>
+	}
+}

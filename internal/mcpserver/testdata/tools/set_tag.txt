@@ -1,0 +1,10 @@
+set_tag
+
+Add a tag to a task. A key may hold several values: person:a and person:b both stay (to change a value, remove_tag the old one). Examples: {"task_key":"HERO-12","key":"home"}, {"task_key":"HERO-12","key":"client","value":"acme"}.
+
+input {"additionalProperties":false,"required":["task_key","key"],"type":"object"}
+input.key {"description":"tag key, e.g. home","type":"string"}
+input.task_key {"description":"task key such as HERO-12","type":"string"}
+input.value {"description":"optional value; remove_tag with a value removes only that value, without it every value of the key","type":"string"}
+
+output as add_link

@@ -1,0 +1,50 @@
+orchestrator_runs
+
+The runs of a project's own orchestrator since a time, newest first: start, end, state, the session it was a turn of, what woke it, cost in USD, models, tool calls by name with counts, errors. Default the last 24 hours. With run_id: that run and its tool calls in order. Example: {"project_key":"HERO","since":"2026-12-24T10:00:00Z"} or {"project_key":"HERO","run_id":"<id>"}.
+
+annotations {"idempotentHint":false,"readOnlyHint":true}
+
+input {"additionalProperties":false,"required":["project_key"],"type":"object"}
+input.before {"description":"the next, older page: next_before of the last answer, as it is, with the same since. A time (RFC3339 or YYYY-MM-DD) gives the runs that started before it","type":"string"}
+input.limit {"description":"1-100, default 20","type":"integer"}
+input.project_key {"description":"project key such as HERO","type":"string"}
+input.run_id {"description":"one run, with every tool call it made in order; the other filters do not count then","type":"string"}
+input.since {"description":"only runs that started at this time or later: RFC3339 or YYYY-MM-DD (midnight UTC); default the last 24 hours","type":"string"}
+input.skip_calls {"description":"with run_id: leave out this many calls from the start, to read on when the answer has more_calls","type":"integer"}
+
+output {"additionalProperties":true,"required":["runs"],"type":"object"}
+output.calls {"type":["null","array"]}
+output.calls[] {"additionalProperties":true,"required":["at","tool"],"type":"object"}
+output.calls[].at {"type":"string"}
+output.calls[].error {"type":"string"}
+output.calls[].input {"type":"string"}
+output.calls[].no_answer {"type":"boolean"}
+output.calls[].tool {"type":"string"}
+output.more_calls {"type":"integer"}
+output.next_before {"type":"string"}
+output.runs {"type":["null","array"]}
+output.runs[] {"additionalProperties":true,"required":["run_id","session","started_at","state","woke","models"],"type":"object"}
+output.runs[].cost_at_least {"type":"boolean"}
+output.runs[].cost_usd {"type":["null","number"]}
+output.runs[].ended_at {"type":"string"}
+output.runs[].errors {"type":["null","array"]}
+output.runs[].errors[] {"additionalProperties":true,"required":["error"],"type":"object"}
+output.runs[].errors[].error {"type":"string"}
+output.runs[].errors[].tool {"type":"string"}
+output.runs[].incomplete {"type":"boolean"}
+output.runs[].models {"type":["null","array"]}
+output.runs[].models[] {"type":"string"}
+output.runs[].no_log {"type":"boolean"}
+output.runs[].reading {"type":"boolean"}
+output.runs[].replaced {"type":"string"}
+output.runs[].run_id {"type":"string"}
+output.runs[].session {"type":"string"}
+output.runs[].started_at {"type":"string"}
+output.runs[].state {"type":"string"}
+output.runs[].tools {"type":["null","array"]}
+output.runs[].tools[] {"additionalProperties":true,"required":["tool","count"],"type":"object"}
+output.runs[].tools[].count {"type":"integer"}
+output.runs[].tools[].errors {"type":"integer"}
+output.runs[].tools[].tool {"type":"string"}
+output.runs[].woke {"type":["null","array"]}
+output.runs[].woke[] {"type":"string"}

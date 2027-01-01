@@ -1,0 +1,29 @@
+list_sessions
+
+List the Claude Code, Codex and Pi sessions with the iamhero hook that were active in the last 7 days, newest first: id, name, state (active/paused/idle), machine, folder, branch, held task. Ended sessions are left out unless include_ended. A hosted orchestrator of yours is listed with orchestrator true. Narrow with project_key (sessions that work in that project), machine (part of the machine name) and query (part of the name, folder, branch, task key or id). Use it to find the session to message with send_session_message. Example: {"project_key":"HERO","machine":"laptop"}.
+
+annotations {"idempotentHint":false,"readOnlyHint":true}
+
+input {"additionalProperties":false,"type":"object"}
+input.include_ended {"description":"also list sessions that ended (SessionEnd); off by default since they cannot answer","type":"boolean"}
+input.machine {"description":"part of the machine name, e.g. laptop or desk-mac","type":"string"}
+input.project_key {"description":"only sessions that work in this project, by folder or repo, e.g. HERO","type":"string"}
+input.query {"description":"part of the session's name, folder, branch, held task key or id","type":"string"}
+
+output {"additionalProperties":true,"required":["sessions"],"type":"object"}
+output.sessions {"type":["null","array"]}
+output.sessions[] {"additionalProperties":true,"required":["session_id","state","last_at"],"type":"object"}
+output.sessions[].branch {"type":"string"}
+output.sessions[].cwd {"type":"string"}
+output.sessions[].ended {"type":"boolean"}
+output.sessions[].ended_at {"type":"string"}
+output.sessions[].last_at {"type":"string"}
+output.sessions[].machine {"type":"string"}
+output.sessions[].name {"description":"what the session works on: the owner's title, else the name Claude Code gave it","type":"string"}
+output.sessions[].orchestrator {"description":"the hosted orchestrator of the project; a message to it wakes it","type":"boolean"}
+output.sessions[].plugin_version {"type":"string"}
+output.sessions[].projects {"description":"the projects the session works in, by its folder or repo; missing = none","type":["null","array"]}
+output.sessions[].projects[] {"type":"string"}
+output.sessions[].session_id {"type":"string"}
+output.sessions[].state {"description":"active, paused or idle","type":"string"}
+output.sessions[].task_key {"description":"the task the session holds a claim on","type":"string"}

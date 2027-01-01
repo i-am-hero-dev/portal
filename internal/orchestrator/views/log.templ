@@ -1,0 +1,253 @@
+package views
+
+import (
+	"net/url"
+	"strconv"
+	"strings"
+
+	"iamhero.dev/internal/orchestrator"
+	"iamhero.dev/internal/orchestrator/model"
+)
+
+// changeLog says who changed the settings: the newest change in sight, the
+// others behind it. It stays when the orchestrator is switched off.
+templ changeLog(v *CardView) {
+	{{ all := v.changes() }}
+	if len(all) == 1 {
+		<p id="orchestrator-changes" class="px-3 py-1 min-w-0 [overflow-wrap:anywhere]">
+			settings:{ " " }
+			@change(&all[0])
+		</p>
+	} else if len(all) > 1 {
+		<details id="orchestrator-changes" data-keep-open>
+			<summary id="orchestrator-changes-btn" class="cursor-pointer px-3 py-1 min-h-11 md:min-h-6 content-center min-w-0 [overflow-wrap:anywhere]">
+				settings:{ " " }
+				@change(&all[0])
+				<span class="text-muted-foreground tabular-nums">{ " " }· { strconv.Itoa(len(all) - 1) } earlier</span>
+			</summary>
+			<ul class="t-list" aria-label="Earlier changes of the settings">
+				for i := range all[1:] {
+					<li class="px-3 py-1 border-b border-border min-w-0 [overflow-wrap:anywhere]">
+						@change(&all[i+1])
+					</li>
+				}
+			</ul>
+		</details>
+	}
+}
+
+templ change(c *model.Change) {
+	<span class="tabular-nums whitespace-nowrap">{ clock(c.At) }</span>
+	{ strings.Join(c.What, "; ") }
+	<span class="text-muted-foreground">by { changedBy(c) }</span>
+}
+
+// runLog lists the orchestrator's own runs with what each one did. It stays
+// when the orchestrator is switched off, and is not there before the first run.
+templ runLog(v *CardView) {
+	if len(v.Log) > 0 || !v.Before.IsZero() {
+		if v.Settings.On {
+			@logList(v)
+		} else {
+			<details id="orchestrator-log" data-keep-open>
+				<summary id="orchestrator-log-btn" class="cursor-pointer px-3 py-1 min-h-11 md:min-h-6 content-center">What its runs did</summary>
+				@logList(v)
+			</details>
+		}
+	}
+}
+
+templ logList(v *CardView) {
+	<div class="flex flex-wrap items-center gap-x-3 px-3 pt-2">
+		<h3 id="orchestrator-runs-h" tabindex="-1" class="t-label">runs</h3>
+		<div class="ml-auto flex items-center gap-4">
+			if !v.Before.IsZero() {
+				<a id="orchestrator-runs-newest" href={ templ.SafeURL("/projects/" + v.ProjectID) } hx-get={ v.url() } hx-target="#project-orchestrator" hx-swap="outerHTML" hx-boost="false" data-focus-after="orchestrator-runs-h" data-scroll-after class="t-chip t-s-out hover:text-foreground">NEWEST</a>
+			}
+			if v.Older {
+				<a id="orchestrator-runs-older" href={ templ.SafeURL("/projects/" + v.ProjectID) } hx-get={ v.olderURL() } hx-target="#project-orchestrator" hx-swap="outerHTML" hx-boost="false" data-focus-after="orchestrator-runs-h" data-scroll-after class="t-chip t-s-out hover:text-foreground">OLDER</a>
+			}
+		</div>
+	</div>
+	if len(v.Log) == 0 {
+		<p class="t-empty">no older runs</p>
+	}
+	<ol class="t-list" aria-labelledby="orchestrator-runs-h">
+		{{ all := groups(v.Log) }}
+		for i, g := range all {
+			if len(g) == 1 {
+				@loggedRun(v, g[0])
+			} else {
+				<li class="border-b border-border min-w-0">
+					<details id={ "orchestrator-quiet-" + foldID(all, i) } data-keep-open>
+						<summary id={ "orchestrator-quiet-btn-" + foldID(all, i) } class="cursor-pointer px-3 py-1 min-h-11 md:min-h-6 content-center text-muted-foreground tabular-nums">{ g.text() }</summary>
+						<ol class="t-list">
+							for _, r := range g {
+								@loggedRun(v, r)
+							}
+						</ol>
+					</details>
+				</li>
+			}
+		}
+	</ol>
+}
+
+templ loggedRun(v *CardView, r *orchestrator.LoggedRun) {
+	<li class="px-3 py-1 border-b border-border min-w-0">
+		<div class="flex flex-wrap items-center gap-x-2 min-w-0">
+			if r.Mine {
+				<a id={ "orchestrator-run-" + r.RunID.Hex() } href={ templ.SafeURL("/runner-sessions/" + r.Host().Hex()) } hx-boost="false" class="underline tabular-nums whitespace-nowrap inline-flex items-center min-h-11 md:min-h-6">{ clock(r.At) }</a>
+			} else {
+				<span class="tabular-nums whitespace-nowrap">{ clock(r.At) }</span>
+			}
+			<span class="text-muted-foreground tabular-nums min-w-0 [overflow-wrap:anywhere]">{ v.about(r) }</span>
+			if quiet(r) {
+				<span aria-hidden="true" class="hidden md:inline text-muted-foreground">·</span>
+				@wokenBy(r)
+				<span aria-hidden="true" class="hidden md:inline text-muted-foreground">·</span>
+				<span class="text-muted-foreground">changed nothing</span>
+			}
+			if r.Failed != "" {
+				<span class="t-chip t-s-red">FAILED</span>
+			}
+			if r.Log != nil && r.Log.Partial {
+				<span class="t-chip t-s-amber">INCOMPLETE</span>
+			}
+		</div>
+		if r.Failed != "" {
+			<p class="text-destructive min-w-0 [overflow-wrap:anywhere]">{ r.Failed }</p>
+		}
+		if r.Log == nil {
+			<p class="text-muted-foreground">no record: this run is from before the log</p>
+		} else if !quiet(r) {
+			@wokenBy(r)
+			@runSteps(r)
+		}
+		if r.Log != nil && len(r.Log.Missed) > 0 {
+			@missed(r)
+		}
+	</li>
+}
+
+// missedShown is how many tasks stand in the row without a fold.
+const missedShown = 6
+
+// missed names the tasks that woke the run and that it said and did nothing about.
+templ missed(r *orchestrator.LoggedRun) {
+	if len(r.Log.Missed) > missedShown {
+		<details id={ "orchestrator-missed-" + r.RunID.Hex() } data-keep-open>
+			<summary id={ "orchestrator-missed-btn-" + r.RunID.Hex() } class="cursor-pointer min-h-11 md:min-h-6 content-center text-[var(--t-orange-text)]">
+				woke this run; nothing was done and no reason was written: { strconv.Itoa(len(r.Log.Missed)) } tasks
+			</summary>
+			<p class="text-[var(--t-orange-text)] min-w-0 [overflow-wrap:anywhere]">
+				@missedTasks(r)
+			</p>
+		</details>
+	} else {
+		<p class="text-[var(--t-orange-text)] min-w-0 [overflow-wrap:anywhere]">
+			woke this run; nothing was done and no reason was written:{ " " }
+			@missedTasks(r)
+		</p>
+	}
+}
+
+templ missedTasks(r *orchestrator.LoggedRun) {
+	for i, key := range r.Log.Missed {
+		@taskLink("orchestrator-missed-"+r.RunID.Hex()+"-"+strconv.Itoa(i), key)
+	}
+}
+
+// wokenBy names the events, each kind once with its tasks.
+templ wokenBy(r *orchestrator.LoggedRun) {
+	if len(r.Log.Woke) > 0 {
+		<p class="text-muted-foreground min-w-0 [overflow-wrap:anywhere]">
+			woken by:
+			@wokenCauses(r.Log, "orchestrator-woke-"+r.RunID.Hex())
+		</p>
+	}
+}
+
+// wokenCauses begins the ids of its links with id.
+templ wokenCauses(l *model.Log, id string) {
+	for i, c := range l.Causes() {
+		if i > 0 {
+			<span aria-hidden="true">{ "· " }</span>
+		}
+		{ c.What + " " }
+		for j, key := range c.Keys {
+			@taskLink(id+"-"+strconv.Itoa(i)+"-"+strconv.Itoa(j), key)
+		}
+	}
+	if n := l.ReasonCount - len(l.Woke); n > 0 {
+		{ "· " + strconv.Itoa(n) + " more" }
+	}
+}
+
+// RunWokenBy is the same on the page of the run itself.
+templ RunWokenBy(l *model.Log) {
+	if l == nil || len(l.Woke) == 0 {
+		<span class="text-muted-foreground">not recorded for this run</span>
+	} else {
+		<p id="runner-session-woken">
+			@wokenCauses(l, "runner-session-woke")
+		</p>
+	}
+}
+
+templ runSteps(r *orchestrator.LoggedRun) {
+	if len(r.Log.Steps) > 0 {
+		<ul>
+			for i := range r.Log.Steps {
+				@step("orchestrator-step-"+r.RunID.Hex()+"-"+strconv.Itoa(i), &r.Log.Steps[i])
+			}
+		</ul>
+	}
+	if n := moreSteps(r.Log); n > 0 {
+		<p class="text-muted-foreground">{ strconv.Itoa(n) } more steps are not shown</p>
+	}
+	if r.Log.Partial {
+		<p class="text-[var(--t-orange-text)]">
+			if r.Log.StepCount > 0 {
+				this list is not complete: the run may have done more
+			} else {
+				what it did could not be read: it may have changed tasks or commits
+			}
+		</p>
+	}
+	if r.Log.Open && !r.Live {
+		<p class="text-muted-foreground">
+			if r.Log.StepCount > 0 {
+				still being read: more steps may appear
+			} else {
+				what it did is still being read
+			}
+		</p>
+	}
+	if r.Log.ChangedNothing() && !r.Live {
+		<p class="text-muted-foreground">changed no task and no commit</p>
+	}
+}
+
+templ step(id string, s *model.Step) {
+	{{ l := stepLine(s) }}
+	<li class="min-w-0 [overflow-wrap:anywhere]">
+		if s.Error != "" {
+			<span class="text-destructive">refused:</span>
+		}
+		{ l.what }
+		if l.key != "" {
+			@taskLink(id, l.key)
+		}
+		{ l.rest }
+		if s.Error != "" {
+			<span class="text-destructive">{ s.Error }</span>
+		} else if l.note != "" {
+			<span class="text-muted-foreground">{ l.note }</span>
+		}
+	</li>
+}
+
+templ taskLink(id, key string) {
+	<a id={ id } href={ templ.SafeURL("/t/" + url.PathEscape(key)) } hx-boost="false" class="underline whitespace-nowrap inline-flex items-center min-h-11 md:min-h-6 mr-2">{ key }</a>
+}

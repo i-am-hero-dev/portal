@@ -1,0 +1,13 @@
+set_release_checks
+
+Set which checks must have succeeded before a commit of the default branch may ship, and with from where: main or pull_request. Only a browser session or a token with releases:write may. Example: {"project_key":"HERO","checks":["tests"]}.
+
+input {"additionalProperties":false,"required":["project_key","checks"],"type":"object"}
+input.checks {"description":"check run names that must have succeeded at a commit of the default branch, e.g. [\"tests\"]; replaces the list","type":["null","array"]}
+input.checks[] {"type":"string"}
+input.from {"description":"where they must have succeeded: main (at the commit itself) or pull_request (at the last commit of the merged pull request that made it; a commit pushed straight to the branch still needs its own); omit to keep","type":"string"}
+input.project_key {"description":"project key such as HERO","type":"string"}
+
+output {"additionalProperties":true,"required":["checks"],"type":"object"}
+output.checks {"type":["null","array"]}
+output.checks[] {"type":"string"}

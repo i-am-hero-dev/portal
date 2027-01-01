@@ -1,0 +1,237 @@
+package views
+
+import (
+	"fmt"
+	"net/url"
+	"time"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/runner/model"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// id keeps the keyboard focus on the link when its live block is redrawn.
+templ sessionLink(r *model.Run, id string) {
+	if r.LeaseEpoch > 0 || r.KeeperSession {
+		<a id={ id } class="t-chip t-s-out" href={ "/runner-sessions/" + r.ID.Hex() } hx-boost="false" aria-label={ "Open session for " + r.TaskKey }>Session</a>
+	}
+}
+
+templ SessionPage(d SessionData) {
+	@layouts.Dashboard("Runner session · " + d.Run.TaskKey) {
+		@SessionPanel(d)
+	}
+}
+
+templ SessionPanel(d SessionData) {
+	<div class="max-w-5xl min-w-0">
+		<section class="t-panel" aria-labelledby="session-heading">
+			<div class="t-h flex-wrap py-1">
+				<h1 id="session-heading">Runner session</h1>
+				@components.FreshDot("runner-session", "#runner-session")
+				@sessionState(d, false)
+				@dangerChip(d.Run)
+			</div>
+			<div class="t-kv">
+				<span class="t-kv-l">Task</span>
+				<div class="flex-wrap gap-x-2 [overflow-wrap:anywhere]">
+					<a id="runner-session-task" href={ "/t/" + url.PathEscape(d.Run.TaskKey) } hx-boost="false" class="inline-flex items-center min-h-11 md:min-h-0 font-bold underline">{ d.Run.TaskKey }</a>
+					<span class="min-w-0">{ d.Run.Title }</span>
+				</div>
+				if d.WokenBy != nil {
+					<span class="t-kv-l">Woken by</span>
+					<div class="min-w-0 py-1 [overflow-wrap:anywhere]">
+						@d.WokenBy
+					</div>
+				}
+			</div>
+			@sessionAnswer(d.Answer, false)
+			<div class="t-kv">
+				<span class="t-kv-l">Cost</span>
+				@sessionCostValue(d, false)
+				if d.Run.RunnerName != "" {
+					<span class="t-kv-l">Runner</span>
+					<span class="min-w-0 [overflow-wrap:anywhere]">{ d.Run.RunnerName }</span>
+				}
+				if d.Run.InFolder() {
+					<span class="t-kv-l">Folder</span>
+					<code class="min-w-0 break-all">{ d.Run.Start.Folder }</code>
+				}
+				<span class="t-kv-l">Session</span>
+				<div class="flex-wrap gap-x-2">
+					if d.Run.SessionID != "" {
+						<code class="min-w-0 break-all">{ d.Run.SessionID }</code>
+					} else {
+						<code class="min-w-0 break-all">{ d.Run.ID.Hex() }</code>
+					}
+					if d.Caps.Keep {
+						<span class="t-chip t-c-teal">keeper</span>
+					}
+				</div>
+			</div>
+			@SessionTakeOver(d.TakeOver, false)
+		</section>
+		<p id="session-answer-say" class="sr-only" role="status"></p>
+		<p id="session-takeover-say" class="sr-only" role="status"></p>
+		@SessionApprovals(d.Approvals, false)
+		<p id="session-approvals-say" class="sr-only" role="status"></p>
+		@SessionGoal(d.Run, false)
+		<p id="session-goal-say" class="sr-only" role="status"></p>
+		@SessionMessages(d.Messages, false)
+		<p id="session-say" class="sr-only" role="status"></p>
+		@sessionEvents(d)
+		@approvalsHelp()
+		@messagesHelp()
+		@goalHelp()
+	</div>
+}
+
+templ SessionUpdate(d SessionData) {
+	@sessionState(d, true)
+	@sessionCostValue(d, true)
+	if !d.SameAnswer {
+		@sessionAnswer(d.Answer, true)
+		<p id="session-answer-say" hx-swap-oob="innerHTML">
+			if d.Answer != nil {
+				The final answer is on top of the page.
+			}
+		</p>
+	}
+	if !d.SameTakeOver {
+		@SessionTakeOver(d.TakeOver, true)
+		<p id="session-takeover-say" hx-swap-oob="innerHTML">{ d.TakeOver.said() }</p>
+	}
+	if !d.SameGoal {
+		@SessionGoal(d.Run, true)
+		<p id="session-goal-say" hx-swap-oob="innerHTML">{ goalSay(d.Run) }</p>
+	}
+	if !d.SameApprovals {
+		@SessionApprovals(d.Approvals, true)
+		<p id="session-approvals-say" hx-swap-oob="innerHTML">{ d.Approvals.said() }</p>
+	}
+	if d.MessagesChange.Whole {
+		@SessionMessages(d.Messages, true)
+		@sessionSay(d.Messages)
+	} else if d.MessagesChange.Parts {
+		@SessionMessageParts(d.Messages)
+	}
+	@sessionEvents(d)
+}
+
+templ sessionState(d SessionData, oob bool) {
+	<span
+		id="runner-session-state"
+		class="inline-flex flex-wrap items-center gap-2 min-w-0"
+		if oob {
+			hx-swap-oob="outerHTML"
+		}
+	>
+		if d.Offline {
+			<span class="t-chip t-s-amber">runner offline</span>
+			if !d.LastSeen.IsZero() {
+				<time class="text-muted-foreground" datetime={ d.LastSeen.Format(time.RFC3339) }>{ d.LastSeen.Format("last seen 02 Jan 15:04 UTC") }</time>
+			}
+			if d.Run.StopStuck() {
+				@runState(d.Run)
+			} else if d.Run.State != model.RunOffline || d.Run.RecoveryLabel() != "" {
+				<span class="text-muted-foreground min-w-0 whitespace-normal">
+					if !d.LastSeen.IsZero() {
+						<span aria-hidden="true">· </span>
+					}
+					{ "last known: "+runStateLabel(d.Run) }
+				</span>
+			}
+		} else if label := d.Run.RecoveryLabel(); label != "" && !d.Run.CancelRequested {
+			// The reason stands in the messages panel, next to Retry.
+			<span class={ "t-chip", templ.KV(chipAmber, d.Run.State != model.RunFailed), templ.KV(chipRed, d.Run.State == model.RunFailed) }>{ label }</span>
+		} else {
+			@runState(d.Run)
+		}
+	</span>
+}
+
+templ sessionCostValue(d SessionData, oob bool) {
+	<span
+		id="runner-session-cost"
+		if oob {
+			hx-swap-oob="outerHTML"
+		}
+	>
+		if d.Cost == "Not reported" {
+			<span class="text-muted-foreground">{ d.Cost }</span>
+		} else {
+			<strong class="tabular-nums">{ d.Cost }</strong>
+		}
+	</span>
+}
+
+templ sessionGap(message string) {
+	<div role="status" class="flex flex-wrap items-center gap-2 px-2.5 py-1" data-session-gap="true">
+		<span class="t-chip t-s-amber">History gap</span>
+		<span>{ message }</span>
+	</div>
+}
+
+templ sessionEvents(d SessionData) {
+	<section
+		class="t-panel mt-3"
+		aria-labelledby="session-events"
+		id="runner-session"
+		data-keep-place
+		hx-get={ "/runner-sessions/" + d.Run.ID.Hex() }
+		data-version={ SessionListVersion }
+		data-cursor={ fmt.Sprint(d.Cursor) }
+		hx-vals={ fmt.Sprintf(`{"v":"%s","after":"%d","from":"%d","cards":"%s","sent":"%s","goal":"%s","answer":"%s"}`, SessionListVersion, d.Cursor, d.oldest(), d.Approvals.Version(), d.Messages.Version(), GoalVersion(d.Run), d.AnswerVersion()) }
+		hx-include="#session-takeover-take"
+		hx-trigger={ d.triggers() }
+		hx-swap="outerHTML"
+	>
+		<div class="t-h flex-wrap py-1">
+			<h2 id="session-events">Stored events</h2>
+			if len(d.Events) == 0 {
+				<span class="text-muted-foreground">· none stored</span>
+			} else {
+				<span class="text-muted-foreground">{ fmt.Sprintf("last %d · newest first · UTC",len(d.Events)) }</span>
+			}
+		</div>
+		if d.More {
+			<div role="status" class="flex items-center gap-2 px-2.5 py-1 text-muted-foreground">
+				<span class="t-ld t-ld-sm" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+				Catching up…
+			</div>
+		}
+		if len(d.Events) > 0 {
+			<ol class="t-ev-list">
+				for _, e := range d.Events {
+					if d.onPage(&e) {
+						<li id={ e.ID } hx-preserve="true"></li>
+					} else {
+						<li id={ e.ID } class="t-ev" data-seq={ fmt.Sprint(e.Seq) }>
+							if e.At.IsZero() {
+								<span class="t-ev-ts">—</span>
+							} else {
+								<time class="t-ev-ts tabular-nums" datetime={ e.At.Format(time.RFC3339) } title={ e.At.Format("2006-01-02 15:04:05 UTC") }>{ e.At.Format("15:04:05") }</time>
+							}
+							<div class="min-w-0 [overflow-wrap:anywhere]">
+								<b class={ templ.KV("text-[var(--t-cyan-text)]", e.Agent) }>{ e.Label }</b>
+								if e.Tool != "" {
+									<strong>{ " · "+e.Tool }</strong>
+								}
+								if e.Failed {
+									<span class="t-chip t-s-red">error</span>
+								}
+								@sessionText(&e)
+							</div>
+						</li>
+					}
+					for _,hole:=range d.Missing[e.Seq] {
+						<li>@sessionGap(d.missingText(hole))</li>
+					}
+				}
+			</ol>
+		}
+		if d.History!="" {
+			@sessionGap(d.History)
+		}
+	</section>
+}

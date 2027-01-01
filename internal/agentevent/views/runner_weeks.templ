@@ -1,0 +1,58 @@
+package views
+
+import (
+	"time"
+
+	"iamhero.dev/internal/runner/model"
+)
+
+// runnerWeeks counts the sessions a runner hosts, by week. The numbers are
+// stored by a background job; the page only reads them.
+templ runnerWeeks(v AllSessionsView) {
+	<section id="runner-weeks" class="t-panel" aria-labelledby="runner-weeks-h">
+		<div class="t-h">
+			<h2 id="runner-weeks-h">Started by your runner, by week</h2>
+		</div>
+		<div class="overflow-x-auto">
+			<table class="t-table tabular-nums" aria-labelledby="runner-weeks-h">
+				<thead>
+					<tr>
+						<th scope="col">Week</th>
+						<th scope="col" class="text-right">Sessions</th>
+						<th scope="col" class="text-right">Failed</th>
+						<th scope="col" class="text-right">Retried</th>
+						<th scope="col" class="text-right">Stalled</th>
+					</tr>
+				</thead>
+				<tbody>
+					for _, w := range v.Weeks {
+						<tr data-week={ w.Week.UTC().Format("2006-01-02") }>
+							<td>
+								if w.Week.Equal(model.WeekStart(v.Now)) {
+									<span class="whitespace-nowrap">this week,</span> <span class="whitespace-nowrap">from { weekDay(w.Week, 0) }</span>
+								} else {
+									<span class="whitespace-nowrap">{ weekDay(w.Week, 0) } –</span> <span class="whitespace-nowrap">{ weekDay(w.Week, 6) }</span>
+								}
+							</td>
+							<td class="text-right">{ itoa(w.Sessions) }</td>
+							@weekCell(w.Failed)
+							@weekCell(w.Retried)
+							@weekCell(w.Stalled)
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+	</section>
+	<p class="t-note"><b>Note</b> Only Claude and Codex sessions that your runner started for a task; sessions you opened yourself are not counted. Weeks run Monday to Sunday (UTC), and a session counts in the week it was created. Failed: ended with an error, not stopped by you. Retried: lost its agent and went on after a Retry. Stalled: raised at least one "probably stuck" alert. One session can count in several columns. Numbers can be up to 5 minutes old.</p>
+}
+
+// weekCell shows zero dim, so a number that matters stands out.
+templ weekCell(n int) {
+	<td class={ "text-right", templ.KV("text-muted-foreground", n == 0), templ.KV("font-bold", n > 0) }>{ itoa(n) }</td>
+}
+
+// weekDay is a day of the week that starts at week, "15 Dec".
+func weekDay(week time.Time, day int) string {
+	return week.UTC().AddDate(0, 0, day).Format("2 Jan")
+}

@@ -1,0 +1,82 @@
+package views
+
+import (
+	"net/url"
+	"strconv"
+
+	"iamhero.dev/internal/shared/views/components"
+	"iamhero.dev/internal/spend/model"
+)
+
+// EstimateRow is the "estimate" row of an open task: what the done tasks of its
+// tier cost. The root stays, hidden, when there is no tier to compare with, so
+// the row appears once the task has one.
+templ EstimateRow(v *EstimateView) {
+	<div id="task-estimate" class="t-src" hx-get={ v.URL() } hx-trigger={ v.triggers() } data-skip-while="task-panel-tier task-changed tier-changed|busy|#task-estimate" hx-swap="outerHTML" hidden?={ len(v.Estimates) == 0 }>
+		<span class="t-src-l self-start leading-[24px]">estimate</span>
+		<span class="flex flex-1 min-w-0 items-center lg:items-start gap-x-2">
+			<span class="grid min-w-0 gap-y-1">
+				for i := range v.Estimates {
+					@estimateLine(&v.Estimates[i])
+				}
+			</span>
+			@components.HelpButton(v.helpID(), "the estimate")
+		</span>
+		if len(v.Estimates) > 0 {
+			@estimateHelp(v)
+		}
+	</div>
+}
+
+templ estimateLine(e *model.Estimate) {
+	<span class="flex flex-wrap items-center gap-x-2 leading-[24px] tabular-nums">
+		if e.Enough() {
+			<b title="The median: half of these tasks cost less, half cost more">{ Money(e.MedianUSD) }</b>
+			<span class="text-muted-foreground">{ estimateRange(e) }</span>
+			<span class="text-muted-foreground [overflow-wrap:anywhere]">· { estimateFrom(e) } of tier { e.Tier }</span>
+		} else {
+			<span>not enough data</span>
+			<span class="text-muted-foreground [overflow-wrap:anywhere]">· tier { e.Tier }: { tooFew(e) }</span>
+		}
+		if e.LeftOut > 0 {
+			<span class="text-muted-foreground">· { leftOut(e) }</span>
+		}
+	</span>
+}
+
+templ estimateHelp(v *EstimateView) {
+	@components.HelpSheet(v.helpID(), "Cost estimate") {
+		<p><b>What it is.</b> What the done tasks of the same tier in this project cost, by the spend row on each task's page. The first number is the median: half of them cost less, half cost more. The range next to it holds the middle half of them. No model guesses anything here.</p>
+		<p><b>What it is not.</b> Not a promise and not a budget: nothing stops when a task costs more.</p>
+		for i := range v.Estimates {
+			@estimateTasks(v, &v.Estimates[i])
+		}
+		<p><b>Which tasks count</b>: done ones, by the tier they had when they were closed. A task closed with several tiers counts in each of them. A subtask is a task of its own.</p>
+		<p><b>left out</b>: tasks whose spend is not known: some work has no price, or an agent claimed the task or made its commits and no spend was recorded. A task that no agent touched counts as $0.</p>
+		<p>An estimate needs { strconv.Itoa(model.EstimateMin) } tasks with a known spend. It is counted again every 10 minutes{ counted(v) }.</p>
+	}
+}
+
+templ estimateTasks(v *EstimateView, e *model.Estimate) {
+	if len(e.Tasks) > 0 {
+		<details open?={ len(v.Estimates) == 1 && len(e.Tasks) <= 10 }>
+			<summary class="t-week-more">tier { e.Tier }: { estimateFrom(e) }</summary>
+			<ul>
+				for i := range e.Tasks {
+					<li class="flex flex-wrap items-baseline gap-x-2 py-1">
+						<a href={ templ.SafeURL("/t/" + url.PathEscape(e.Tasks[i].Key)) } class="t-key-link underline underline-offset-2" hx-boost="false">{ e.Tasks[i].Key }</a>
+						<span class="min-w-0 flex-1 basis-40 [overflow-wrap:anywhere]">{ e.Tasks[i].Title }</span>
+						<span class="whitespace-nowrap text-muted-foreground">{ day(e.Tasks[i].DoneAt) }</span>
+						<b class="whitespace-nowrap tabular-nums">{ Money(e.Tasks[i].USD) }</b>
+					</li>
+				}
+			</ul>
+			if older(e) > 0 {
+				<p class="text-muted-foreground">and { strconv.Itoa(older(e)) } finished before these</p>
+			}
+			if v.otherRules(e) > 0 {
+				<p class="text-muted-foreground">{ strconv.Itoa(v.otherRules(e)) } of the tasks listed here { hasHave(v.otherRules(e)) } a tier from another version of the tier rules, so the name could have meant something else.</p>
+			}
+		</details>
+	}
+}

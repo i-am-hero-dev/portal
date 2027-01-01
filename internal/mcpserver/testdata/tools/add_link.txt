@@ -1,0 +1,812 @@
+add_link
+
+Add one link to a task, keeping the others (same url = update its title/kind/note). Example: {"task_key":"HERO-12","kind":"pr","title":"Fix redirect","url":"https://github.com/acme/app/pull/42"}. Max 20 links per task. A file of a connected GitHub repo, such as a diagram: {"task_key":"HERO-12","kind":"file","url":"https://github.com/acme/app/blob/<commit sha>/docs/flow.svg"}; the picture or markdown then shows on the task page, so do not upload it again. A branch in that url is refused. A file in one of your vaults (vault_list) is linked as vault:<vault>/<path>: the path from the vault's root folder, with its extension (.md too), names case-sensitive. Example: the note projects/x.md in vault Notes → vault:Notes/projects/x.md; obsidian://open?vault=Notes&file=projects%2Fx → vault:Notes/projects/x.md. It then opens anywhere (web button, vault_link for agents). Use obsidian:// only for files no vault serves (e.g. a secret folder).
+
+input {"additionalProperties":false,"required":["task_key"],"type":"object"}
+input.download_url {"description":"output only, kind file: plain HTTP link to the bytes, valid 10 minutes","type":"string"}
+input.kind {"description":"transcript, note, repo, pr, doc, slack, jira, file (a file of a connected GitHub repo at a commit), checks (this task checks another one) or other (default)","type":"string"}
+input.note {"description":"why to open it, max 500 characters","type":"string"}
+input.path {"description":"kind file: path from the root of the repo","type":"string"}
+input.problem {"description":"output only, kind file: why the file could not be read","type":"string"}
+input.repo {"description":"kind file: owner/name; may be given with sha and path instead of url","type":"string"}
+input.scenarios {"description":"kind checks: the ids of the @manual scenarios of the checked task that this one answers, such as S2. Only these no longer keep the checked task open","type":["null","array"]}
+input.scenarios[] {"type":"string"}
+input.sha {"description":"kind file: the commit SHA, never a branch","type":"string"}
+input.state {"description":"output only, kind file: reading, ready or failed","type":"string"}
+input.task_key {"description":"task key such as HERO-12","type":"string"}
+input.title {"description":"short label, max 200 characters","type":"string"}
+input.url {"description":"required, except for kind file with repo, sha and path. https://, http://, vault:<vault>/<path> (a file of your vault, path from its root with extension) or obsidian:// URL, max 2000 characters; with kind checks the key of the checked task such as HERO-12","type":"string"}
+
+output {"additionalProperties":true,"required":["task"],"type":"object"}
+output.brief {"additionalProperties":true,"required":["left_out"],"type":["null","object"]}
+output.brief.decisions {"type":["null","array"]}
+output.brief.decisions[] {"additionalProperties":true,"required":["comments"],"type":"object"}
+output.brief.decisions[].comments {"type":["null","array"]}
+output.brief.decisions[].comments[] {"additionalProperties":true,"required":["id","type","by","by_type","at","body"],"type":"object"}
+output.brief.decisions[].comments[].at {"type":"string"}
+output.brief.decisions[].comments[].body {"type":"string"}
+output.brief.decisions[].comments[].by {"type":"string"}
+output.brief.decisions[].comments[].by_type {"type":"string"}
+output.brief.decisions[].comments[].covered_by {"type":["null","array"]}
+output.brief.decisions[].comments[].covered_by[] {"additionalProperties":true,"required":["task_key","what"],"type":"object"}
+output.brief.decisions[].comments[].covered_by[].evidence {"type":"string"}
+output.brief.decisions[].comments[].covered_by[].task_key {"type":"string"}
+output.brief.decisions[].comments[].covered_by[].what {"type":"string"}
+output.brief.decisions[].comments[].id {"type":"string"}
+output.brief.decisions[].comments[].merged_from {"type":"string"}
+output.brief.decisions[].comments[].pre_reads {"type":["null","array"]}
+output.brief.decisions[].comments[].pre_reads[] {"additionalProperties":true,"required":["model","findings","fixed"],"type":"object"}
+output.brief.decisions[].comments[].pre_reads[].classes {"type":["null","array"]}
+output.brief.decisions[].comments[].pre_reads[].classes[] {"type":"string"}
+output.brief.decisions[].comments[].pre_reads[].cost_usd {"type":["null","number"]}
+output.brief.decisions[].comments[].pre_reads[].findings {"additionalProperties":true,"required":["blocker","should","nit"],"type":"object"}
+output.brief.decisions[].comments[].pre_reads[].findings.blocker {"type":"integer"}
+output.brief.decisions[].comments[].pre_reads[].findings.nit {"type":"integer"}
+output.brief.decisions[].comments[].pre_reads[].findings.should {"type":"integer"}
+output.brief.decisions[].comments[].pre_reads[].fixed {"type":"integer"}
+output.brief.decisions[].comments[].pre_reads[].model {"type":"string"}
+output.brief.decisions[].comments[].review {"additionalProperties":true,"required":["comment_id","by","by_type","at","verdict","summary"],"type":["null","object"]}
+output.brief.decisions[].comments[].review.again_reason {"type":"string"}
+output.brief.decisions[].comments[].review.at {"type":"string"}
+output.brief.decisions[].comments[].review.by {"type":"string"}
+output.brief.decisions[].comments[].review.by_type {"type":"string"}
+output.brief.decisions[].comments[].review.checked {"type":["null","array"]}
+output.brief.decisions[].comments[].review.checked[] {"type":"string"}
+output.brief.decisions[].comments[].review.comment_id {"type":"string"}
+output.brief.decisions[].comments[].review.commit_only {"type":"boolean"}
+output.brief.decisions[].comments[].review.cost_partial {"type":"boolean"}
+output.brief.decisions[].comments[].review.cost_usd {"type":"number"}
+output.brief.decisions[].comments[].review.destinations {"type":["null","array"]}
+output.brief.decisions[].comments[].review.destinations[] {"additionalProperties":true,"required":["finding","task_key","kind"],"type":"object"}
+output.brief.decisions[].comments[].review.destinations[].again_after {"type":"string"}
+output.brief.decisions[].comments[].review.destinations[].finding {"description":"one-based index in follow_ups","type":"integer"}
+output.brief.decisions[].comments[].review.destinations[].kind {"type":"string"}
+output.brief.decisions[].comments[].review.destinations[].task_key {"type":"string"}
+output.brief.decisions[].comments[].review.follow_up_task {"type":"string"}
+output.brief.decisions[].comments[].review.follow_ups {"type":["null","array"]}
+output.brief.decisions[].comments[].review.follow_ups[] {"additionalProperties":true,"required":["severity","what"],"type":"object"}
+output.brief.decisions[].comments[].review.follow_ups[].covered_by {"type":"string"}
+output.brief.decisions[].comments[].review.follow_ups[].fix {"type":"string"}
+output.brief.decisions[].comments[].review.follow_ups[].harm {"type":"string"}
+output.brief.decisions[].comments[].review.follow_ups[].likelihood {"type":"string"}
+output.brief.decisions[].comments[].review.follow_ups[].new_case {"type":"boolean"}
+output.brief.decisions[].comments[].review.follow_ups[].no_test {"type":"string"}
+output.brief.decisions[].comments[].review.follow_ups[].reached {"type":"string"}
+output.brief.decisions[].comments[].review.follow_ups[].scenario {"type":"string"}
+output.brief.decisions[].comments[].review.follow_ups[].scenario_id {"type":"string"}
+output.brief.decisions[].comments[].review.follow_ups[].severity {"type":"string"}
+output.brief.decisions[].comments[].review.follow_ups[].unfixed {"type":"boolean"}
+output.brief.decisions[].comments[].review.follow_ups[].what {"type":"string"}
+output.brief.decisions[].comments[].review.follow_ups[].where {"type":"string"}
+output.brief.decisions[].comments[].review.not_checked {"type":["null","array"]}
+output.brief.decisions[].comments[].review.not_checked[] {"type":"string"}
+output.brief.decisions[].comments[].review.points {"type":["null","array"]}
+output.brief.decisions[].comments[].review.points[] {"additionalProperties":true,"required":["severity","what"],"type":"object"}
+output.brief.decisions[].comments[].review.points[].covered_by {"type":"string"}
+output.brief.decisions[].comments[].review.points[].fix {"type":"string"}
+output.brief.decisions[].comments[].review.points[].harm {"type":"string"}
+output.brief.decisions[].comments[].review.points[].likelihood {"type":"string"}
+output.brief.decisions[].comments[].review.points[].new_case {"type":"boolean"}
+output.brief.decisions[].comments[].review.points[].no_test {"type":"string"}
+output.brief.decisions[].comments[].review.points[].reached {"type":"string"}
+output.brief.decisions[].comments[].review.points[].scenario {"type":"string"}
+output.brief.decisions[].comments[].review.points[].scenario_id {"type":"string"}
+output.brief.decisions[].comments[].review.points[].severity {"type":"string"}
+output.brief.decisions[].comments[].review.points[].unfixed {"type":"boolean"}
+output.brief.decisions[].comments[].review.points[].what {"type":"string"}
+output.brief.decisions[].comments[].review.points[].where {"type":"string"}
+output.brief.decisions[].comments[].review.reviewer_unknown {"type":"boolean"}
+output.brief.decisions[].comments[].review.scenario_answers {"type":["null","array"]}
+output.brief.decisions[].comments[].review.scenario_answers[] {"additionalProperties":true,"required":["id","passed","evidence"],"type":"object"}
+output.brief.decisions[].comments[].review.scenario_answers[].evidence {"description":"what you read, where, and what it said, max 2000 characters; never just ok/done","type":"string"}
+output.brief.decisions[].comments[].review.scenario_answers[].id {"description":"the scenario id, S1, S2…","type":"string"}
+output.brief.decisions[].comments[].review.scenario_answers[].passed {"description":"true: what the scenario asks holds, you read it yourself","type":"boolean"}
+output.brief.decisions[].comments[].review.sha {"type":"string"}
+output.brief.decisions[].comments[].review.summary {"type":"string"}
+output.brief.decisions[].comments[].review.verdict {"type":"string"}
+output.brief.decisions[].comments[].review.waits_for {"additionalProperties":true,"required":["kind"],"type":["null","object"]}
+output.brief.decisions[].comments[].review.waits_for.kind {"type":"string"}
+output.brief.decisions[].comments[].review.waits_for.ref {"type":"string"}
+output.brief.decisions[].comments[].review.waits_for.text {"type":"string"}
+output.brief.decisions[].comments[].review.waits_for.until {"type":["null","string"]}
+output.brief.decisions[].comments[].type {"type":"string"}
+output.brief.decisions[].replaces {"type":["null","array"]}
+output.brief.decisions[].replaces[] {"type":"string"}
+output.brief.left_out {"additionalProperties":true,"type":"object"}
+output.brief.left_out.closed_questions {"type":["null","array"]}
+output.brief.left_out.closed_questions[] {"type":"string"}
+output.brief.left_out.cut {"type":["null","array"]}
+output.brief.left_out.cut[] {"type":"string"}
+output.brief.left_out.decisions {"type":"integer"}
+output.brief.left_out.reviews {"type":"integer"}
+output.brief.review {"additionalProperties":true,"required":["comment_id","by","at","verdict","summary"],"type":["null","object"]}
+output.brief.review.at {"type":"string"}
+output.brief.review.by {"type":"string"}
+output.brief.review.comment_id {"type":"string"}
+output.brief.review.handed_over_since {"type":"boolean"}
+output.brief.review.points {"type":["null","array"]}
+output.brief.review.points[] {"additionalProperties":true,"required":["severity","what"],"type":"object"}
+output.brief.review.points[].covered_by {"type":"string"}
+output.brief.review.points[].fix {"type":"string"}
+output.brief.review.points[].harm {"type":"string"}
+output.brief.review.points[].likelihood {"type":"string"}
+output.brief.review.points[].new_case {"type":"boolean"}
+output.brief.review.points[].no_test {"type":"string"}
+output.brief.review.points[].reached {"type":"string"}
+output.brief.review.points[].scenario {"type":"string"}
+output.brief.review.points[].scenario_id {"type":"string"}
+output.brief.review.points[].severity {"type":"string"}
+output.brief.review.points[].unfixed {"type":"boolean"}
+output.brief.review.points[].what {"type":"string"}
+output.brief.review.points[].where {"type":"string"}
+output.brief.review.sha {"type":"string"}
+output.brief.review.summary {"type":"string"}
+output.brief.review.verdict {"type":"string"}
+output.brief.spec_review {"additionalProperties":true,"required":["id","type","by","by_type","at","body"],"type":["null","object"]}
+output.brief.spec_review.at {"type":"string"}
+output.brief.spec_review.body {"type":"string"}
+output.brief.spec_review.by {"type":"string"}
+output.brief.spec_review.by_type {"type":"string"}
+output.brief.spec_review.covered_by {"type":["null","array"]}
+output.brief.spec_review.covered_by[] {"additionalProperties":true,"required":["task_key","what"],"type":"object"}
+output.brief.spec_review.covered_by[].evidence {"type":"string"}
+output.brief.spec_review.covered_by[].task_key {"type":"string"}
+output.brief.spec_review.covered_by[].what {"type":"string"}
+output.brief.spec_review.id {"type":"string"}
+output.brief.spec_review.merged_from {"type":"string"}
+output.brief.spec_review.pre_reads {"type":["null","array"]}
+output.brief.spec_review.pre_reads[] {"additionalProperties":true,"required":["model","findings","fixed"],"type":"object"}
+output.brief.spec_review.pre_reads[].classes {"type":["null","array"]}
+output.brief.spec_review.pre_reads[].classes[] {"type":"string"}
+output.brief.spec_review.pre_reads[].cost_usd {"type":["null","number"]}
+output.brief.spec_review.pre_reads[].findings {"additionalProperties":true,"required":["blocker","should","nit"],"type":"object"}
+output.brief.spec_review.pre_reads[].findings.blocker {"type":"integer"}
+output.brief.spec_review.pre_reads[].findings.nit {"type":"integer"}
+output.brief.spec_review.pre_reads[].findings.should {"type":"integer"}
+output.brief.spec_review.pre_reads[].fixed {"type":"integer"}
+output.brief.spec_review.pre_reads[].model {"type":"string"}
+output.brief.spec_review.review {"additionalProperties":true,"required":["comment_id","by","by_type","at","verdict","summary"],"type":["null","object"]}
+output.brief.spec_review.review.again_reason {"type":"string"}
+output.brief.spec_review.review.at {"type":"string"}
+output.brief.spec_review.review.by {"type":"string"}
+output.brief.spec_review.review.by_type {"type":"string"}
+output.brief.spec_review.review.checked {"type":["null","array"]}
+output.brief.spec_review.review.checked[] {"type":"string"}
+output.brief.spec_review.review.comment_id {"type":"string"}
+output.brief.spec_review.review.commit_only {"type":"boolean"}
+output.brief.spec_review.review.cost_partial {"type":"boolean"}
+output.brief.spec_review.review.cost_usd {"type":"number"}
+output.brief.spec_review.review.destinations {"type":["null","array"]}
+output.brief.spec_review.review.destinations[] {"additionalProperties":true,"required":["finding","task_key","kind"],"type":"object"}
+output.brief.spec_review.review.destinations[].again_after {"type":"string"}
+output.brief.spec_review.review.destinations[].finding {"description":"one-based index in follow_ups","type":"integer"}
+output.brief.spec_review.review.destinations[].kind {"type":"string"}
+output.brief.spec_review.review.destinations[].task_key {"type":"string"}
+output.brief.spec_review.review.follow_up_task {"type":"string"}
+output.brief.spec_review.review.follow_ups {"type":["null","array"]}
+output.brief.spec_review.review.follow_ups[] {"additionalProperties":true,"required":["severity","what"],"type":"object"}
+output.brief.spec_review.review.follow_ups[].covered_by {"type":"string"}
+output.brief.spec_review.review.follow_ups[].fix {"type":"string"}
+output.brief.spec_review.review.follow_ups[].harm {"type":"string"}
+output.brief.spec_review.review.follow_ups[].likelihood {"type":"string"}
+output.brief.spec_review.review.follow_ups[].new_case {"type":"boolean"}
+output.brief.spec_review.review.follow_ups[].no_test {"type":"string"}
+output.brief.spec_review.review.follow_ups[].reached {"type":"string"}
+output.brief.spec_review.review.follow_ups[].scenario {"type":"string"}
+output.brief.spec_review.review.follow_ups[].scenario_id {"type":"string"}
+output.brief.spec_review.review.follow_ups[].severity {"type":"string"}
+output.brief.spec_review.review.follow_ups[].unfixed {"type":"boolean"}
+output.brief.spec_review.review.follow_ups[].what {"type":"string"}
+output.brief.spec_review.review.follow_ups[].where {"type":"string"}
+output.brief.spec_review.review.not_checked {"type":["null","array"]}
+output.brief.spec_review.review.not_checked[] {"type":"string"}
+output.brief.spec_review.review.points {"type":["null","array"]}
+output.brief.spec_review.review.points[] {"additionalProperties":true,"required":["severity","what"],"type":"object"}
+output.brief.spec_review.review.points[].covered_by {"type":"string"}
+output.brief.spec_review.review.points[].fix {"type":"string"}
+output.brief.spec_review.review.points[].harm {"type":"string"}
+output.brief.spec_review.review.points[].likelihood {"type":"string"}
+output.brief.spec_review.review.points[].new_case {"type":"boolean"}
+output.brief.spec_review.review.points[].no_test {"type":"string"}
+output.brief.spec_review.review.points[].reached {"type":"string"}
+output.brief.spec_review.review.points[].scenario {"type":"string"}
+output.brief.spec_review.review.points[].scenario_id {"type":"string"}
+output.brief.spec_review.review.points[].severity {"type":"string"}
+output.brief.spec_review.review.points[].unfixed {"type":"boolean"}
+output.brief.spec_review.review.points[].what {"type":"string"}
+output.brief.spec_review.review.points[].where {"type":"string"}
+output.brief.spec_review.review.reviewer_unknown {"type":"boolean"}
+output.brief.spec_review.review.scenario_answers {"type":["null","array"]}
+output.brief.spec_review.review.scenario_answers[] {"additionalProperties":true,"required":["id","passed","evidence"],"type":"object"}
+output.brief.spec_review.review.scenario_answers[].evidence {"description":"what you read, where, and what it said, max 2000 characters; never just ok/done","type":"string"}
+output.brief.spec_review.review.scenario_answers[].id {"description":"the scenario id, S1, S2…","type":"string"}
+output.brief.spec_review.review.scenario_answers[].passed {"description":"true: what the scenario asks holds, you read it yourself","type":"boolean"}
+output.brief.spec_review.review.sha {"type":"string"}
+output.brief.spec_review.review.summary {"type":"string"}
+output.brief.spec_review.review.verdict {"type":"string"}
+output.brief.spec_review.review.waits_for {"additionalProperties":true,"required":["kind"],"type":["null","object"]}
+output.brief.spec_review.review.waits_for.kind {"type":"string"}
+output.brief.spec_review.review.waits_for.ref {"type":"string"}
+output.brief.spec_review.review.waits_for.text {"type":"string"}
+output.brief.spec_review.review.waits_for.until {"type":["null","string"]}
+output.brief.spec_review.type {"type":"string"}
+output.checks {"type":["null","array"]}
+output.checks[] {"additionalProperties":true,"required":["key","title","status"],"type":"object"}
+output.checks[].defer_until {"type":"string"}
+output.checks[].due_at {"type":"string"}
+output.checks[].key {"type":"string"}
+output.checks[].status {"type":"string"}
+output.checks[].title {"type":"string"}
+output.ci {"type":["null","array"]}
+output.ci[] {"additionalProperties":true,"required":["repo","number","commit","check","state","started_at","seconds"],"type":"object"}
+output.ci[].base {"type":"string"}
+output.ci[].check {"type":"string"}
+output.ci[].commit {"type":"string"}
+output.ci[].failed_error {"type":"string"}
+output.ci[].failed_test {"type":"string"}
+output.ci[].number {"type":"integer"}
+output.ci[].repo {"type":"string"}
+output.ci[].seconds {"type":"integer"}
+output.ci[].started_at {"type":"string"}
+output.ci[].state {"type":"string"}
+output.ci[].tested {"type":"string"}
+output.ci[].url {"type":"string"}
+output.comments {"type":["null","array"]}
+output.comments[] {"additionalProperties":true,"required":["id","type","by","by_type","at","body"],"type":"object"}
+output.comments[].at {"type":"string"}
+output.comments[].body {"type":"string"}
+output.comments[].by {"type":"string"}
+output.comments[].by_type {"type":"string"}
+output.comments[].covered_by {"type":["null","array"]}
+output.comments[].covered_by[] {"additionalProperties":true,"required":["task_key","what"],"type":"object"}
+output.comments[].covered_by[].evidence {"type":"string"}
+output.comments[].covered_by[].task_key {"type":"string"}
+output.comments[].covered_by[].what {"type":"string"}
+output.comments[].id {"type":"string"}
+output.comments[].merged_from {"type":"string"}
+output.comments[].pre_reads {"type":["null","array"]}
+output.comments[].pre_reads[] {"additionalProperties":true,"required":["model","findings","fixed"],"type":"object"}
+output.comments[].pre_reads[].classes {"type":["null","array"]}
+output.comments[].pre_reads[].classes[] {"type":"string"}
+output.comments[].pre_reads[].cost_usd {"type":["null","number"]}
+output.comments[].pre_reads[].findings {"additionalProperties":true,"required":["blocker","should","nit"],"type":"object"}
+output.comments[].pre_reads[].findings.blocker {"type":"integer"}
+output.comments[].pre_reads[].findings.nit {"type":"integer"}
+output.comments[].pre_reads[].findings.should {"type":"integer"}
+output.comments[].pre_reads[].fixed {"type":"integer"}
+output.comments[].pre_reads[].model {"type":"string"}
+output.comments[].review {"additionalProperties":true,"required":["comment_id","by","by_type","at","verdict","summary"],"type":["null","object"]}
+output.comments[].review.again_reason {"type":"string"}
+output.comments[].review.at {"type":"string"}
+output.comments[].review.by {"type":"string"}
+output.comments[].review.by_type {"type":"string"}
+output.comments[].review.checked {"type":["null","array"]}
+output.comments[].review.checked[] {"type":"string"}
+output.comments[].review.comment_id {"type":"string"}
+output.comments[].review.commit_only {"type":"boolean"}
+output.comments[].review.cost_partial {"type":"boolean"}
+output.comments[].review.cost_usd {"type":"number"}
+output.comments[].review.destinations {"type":["null","array"]}
+output.comments[].review.destinations[] {"additionalProperties":true,"required":["finding","task_key","kind"],"type":"object"}
+output.comments[].review.destinations[].again_after {"type":"string"}
+output.comments[].review.destinations[].finding {"description":"one-based index in follow_ups","type":"integer"}
+output.comments[].review.destinations[].kind {"type":"string"}
+output.comments[].review.destinations[].task_key {"type":"string"}
+output.comments[].review.follow_up_task {"type":"string"}
+output.comments[].review.follow_ups {"type":["null","array"]}
+output.comments[].review.follow_ups[] {"additionalProperties":true,"required":["severity","what"],"type":"object"}
+output.comments[].review.follow_ups[].covered_by {"type":"string"}
+output.comments[].review.follow_ups[].fix {"type":"string"}
+output.comments[].review.follow_ups[].harm {"type":"string"}
+output.comments[].review.follow_ups[].likelihood {"type":"string"}
+output.comments[].review.follow_ups[].new_case {"type":"boolean"}
+output.comments[].review.follow_ups[].no_test {"type":"string"}
+output.comments[].review.follow_ups[].reached {"type":"string"}
+output.comments[].review.follow_ups[].scenario {"type":"string"}
+output.comments[].review.follow_ups[].scenario_id {"type":"string"}
+output.comments[].review.follow_ups[].severity {"type":"string"}
+output.comments[].review.follow_ups[].unfixed {"type":"boolean"}
+output.comments[].review.follow_ups[].what {"type":"string"}
+output.comments[].review.follow_ups[].where {"type":"string"}
+output.comments[].review.not_checked {"type":["null","array"]}
+output.comments[].review.not_checked[] {"type":"string"}
+output.comments[].review.points {"type":["null","array"]}
+output.comments[].review.points[] {"additionalProperties":true,"required":["severity","what"],"type":"object"}
+output.comments[].review.points[].covered_by {"type":"string"}
+output.comments[].review.points[].fix {"type":"string"}
+output.comments[].review.points[].harm {"type":"string"}
+output.comments[].review.points[].likelihood {"type":"string"}
+output.comments[].review.points[].new_case {"type":"boolean"}
+output.comments[].review.points[].no_test {"type":"string"}
+output.comments[].review.points[].reached {"type":"string"}
+output.comments[].review.points[].scenario {"type":"string"}
+output.comments[].review.points[].scenario_id {"type":"string"}
+output.comments[].review.points[].severity {"type":"string"}
+output.comments[].review.points[].unfixed {"type":"boolean"}
+output.comments[].review.points[].what {"type":"string"}
+output.comments[].review.points[].where {"type":"string"}
+output.comments[].review.reviewer_unknown {"type":"boolean"}
+output.comments[].review.scenario_answers {"type":["null","array"]}
+output.comments[].review.scenario_answers[] {"additionalProperties":true,"required":["id","passed","evidence"],"type":"object"}
+output.comments[].review.scenario_answers[].evidence {"description":"what you read, where, and what it said, max 2000 characters; never just ok/done","type":"string"}
+output.comments[].review.scenario_answers[].id {"description":"the scenario id, S1, S2…","type":"string"}
+output.comments[].review.scenario_answers[].passed {"description":"true: what the scenario asks holds, you read it yourself","type":"boolean"}
+output.comments[].review.sha {"type":"string"}
+output.comments[].review.summary {"type":"string"}
+output.comments[].review.verdict {"type":"string"}
+output.comments[].review.waits_for {"additionalProperties":true,"required":["kind"],"type":["null","object"]}
+output.comments[].review.waits_for.kind {"type":"string"}
+output.comments[].review.waits_for.ref {"type":"string"}
+output.comments[].review.waits_for.text {"type":"string"}
+output.comments[].review.waits_for.until {"type":["null","string"]}
+output.comments[].type {"type":"string"}
+output.comments_older {"type":"integer"}
+output.duplicate_warning {"description":"task was created with an incomplete or unavailable duplicate check","type":"string"}
+output.estimate {"type":["null","array"]}
+output.estimate[] {"additionalProperties":true,"required":["tier","enough","done_tasks","left_out"],"type":"object"}
+output.estimate[].counted_at {"type":"string"}
+output.estimate[].done_tasks {"type":"integer"}
+output.estimate[].enough {"type":"boolean"}
+output.estimate[].left_out {"type":"integer"}
+output.estimate[].median_usd {"type":["null","number"]}
+output.estimate[].p25_usd {"type":["null","number"]}
+output.estimate[].p75_usd {"type":["null","number"]}
+output.estimate[].task_keys {"type":["null","array"]}
+output.estimate[].task_keys[] {"type":"string"}
+output.estimate[].tier {"type":"string"}
+output.reactions {"type":["null","array"]}
+output.reactions[] {"additionalProperties":true,"required":["review","repo","sha","state","holds","since","asked_by"],"type":"object"}
+output.reactions[].asked_by {"description":"project (reviews every hand-over) or tier","type":"string"}
+output.reactions[].ended {"type":["null","string"]}
+output.reactions[].holds {"description":"what waits for its ok: none, merge, close or both","type":"string"}
+output.reactions[].model {"type":"string"}
+output.reactions[].reason {"type":"string"}
+output.reactions[].repo {"type":"string"}
+output.reactions[].review {"description":"check, security or codex","type":"string"}
+output.reactions[].session {"description":"codex: the session asked; only it can answer. None while no Codex session is open","type":"string"}
+output.reactions[].sha {"description":"the commit under review","type":"string"}
+output.reactions[].since {"type":"string"}
+output.reactions[].stale {"type":"boolean"}
+output.reactions[].state {"description":"requested, ok, back, failed or expired (the last two: no reviewer gave a verdict)","type":"string"}
+output.reactions[].tried {"description":"how many reviewers were asked","type":"integer"}
+output.related {"type":["null","array"]}
+output.related[] {"additionalProperties":true,"required":["key","project_key","title","status","score"],"type":"object"}
+output.related[].key {"type":"string"}
+output.related[].project_key {"type":"string"}
+output.related[].score {"type":"number"}
+output.related[].snippet {"type":"string"}
+output.related[].status {"type":"string"}
+output.related[].title {"type":"string"}
+output.reviews {"type":["null","array"]}
+output.reviews[] {"additionalProperties":true,"required":["comment_id","by","by_type","at","verdict","summary"],"type":"object"}
+output.reviews[].again_reason {"type":"string"}
+output.reviews[].at {"type":"string"}
+output.reviews[].by {"type":"string"}
+output.reviews[].by_type {"type":"string"}
+output.reviews[].checked {"type":["null","array"]}
+output.reviews[].checked[] {"type":"string"}
+output.reviews[].comment_id {"type":"string"}
+output.reviews[].commit_only {"type":"boolean"}
+output.reviews[].cost_partial {"type":"boolean"}
+output.reviews[].cost_usd {"type":"number"}
+output.reviews[].destinations {"type":["null","array"]}
+output.reviews[].destinations[] {"additionalProperties":true,"required":["finding","task_key","kind"],"type":"object"}
+output.reviews[].destinations[].again_after {"type":"string"}
+output.reviews[].destinations[].finding {"description":"one-based index in follow_ups","type":"integer"}
+output.reviews[].destinations[].kind {"type":"string"}
+output.reviews[].destinations[].task_key {"type":"string"}
+output.reviews[].follow_up_task {"type":"string"}
+output.reviews[].follow_ups {"type":["null","array"]}
+output.reviews[].follow_ups[] {"additionalProperties":true,"required":["severity","what"],"type":"object"}
+output.reviews[].follow_ups[].covered_by {"type":"string"}
+output.reviews[].follow_ups[].fix {"type":"string"}
+output.reviews[].follow_ups[].harm {"type":"string"}
+output.reviews[].follow_ups[].likelihood {"type":"string"}
+output.reviews[].follow_ups[].new_case {"type":"boolean"}
+output.reviews[].follow_ups[].no_test {"type":"string"}
+output.reviews[].follow_ups[].reached {"type":"string"}
+output.reviews[].follow_ups[].scenario {"type":"string"}
+output.reviews[].follow_ups[].scenario_id {"type":"string"}
+output.reviews[].follow_ups[].severity {"type":"string"}
+output.reviews[].follow_ups[].unfixed {"type":"boolean"}
+output.reviews[].follow_ups[].what {"type":"string"}
+output.reviews[].follow_ups[].where {"type":"string"}
+output.reviews[].not_checked {"type":["null","array"]}
+output.reviews[].not_checked[] {"type":"string"}
+output.reviews[].points {"type":["null","array"]}
+output.reviews[].points[] {"additionalProperties":true,"required":["severity","what"],"type":"object"}
+output.reviews[].points[].covered_by {"type":"string"}
+output.reviews[].points[].fix {"type":"string"}
+output.reviews[].points[].harm {"type":"string"}
+output.reviews[].points[].likelihood {"type":"string"}
+output.reviews[].points[].new_case {"type":"boolean"}
+output.reviews[].points[].no_test {"type":"string"}
+output.reviews[].points[].reached {"type":"string"}
+output.reviews[].points[].scenario {"type":"string"}
+output.reviews[].points[].scenario_id {"type":"string"}
+output.reviews[].points[].severity {"type":"string"}
+output.reviews[].points[].unfixed {"type":"boolean"}
+output.reviews[].points[].what {"type":"string"}
+output.reviews[].points[].where {"type":"string"}
+output.reviews[].reviewer_unknown {"type":"boolean"}
+output.reviews[].scenario_answers {"type":["null","array"]}
+output.reviews[].scenario_answers[] {"additionalProperties":true,"required":["id","passed","evidence"],"type":"object"}
+output.reviews[].scenario_answers[].evidence {"description":"what you read, where, and what it said, max 2000 characters; never just ok/done","type":"string"}
+output.reviews[].scenario_answers[].id {"description":"the scenario id, S1, S2…","type":"string"}
+output.reviews[].scenario_answers[].passed {"description":"true: what the scenario asks holds, you read it yourself","type":"boolean"}
+output.reviews[].sha {"type":"string"}
+output.reviews[].summary {"type":"string"}
+output.reviews[].verdict {"type":"string"}
+output.reviews[].waits_for {"additionalProperties":true,"required":["kind"],"type":["null","object"]}
+output.reviews[].waits_for.kind {"type":"string"}
+output.reviews[].waits_for.ref {"type":"string"}
+output.reviews[].waits_for.text {"type":"string"}
+output.reviews[].waits_for.until {"type":["null","string"]}
+output.run {"additionalProperties":true,"required":["state","mode","updated_at"],"type":["null","object"]}
+output.run.machine {"type":"string"}
+output.run.mode {"type":"string"}
+output.run.needs_pr {"type":["null","array"]}
+output.run.needs_pr[] {"type":"string"}
+output.run.prs {"type":["null","array"]}
+output.run.prs[] {"type":"string"}
+output.run.reason {"type":"string"}
+output.run.session_id {"type":"string"}
+output.run.state {"type":"string"}
+output.run.updated_at {"type":"string"}
+output.run.waits {"description":"the agent stopped at the usage limit of its login and goes on by itself at this time; nobody has to do anything","type":"string"}
+output.session_note {"type":"string"}
+output.spend {"additionalProperties":true,"required":["total_usd","partial","prices_checked","runs","sessions","reviews_today"],"type":["null","object"]}
+output.spend.partial {"type":"boolean"}
+output.spend.prices_checked {"type":"string"}
+output.spend.reviews_today {"additionalProperties":true,"required":["usd","count"],"type":"object"}
+output.spend.reviews_today.count {"type":"integer"}
+output.spend.reviews_today.unknown {"type":"integer"}
+output.spend.reviews_today.usd {"type":"number"}
+output.spend.runs {"additionalProperties":true,"required":["usd","count","unknown_steps"],"type":"object"}
+output.spend.runs.capped {"type":"boolean"}
+output.spend.runs.count {"type":"integer"}
+output.spend.runs.models {"type":["null","array"]}
+output.spend.runs.models[] {"additionalProperties":true,"required":["model","in","out"],"type":"object"}
+output.spend.runs.models[].cacheRead {"type":"integer"}
+output.spend.runs.models[].cacheWrite {"type":"integer"}
+output.spend.runs.models[].in {"type":"integer"}
+output.spend.runs.models[].model {"type":"string"}
+output.spend.runs.models[].out {"type":"integer"}
+output.spend.runs.models[].usd {"type":"number"}
+output.spend.runs.tokens_unknown {"type":"integer"}
+output.spend.runs.unknown_steps {"type":"integer"}
+output.spend.runs.usd {"type":"number"}
+output.spend.sessions {"additionalProperties":true,"required":["models","sessions","unknown","usd","unpriced_answers"],"type":"object"}
+output.spend.sessions.models {"type":["null","array"]}
+output.spend.sessions.models[] {"additionalProperties":true,"required":["model","answers","usd","priced"],"type":"object"}
+output.spend.sessions.models[].answers {"type":"integer"}
+output.spend.sessions.models[].cache_1h {"type":"integer"}
+output.spend.sessions.models[].cache_5m {"type":"integer"}
+output.spend.sessions.models[].cache_read {"type":"integer"}
+output.spend.sessions.models[].fast {"type":"boolean"}
+output.spend.sessions.models[].in {"type":"integer"}
+output.spend.sessions.models[].model {"type":"string"}
+output.spend.sessions.models[].out {"type":"integer"}
+output.spend.sessions.models[].priced {"type":"boolean"}
+output.spend.sessions.models[].usd {"type":"number"}
+output.spend.sessions.sessions {"type":"integer"}
+output.spend.sessions.unknown {"type":"integer"}
+output.spend.sessions.unpriced_answers {"type":"integer"}
+output.spend.sessions.unsummed {"type":"integer"}
+output.spend.sessions.usd {"type":"number"}
+output.spend.total_usd {"type":"number"}
+output.task {"additionalProperties":true,"required":["key","id","project_key","title","status","type","priority","updated_at"],"type":"object"}
+output.task.agent_activity {"additionalProperties":true,"required":["state","last_event_at","sessions"],"type":["null","object"]}
+output.task.agent_activity.last_event_at {"type":"string"}
+output.task.agent_activity.last_tool {"type":"string"}
+output.task.agent_activity.machine {"type":"string"}
+output.task.agent_activity.sessions {"type":"integer"}
+output.task.agent_activity.state {"type":"string"}
+output.task.assignee {"type":"string"}
+output.task.assignee_id {"type":"string"}
+output.task.assignment {"additionalProperties":true,"required":["session_id","by","assigned_at","expires_at"],"type":["null","object"]}
+output.task.assignment.assigned_at {"type":"string"}
+output.task.assignment.by {"type":"string"}
+output.task.assignment.expired {"type":"boolean"}
+output.task.assignment.expires_at {"type":"string"}
+output.task.assignment.message_id {"description":"follow it with get_session_message; empty: the message was never confirmed as sent","type":"string"}
+output.task.assignment.note {"type":"string"}
+output.task.assignment.session_busy {"description":"the session works on or reviews another task, so this one is its next","type":"boolean"}
+output.task.assignment.session_id {"type":"string"}
+output.task.assignment.session_name {"type":"string"}
+output.task.assignment.step {"description":"settle_text: the session settles the points of the review of the text and does not claim the task. Empty: it gets the work","type":"string"}
+output.task.assignment_ended {"additionalProperties":true,"required":["session_id","how","assigned_at","ended_at"],"type":["null","object"]}
+output.task.assignment_ended.assigned_at {"type":"string"}
+output.task.assignment_ended.cause {"description":"what became of the message, for expired: recalled, seen, uncertain, delivered, pending, suppressed, session_ended or never_delivered; for refused only pending","type":"string"}
+output.task.assignment_ended.comment_id {"description":"refused: what the session wrote on the task before it refused","type":"string"}
+output.task.assignment_ended.ended_at {"type":"string"}
+output.task.assignment_ended.how {"description":"claimed, text_settled, refused, declined, silent, withdrawn or expired","type":"string"}
+output.task.assignment_ended.message_id {"type":"string"}
+output.task.assignment_ended.pending_until {"description":"with pending: the message cannot arrive after it","type":"string"}
+output.task.assignment_ended.session_ended {"description":"with uncertain: the session has ended","type":"boolean"}
+output.task.assignment_ended.session_id {"type":"string"}
+output.task.assignment_ended.session_name {"type":"string"}
+output.task.assignment_ended.step {"type":"string"}
+output.task.attachments {"type":["null","array"]}
+output.task.attachments[] {"additionalProperties":true,"required":["id","name","content_type","size","created_at","uploaded_by"],"type":"object"}
+output.task.attachments[].content_type {"type":"string"}
+output.task.attachments[].created_at {"type":"string"}
+output.task.attachments[].id {"type":"string"}
+output.task.attachments[].name {"type":"string"}
+output.task.attachments[].size {"type":"integer"}
+output.task.attachments[].uploaded_by {"type":"string"}
+output.task.cancel_reason {"type":"string"}
+output.task.claim_log {"type":["null","array"]}
+output.task.claim_log[] {"additionalProperties":true,"required":["action","by","at"],"type":"object"}
+output.task.claim_log[].action {"type":"string"}
+output.task.claim_log[].at {"type":"string"}
+output.task.claim_log[].by {"type":"string"}
+output.task.claim_log[].by_type {"type":"string"}
+output.task.claim_log[].holder {"type":"string"}
+output.task.claim_until {"type":"string"}
+output.task.claim_waits_for {"type":"string"}
+output.task.claimed_by {"type":"string"}
+output.task.collects_findings {"type":"boolean"}
+output.task.created_at {"type":"string"}
+output.task.created_by {"type":"string"}
+output.task.created_by_type {"type":"string"}
+output.task.defer_reason {"type":"string"}
+output.task.defer_until {"type":"string"}
+output.task.depends_on {"type":["null","array"]}
+output.task.depends_on[] {"type":"string"}
+output.task.description {"type":"string"}
+output.task.due_at {"type":"string"}
+output.task.flagged {"type":"boolean"}
+output.task.highlights {"type":["null","array"]}
+output.task.highlights[] {"additionalProperties":true,"required":["id","target","text","by","at"],"type":"object"}
+output.task.highlights[].at {"type":"string"}
+output.task.highlights[].by {"type":"string"}
+output.task.highlights[].id {"type":"string"}
+output.task.highlights[].target {"type":"string"}
+output.task.highlights[].text {"type":"string"}
+output.task.hold {"additionalProperties":true,"required":["text","back_to"],"type":["null","object"]}
+output.task.hold.back_to {"type":"string"}
+output.task.hold.reasons {"type":["null","array"]}
+output.task.hold.reasons[] {"additionalProperties":true,"required":["kind"],"type":"object"}
+output.task.hold.reasons[].kind {"type":"string"}
+output.task.hold.reasons[].ref {"type":"string"}
+output.task.hold.reasons[].text {"type":"string"}
+output.task.hold.reasons[].until {"type":["null","string"]}
+output.task.hold.text {"type":"string"}
+output.task.hold_log {"type":["null","array"]}
+output.task.hold_log[] {"additionalProperties":true,"required":["action","by","at"],"type":"object"}
+output.task.hold_log[].action {"type":"string"}
+output.task.hold_log[].at {"type":"string"}
+output.task.hold_log[].by {"type":"string"}
+output.task.hold_log[].text {"type":"string"}
+output.task.id {"type":"string"}
+output.task.key {"type":"string"}
+output.task.links {"type":["null","array"]}
+output.task.links[] {"additionalProperties":true,"type":"object"}
+output.task.links[].download_url {"description":"output only, kind file: plain HTTP link to the bytes, valid 10 minutes","type":"string"}
+output.task.links[].kind {"description":"transcript, note, repo, pr, doc, slack, jira, file (a file of a connected GitHub repo at a commit), checks (this task checks another one) or other (default)","type":"string"}
+output.task.links[].note {"description":"why to open it, max 500 characters","type":"string"}
+output.task.links[].path {"description":"kind file: path from the root of the repo","type":"string"}
+output.task.links[].problem {"description":"output only, kind file: why the file could not be read","type":"string"}
+output.task.links[].repo {"description":"kind file: owner/name; may be given with sha and path instead of url","type":"string"}
+output.task.links[].scenarios {"description":"kind checks: the ids of the @manual scenarios of the checked task that this one answers, such as S2. Only these no longer keep the checked task open","type":["null","array"]}
+output.task.links[].scenarios[] {"type":"string"}
+output.task.links[].sha {"description":"kind file: the commit SHA, never a branch","type":"string"}
+output.task.links[].state {"description":"output only, kind file: reading, ready or failed","type":"string"}
+output.task.links[].title {"description":"short label, max 200 characters","type":"string"}
+output.task.links[].url {"description":"required, except for kind file with repo, sha and path. https://, http://, vault:<vault>/<path> (a file of your vault, path from its root with extension) or obsidian:// URL, max 2000 characters; with kind checks the key of the checked task such as HERO-12","type":"string"}
+output.task.pages {"type":["null","array"]}
+output.task.pages[] {"additionalProperties":true,"required":["page_id","title","url","version","answers","created_at"],"type":"object"}
+output.task.pages[].answers {"description":"how many fields have an answer","type":"integer"}
+output.task.pages[].created_at {"type":"string"}
+output.task.pages[].page_id {"type":"string"}
+output.task.pages[].title {"type":"string"}
+output.task.pages[].url {"description":"the address of the page on the pages domain; anyone with it can read the page","type":"string"}
+output.task.pages[].version {"type":"integer"}
+output.task.parent_key {"type":"string"}
+output.task.prd_review {"additionalProperties":true,"required":["state"],"type":["null","object"]}
+output.task.prd_review.at {"type":"string"}
+output.task.prd_review.awaiting {"type":"boolean"}
+output.task.prd_review.owner_asked {"type":"string"}
+output.task.prd_review.proposal {"additionalProperties":true,"required":["state"],"type":["null","object"]}
+output.task.prd_review.proposal.reason {"type":"string"}
+output.task.prd_review.proposal.state {"type":"string"}
+output.task.prd_review.proposed_description {"type":"string"}
+output.task.prd_review.proposed_title {"type":"string"}
+output.task.prd_review.reason {"type":"string"}
+output.task.prd_review.scope_accepted {"type":"boolean"}
+output.task.prd_review.state {"type":"string"}
+output.task.priority {"type":"string"}
+output.task.project_files {"type":["null","array"]}
+output.task.project_files[] {"additionalProperties":true,"required":["id","name","content_type","size","created_at","uploaded_by"],"type":"object"}
+output.task.project_files[].content_type {"type":"string"}
+output.task.project_files[].created_at {"type":"string"}
+output.task.project_files[].id {"type":"string"}
+output.task.project_files[].name {"type":"string"}
+output.task.project_files[].size {"type":"integer"}
+output.task.project_files[].uploaded_by {"type":"string"}
+output.task.project_key {"type":"string"}
+output.task.questions {"type":["null","array"]}
+output.task.questions[] {"additionalProperties":true,"required":["id","text","asked_by","status"],"type":"object"}
+output.task.questions[].answer {"type":"string"}
+output.task.questions[].answered_with {"type":"string"}
+output.task.questions[].asked_by {"type":"string"}
+output.task.questions[].asks_again {"type":"string"}
+output.task.questions[].closed {"type":"string"}
+output.task.questions[].commits {"type":["null","array"]}
+output.task.questions[].commits[] {"type":"string"}
+output.task.questions[].duplicate_of {"type":"string"}
+output.task.questions[].id {"type":"string"}
+output.task.questions[].kind {"type":"string"}
+output.task.questions[].merge_pr {"type":"string"}
+output.task.questions[].owner_hands {"type":"string"}
+output.task.questions[].positions {"type":["null","array"]}
+output.task.questions[].positions[] {"additionalProperties":true,"required":["commentID","model","text"],"type":"object"}
+output.task.questions[].positions[].commentID {"type":"string"}
+output.task.questions[].positions[].cut {"type":"boolean"}
+output.task.questions[].positions[].model {"type":"string"}
+output.task.questions[].positions[].text {"type":"string"}
+output.task.questions[].publish {"additionalProperties":true,"required":["repo","version","sha"],"type":["null","object"]}
+output.task.questions[].publish.repo {"type":"string"}
+output.task.questions[].publish.sha {"type":"string"}
+output.task.questions[].publish.version {"type":"string"}
+output.task.questions[].recommended {"type":"string"}
+output.task.questions[].replaced_by {"type":"string"}
+output.task.questions[].replaces {"type":"string"}
+output.task.questions[].returned_reason {"type":"string"}
+output.task.questions[].status {"type":"string"}
+output.task.questions[].text {"type":"string"}
+output.task.questions[].tried {"type":"string"}
+output.task.questions[].why {"type":"string"}
+output.task.review_in_progress {"additionalProperties":true,"required":["review_id","sha","reviewer","by","started_at","expires_at"],"type":["null","object"]}
+output.task.review_in_progress.again_reason {"description":"why the commit is reviewed once more after its verdict","type":"string"}
+output.task.review_in_progress.by {"type":"string"}
+output.task.review_in_progress.expired {"type":"boolean"}
+output.task.review_in_progress.expires_at {"type":"string"}
+output.task.review_in_progress.model {"type":"string"}
+output.task.review_in_progress.pull_request {"additionalProperties":true,"description":"the open pull request that sha is the last commit of","required":["repo","number"],"type":["null","object"]}
+output.task.review_in_progress.pull_request.number {"type":"integer"}
+output.task.review_in_progress.pull_request.repo {"type":"string"}
+output.task.review_in_progress.pull_request.url {"type":"string"}
+output.task.review_in_progress.review_id {"description":"names this review in review_task and end_review","type":"string"}
+output.task.review_in_progress.reviewer {"type":"string"}
+output.task.review_in_progress.session_id {"type":"string"}
+output.task.review_in_progress.sha {"type":"string"}
+output.task.review_in_progress.started_at {"type":"string"}
+output.task.review_waits {"type":"string"}
+output.task.run_scope {"type":["null","array"]}
+output.task.run_scope[] {"additionalProperties":true,"required":["project"],"type":"object"}
+output.task.run_scope[].project {"description":"project key such as MOCK","type":"string"}
+output.task.run_scope[].write {"description":"also comment on and create tasks there; default read only","type":"boolean"}
+output.task.scenarios {"type":["null","array"]}
+output.task.scenarios[] {"additionalProperties":true,"required":["id","tag","text","author","updated_at"],"type":"object"}
+output.task.scenarios[].added_during_work {"type":"boolean"}
+output.task.scenarios[].author {"type":"string"}
+output.task.scenarios[].ci_check {"additionalProperties":true,"required":["name","pass","conclusion","sha","at"],"type":["null","object"]}
+output.task.scenarios[].ci_check.at {"type":"string"}
+output.task.scenarios[].ci_check.conclusion {"type":"string"}
+output.task.scenarios[].ci_check.name {"type":"string"}
+output.task.scenarios[].ci_check.pass {"type":"boolean"}
+output.task.scenarios[].ci_check.sha {"type":"string"}
+output.task.scenarios[].ci_check.url {"type":"string"}
+output.task.scenarios[].id {"type":"string"}
+output.task.scenarios[].machine_check {"additionalProperties":true,"required":["pass","status","at"],"type":["null","object"]}
+output.task.scenarios[].machine_check.at {"type":"string"}
+output.task.scenarios[].machine_check.excerpt {"type":"string"}
+output.task.scenarios[].machine_check.pass {"type":"boolean"}
+output.task.scenarios[].machine_check.reason {"type":"string"}
+output.task.scenarios[].machine_check.run_id {"type":"string"}
+output.task.scenarios[].machine_check.status {"type":"integer"}
+output.task.scenarios[].question {"type":"string"}
+output.task.scenarios[].tag {"type":"string"}
+output.task.scenarios[].text {"type":"string"}
+output.task.scenarios[].updated_at {"type":"string"}
+output.task.scheduled_messages {"type":["null","array"]}
+output.task.scheduled_messages[] {"additionalProperties":true,"required":["id","session_id","text","enabled"],"type":"object"}
+output.task.scheduled_messages[].at {"description":"when it is sent once, RFC 3339 UTC","type":"string"}
+output.task.scheduled_messages[].cron {"description":"5-field cron in UTC, for a repeating message","type":"string"}
+output.task.scheduled_messages[].enabled {"type":"boolean"}
+output.task.scheduled_messages[].id {"type":"string"}
+output.task.scheduled_messages[].last_run_at {"type":"string"}
+output.task.scheduled_messages[].last_status {"description":"sent, start requested (the run of the task says how it went), or skipped: no live session","type":"string"}
+output.task.scheduled_messages[].session_id {"type":"string"}
+output.task.scheduled_messages[].session_name {"type":"string"}
+output.task.scheduled_messages[].start_if_none {"description":"a new session is started when none is live; only the owner can set it, on the task page","type":"boolean"}
+output.task.scheduled_messages[].text {"type":"string"}
+output.task.source {"additionalProperties":true,"type":["null","object"]}
+output.task.source.at {"description":"when it happened: YYYY-MM-DD, YYYY-MM-DDTHH:MM or RFC3339 (UTC)","type":"string"}
+output.task.source.kind {"description":"meeting, chat, email, call, doc or other (default)","type":"string"}
+output.task.source.note {"description":"max 500 characters","type":"string"}
+output.task.source.offset {"description":"position in the recording: 01:13:15, 13:15, 75 (seconds) or 1h13m15s","type":"string"}
+output.task.source.quote {"description":"the sentence the task came from, max 1000 characters","type":"string"}
+output.task.source.title {"description":"what it was, e.g. Garden club call; max 200 characters","type":"string"}
+output.task.source.url {"description":"recording or transcript: https://, http://, vault:<vault>/<path> or obsidian:// (web/http media opens at offset)","type":"string"}
+output.task.standing {"additionalProperties":true,"required":["verdict","open_questions","unanswered_scenarios","hours_since_change"],"type":["null","object"]}
+output.task.standing.deployed {"type":["null","boolean"]}
+output.task.standing.hours_since_change {"type":"number"}
+output.task.standing.open_questions {"type":"integer"}
+output.task.standing.sha {"type":"string"}
+output.task.standing.unanswered_scenarios {"type":["null","array"]}
+output.task.standing.unanswered_scenarios[] {"type":"string"}
+output.task.standing.unreviewed {"type":"boolean"}
+output.task.standing.verdict {"type":"string"}
+output.task.standing.verdict_at {"type":"string"}
+output.task.status {"type":"string"}
+output.task.status_history {"type":["null","array"]}
+output.task.status_history[] {"additionalProperties":true,"required":["from","to","by","at"],"type":"object"}
+output.task.status_history[].at {"type":"string"}
+output.task.status_history[].by {"type":"string"}
+output.task.status_history[].by_type {"type":"string"}
+output.task.status_history[].from {"type":"string"}
+output.task.status_history[].reason {"type":"string"}
+output.task.status_history[].to {"type":"string"}
+output.task.tags {"type":["null","array"]}
+output.task.tags[] {"additionalProperties":true,"required":["key"],"type":"object"}
+output.task.tags[].key {"type":"string"}
+output.task.tags[].value {"type":"string"}
+output.task.text_review {"additionalProperties":true,"required":["reading_id","session_id","started_at"],"type":["null","object"]}
+output.task.text_review.ended {"description":"why nobody reads it any more; it takes no answer","type":"string"}
+output.task.text_review.expired {"type":"boolean"}
+output.task.text_review.expires_at {"type":"string"}
+output.task.text_review.outcome {"description":"ready or back; empty: no answer yet","type":"string"}
+output.task.text_review.outdated {"description":"the text changed since: it has to be read again","type":"boolean"}
+output.task.text_review.reading_id {"description":"also the id of the comment with the answer","type":"string"}
+output.task.text_review.session_id {"type":"string"}
+output.task.text_review.started_at {"type":"string"}
+output.task.text_review.text {"description":"what the reader judges: the task as it was when the reading started","type":"string"}
+output.task.tier {"additionalProperties":true,"required":["effective","from","known","automerge","person_check","split","actual","actual_state","mismatch","set_source"],"type":["null","object"]}
+output.task.tier.actual {"type":["null","array"]}
+output.task.tier.actual[] {"type":"string"}
+output.task.tier.actual_state {"type":"string"}
+output.task.tier.automerge {"type":"boolean"}
+output.task.tier.checks {"type":["null","array"]}
+output.task.tier.checks[] {"type":"string"}
+output.task.tier.effective {"type":["null","array"]}
+output.task.tier.effective[] {"type":"string"}
+output.task.tier.from {"type":"string"}
+output.task.tier.history {"type":["null","array"]}
+output.task.tier.history[] {"additionalProperties":true,"required":["kind","by","at"],"type":"object"}
+output.task.tier.history[].at {"type":"string"}
+output.task.tier.history[].by {"type":"string"}
+output.task.tier.history[].by_name {"type":"string"}
+output.task.tier.history[].kind {"type":"string"}
+output.task.tier.history[].names {"type":["null","array"]}
+output.task.tier.history[].names[] {"type":"string"}
+output.task.tier.history[].reason {"type":"string"}
+output.task.tier.history[].shas {"type":["null","array"]}
+output.task.tier.history[].shas[] {"type":"string"}
+output.task.tier.history[].source {"type":"string"}
+output.task.tier.history[].state {"type":"string"}
+output.task.tier.history[].version {"type":"string"}
+output.task.tier.known {"type":"boolean"}
+output.task.tier.mismatch {"type":"boolean"}
+output.task.tier.no_prediction {"type":"string"}
+output.task.tier.not_in_set {"type":["null","array"]}
+output.task.tier.not_in_set[] {"type":"string"}
+output.task.tier.owner {"type":"string"}
+output.task.tier.person_check {"type":"boolean"}
+output.task.tier.predicted {"type":"string"}
+output.task.tier.push_not_read {"type":"boolean"}
+output.task.tier.reading {"type":"boolean"}
+output.task.tier.set_source {"type":"string"}
+output.task.tier.set_version {"type":"string"}
+output.task.tier.split {"type":"boolean"}
+output.task.tier.tests {"type":["null","string"]}
+output.task.tier.tests_and_project_rules {"type":"boolean"}
+output.task.tier.text_not_reviewed {"type":["null","array"]}
+output.task.tier.text_not_reviewed[] {"type":"string"}
+output.task.title {"type":"string"}
+output.task.type {"type":"string"}
+output.task.updated_at {"type":"string"}
+output.task.url {"type":"string"}
+output.testing {"type":"boolean"}
+output.tests {"type":["null","array"]}
+output.tests[] {"additionalProperties":true,"required":["kind","repo","sha","state"],"type":"object"}
+output.tests[].ended {"type":["null","string"]}
+output.tests[].kind {"type":"string"}
+output.tests[].output {"description":"address of the end of the output, for a person","type":"string"}
+output.tests[].reason {"type":"string"}
+output.tests[].repo {"type":"string"}
+output.tests[].sha {"type":"string"}
+output.tests[].since {"description":"when it was queued, or taken by a machine","type":["null","string"]}
+output.tests[].state {"description":"waiting, running, passed, failed or broken (nobody could run it)","type":"string"}

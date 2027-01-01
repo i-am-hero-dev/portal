@@ -1,0 +1,10 @@
+add_repo
+
+Add a repo to a project. From an API token the repo is added as pending (status pending in the result) and the owner confirms it on the project page; until then no run, hook routing, GitHub delivery or auto-merge uses it. Run tokens may not call it. Confirmed repos link hook events of sessions in them to the project (also the last 30 days). Example: {"project_key":"HERO","remote":"github.com/alice/portal","label":"app"}.
+
+input {"additionalProperties":false,"required":["project_key","remote"],"type":"object"}
+input.label {"description":"short name of the repo in this project, e.g. backend (max 40)","type":"string"}
+input.project_key {"description":"project key such as HERO","type":"string"}
+input.remote {"description":"git remote in any form: github.com/owner/repo, https://..., git@github.com:owner/repo.git","type":"string"}
+
+output as add_directory

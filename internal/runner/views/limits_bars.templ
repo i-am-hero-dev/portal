@@ -1,0 +1,36 @@
+package views
+
+import "iamhero.dev/internal/runner/model"
+
+// profileLimits shows a profile's weekly and 5-hour use as two thin bars with
+// the reset time. Numbers come from the hub's cleaned copy; a window with no
+// number says why instead of showing an empty bar, so unknown never looks like
+// 0%. A number older than an hour is dimmed and marked stale with its age.
+templ profileLimits(r *model.Runner, p model.Profile, data PageData) {
+	if bars := profileBars(p, data.Now); len(bars) > 0 {
+		<ul class="mt-1" data-testid="profile-limits" aria-label={ "Claude limits of " + p.Name }>
+			for _, b := range bars {
+				<li class="flex flex-wrap items-center gap-x-2 tabular-nums" data-testid="limit-row" data-stale?={ b.Stale } data-known?={ b.Known }>
+					<span class="text-muted-foreground" style="min-width:3.5rem">{ b.Label }</span>
+					if b.Known {
+						<span role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow={ itoa(b.Percent) } aria-valuetext={ meterText(b) } aria-label={ b.Label + " limit used" } style={ trackStyle() }>
+							<span style={ fillStyle(b) }></span>
+						</span>
+						<b style="min-width:2.75rem;text-align:right">{ itoa(b.Percent) }%</b>
+						if b.Resets != "" {
+							<span class="text-muted-foreground">{ b.Resets }</span>
+						}
+						if b.Stale {
+							<span class="t-chip t-s-amber" title="The last reading is older than an hour; the runner may be offline or Claude Code has not fetched the usage since">stale · { b.Age }</span>
+						}
+					} else {
+						<span class="text-muted-foreground" title="No number is known: this is not 0%">unknown · { b.Unknown }</span>
+					}
+				</li>
+			}
+		</ul>
+		if w := data.LimitWarnings[WarningKey(r.ID.Hex(), p.Name)]; w != "" {
+			<p class="mt-1 flex flex-wrap items-center gap-x-2" data-testid="limit-warning"><span class="t-chip t-s-amber">ESTIMATE</span><span>{ w }</span></p>
+		}
+	}
+}

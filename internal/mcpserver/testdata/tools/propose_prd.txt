@@ -1,0 +1,13 @@
+propose_prd
+
+Propose a new PRD for a project: the full markdown text plus a short note on what changed. It becomes a draft the owner accepts or rejects on the project's Goals page; the PRD itself does not change until then, and a newer proposal replaces an older one. Example: {"project_key":"DEMO","prd":"## Why it exists\n…","note":"added users and revenue"}.
+
+input {"additionalProperties":false,"required":["project_key","prd"],"type":"object"}
+input.note {"description":"what changed and why, shown to the owner; up to 300 characters","type":"string"}
+input.prd {"description":"the full proposed PRD, markdown (not a patch)","type":"string"}
+input.project_key {"description":"project key such as HERO","type":"string"}
+
+output {"additionalProperties":true,"required":["project_key","status","goals_url"],"type":"object"}
+output.goals_url {"type":"string"}
+output.project_key {"type":"string"}
+output.status {"type":"string"}

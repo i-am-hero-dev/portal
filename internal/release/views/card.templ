@@ -1,0 +1,334 @@
+package views
+
+import (
+	"net/url"
+	"strconv"
+	"strings"
+
+	"iamhero.dev/internal/release"
+	"iamhero.dev/internal/release/model"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// Card says which commit of the project may ship and what keeps the rest. A
+// project that was never deployed with a marker has none: the root stays,
+// hidden, so the card appears after the first one.
+templ Card(v *CardView) {
+	if v.Line == nil {
+		<div id="project-release" hx-get={ v.url() } hx-trigger={ v.triggers() } hx-swap="outerHTML" hidden></div>
+	} else {
+		<section
+			id="project-release"
+			class="t-panel mt-3 max-w-[880px]"
+			aria-labelledby="release-h"
+			hx-get={ v.url() }
+			hx-trigger={ v.triggers() }
+			hx-target="this"
+			hx-swap="outerHTML"
+			hx-disinherit="hx-target hx-swap"
+			data-keep-focus
+			data-focus-fallback="release-h"
+			data-skip-while="release-changed gtd-changed|busy|#project-release"
+		>
+			<div class="t-h">
+				<h2 id="release-h" tabindex="-1">Release</h2>
+				{{ text, class := v.status() }}
+				<span class={ "t-chip", class }>{ text }</span>
+				@components.HelpButton("project-release-help", "the release card")
+				<span class="flex-1"></span>
+				@components.FreshDot("project-release", "#project-release")
+			</div>
+			@answer(v)
+			if v.staleProblem() {
+				<p class="t-form-error" role="alert">The last read failed: { v.Line.Problem }. What you see is from the read before it.</p>
+			}
+			@marks(v)
+			if len(v.Line.Commits) > 0 {
+				@commitList(v)
+				@markForm(v)
+			}
+			@checksForm(v)
+			@help()
+		</section>
+	}
+	if v.Said != "" {
+		<p id="release-said" hx-swap-oob="innerHTML">{ v.Said }</p>
+	}
+}
+
+templ answer(v *CardView) {
+	<div class="t-kv">
+		<span class="t-kv-l">may ship</span>
+		<div class="flex-wrap gap-x-2 gap-y-1 py-1 min-w-0">
+			if v.Answer.Candidate != nil {
+				@commit(v.Answer.Candidate, "ship")
+			} else if v.Answer.UpToDate {
+				<span class="text-muted-foreground">nothing new: production has the newest commit</span>
+			} else if v.unknown() {
+				<span class="[overflow-wrap:anywhere]">not known: { v.Answer.Blocked.Detail }. { v.next(v.Answer.Blocked) }</span>
+			} else {
+				<span class="text-muted-foreground">no commit</span>
+			}
+		</div>
+		if v.Answer.Blocked != nil && !v.unknown() {
+			<span class="t-kv-l">held by</span>
+			@block(v, v.Answer.Blocked, "held")
+		}
+		if p := v.Answer.PassedOver; p != nil {
+			<span class="t-kv-l">passed over</span>
+			<div class="flex-wrap gap-x-2 gap-y-1 py-1 min-w-0">
+				@commit(p.Commit, "passed")
+				<span class="basis-full text-muted-foreground [overflow-wrap:anywhere]">{ p.Detail }</span>
+				<span class="basis-full">Ship a newer commit that has { p.AcceptedAt.ShortSHA() }, once one may ship.</span>
+			</div>
+		}
+		if v.Answer.Checks != nil {
+			<span class="t-kv-l">not green</span>
+			@block(v, v.Answer.Checks, "green")
+		}
+		if t := v.Tag; t != nil {
+			<span class="t-kv-l">tag</span>
+			<div class="flex-wrap gap-x-2 gap-y-1 py-1 min-w-0">
+				if t.Failed {
+					<span class="t-chip t-s-red">NOT TAGGED</span>
+				}
+				<code>release/{ short(t.SHA) }…</code>
+				<span class="text-muted-foreground tabular-nums">{ clock(t.At) }</span>
+				if t.URL != "" {
+					@stepLink("release-tag", t.URL, "open", " the tag on GitHub")
+				}
+				if c := v.Answer.Candidate; t.Failed && (c == nil || c.SHA != t.SHA) {
+					<span class="basis-full">GitHub did not take the tag. This commit is not the one that may ship now, so its tag is not tried again.</span>
+				} else if t.Failed {
+					<span class="basis-full">GitHub did not take the tag, so nothing is deployed. It is tried again by itself; if this stays, see ?</span>
+				} else if v.waitsForDeploy() {
+					<span class="basis-full text-muted-foreground">No deploy result yet. Its runs at GitHub say more.</span>
+				}
+			</div>
+		}
+		if d := v.lastDeploy(); d != nil {
+			<span class="t-kv-l">deploy</span>
+			<div class="flex-wrap gap-x-2 gap-y-1 py-1 min-w-0">
+				<span class={ "t-chip", templ.KV("t-s-red", d.Failed && d.SHA != v.Line.Production), templ.KV("t-s-out", d.Failed && d.SHA == v.Line.Production), templ.KV("t-s-green", !d.Failed) }>{ deployChip(d) }</span>
+				<code>{ short(d.SHA) }</code>
+				<span class="text-muted-foreground tabular-nums">{ clock(d.At) }</span>
+				if d.URL != "" {
+					@stepLink("release-deploy-log", d.URL, "log", " of the "+d.Name+" on GitHub")
+				}
+				if d.Failed && d.Name == model.StepDeployCheck && d.SHA != v.Line.Production {
+					<span class="basis-full"><code>deploy-check</code> failed, so nothing was deployed. It is not started again by itself: run it again at GitHub, or ship a fix.</span>
+				} else if d.Failed && d.SHA != v.Line.Production {
+					<span class="basis-full">It is not started again by itself: run it again at GitHub, or ship a fix.</span>
+				} else if d.Failed {
+					<span class="basis-full text-muted-foreground">This commit is live all the same.</span>
+				}
+			</div>
+		}
+		<span class="t-kv-l">live</span>
+		<div class="flex-wrap gap-x-2 gap-y-1 py-1 min-w-0">
+			if v.Line.Production == "" {
+				<span class="text-muted-foreground">no deploy was reported yet, see ?</span>
+			} else {
+				<code>{ short(v.Line.Production) }</code>
+				<span class="text-muted-foreground tabular-nums">since { clock(v.Line.ProductionAt) }</span>
+				if v.Line.Base == v.Line.Production && !v.Line.OffBranch {
+					<span class="tabular-nums">{ v.after() }</span>
+				}
+				if !v.Line.ReadAt.IsZero() {
+					<span class="text-muted-foreground tabular-nums">read from GitHub { clock(v.Line.ReadAt) }</span>
+				}
+			}
+		</div>
+	</div>
+}
+
+templ block(v *CardView, b *release.Block, place string) {
+	<div class="flex-wrap gap-x-2 gap-y-1 py-1 min-w-0">
+		<span class="t-chip t-s-amber">{ reasonChip(b.Reason) }</span>
+		if b.Commit != nil {
+			@commit(b.Commit, place)
+		}
+		<span class="basis-full text-muted-foreground [overflow-wrap:anywhere]">{ b.Detail }</span>
+		if next := v.next(b); next != "" {
+			<span class="basis-full">{ next }</span>
+		}
+	</div>
+}
+
+// commit is the sha, the title and the tasks of a commit. place keeps the ids
+// apart when the card names a commit twice; a refresh gives the focus back by id.
+templ commit(c *model.Commit, place string) {
+	if c.URL != "" {
+		<a id={ linkID(place, c, 0) } href={ templ.URL(c.URL) } target="_blank" rel="noopener noreferrer" hx-boost="false" class="underline inline-flex items-center min-h-11 md:min-h-6"><code>{ c.ShortSHA() }</code></a>
+	} else {
+		<code>{ c.ShortSHA() }</code>
+	}
+	<span class="flex-1 basis-full md:basis-48 min-w-0 [overflow-wrap:anywhere]">
+		for i, p := range titleParts(c) {
+			if p.key {
+				<a id={ linkID(place, c, i) } href={ templ.SafeURL("/t/" + url.PathEscape(p.text)) } hx-boost="false" class="underline whitespace-nowrap inline-flex items-center min-h-11 md:min-h-6">{ p.text }</a>
+			} else {
+				{ p.text }
+			}
+		}
+	</span>
+}
+
+// marks are the open holds and the approvals, holds first; all but the first few are folded.
+templ marks(v *CardView) {
+	{{ first, rest, unlisted := v.marks() }}
+	if len(first) > 0 {
+		<ul class="t-list" aria-label="Holds and approvals">
+			for _, m := range first {
+				@markRow(v, m)
+			}
+		</ul>
+	}
+	if len(rest) > 0 {
+		<details id="release-marks-list" class="t-defer-rest" data-keep-open>
+			<summary id="release-marks" class="t-week-more px-3">{ strconv.Itoa(len(rest) + unlisted) } more holds and approvals</summary>
+			<ul class="t-list">
+				for _, m := range rest {
+					@markRow(v, m)
+				}
+			</ul>
+			if unlisted > 0 {
+				<p class="t-empty">{ strconv.Itoa(unlisted) } more are not listed</p>
+			}
+		</details>
+	}
+}
+
+templ markRow(v *CardView, m *model.Mark) {
+	<li class="flex flex-wrap items-center sm:items-start gap-x-2 gap-y-1 px-3 py-1 border-b border-border min-w-0">
+		<span class={ "t-chip", templ.KV("t-s-amber", m.Kind == model.KindHold), templ.KV("t-s-out", m.Kind != model.KindHold) }>{ v.markChip(m) }</span>
+		<code>{ short(m.SHA) }</code>
+		<div class="flex items-center sm:items-start gap-2 flex-1 basis-full sm:basis-0 min-w-0">
+			<span class="flex-1 min-w-0 [overflow-wrap:anywhere]">{ m.Reason } <span class="text-muted-foreground tabular-nums">{ markBy(m) }</span>
+				if note := v.approvalNote(m); note != "" {
+					<span class="block mt-1 text-muted-foreground">{ note }</span>
+				}
+			</span>
+			<form hx-post={ v.url() + "/marks/" + m.ID.Hex() + "/clear" } hx-target="#project-release" hx-swap="outerHTML" hx-confirm={ clearQuestion(v.State, m) } data-focus-after="release-h">
+				@components.Button(components.ButtonProps{Type: "submit", Size: components.SizeSM, Attrs: templ.Attributes{"aria-label": "Clear: " + v.markChip(m) + " " + short(m.SHA) + ", " + markBy(m), "data-focus-after": "release-h"}}) {
+					Clear
+				}
+			</form>
+		</div>
+	</li>
+}
+
+templ commitList(v *CardView) {
+	{{ list := v.commits() }}
+	<details id="release-commits-list" class="t-defer-rest" data-keep-open>
+		<summary id="release-commits" class="t-week-more px-3">commits after production, newest first</summary>
+		<ul class="t-list">
+			for _, c := range list {
+				@commitRow(v, c)
+			}
+		</ul>
+		if v.older() > 0 {
+			<p class="t-empty">{ v.older() } more are not listed</p>
+		}
+	</details>
+}
+
+templ commitRow(v *CardView, c *model.Commit) {
+	<li class="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1 border-b border-border min-w-0">
+		@commit(c, "row")
+		if v.isCandidate(c) {
+			<span class="t-chip t-s-green">MAY SHIP</span>
+		}
+		if v.marked(c, model.KindHold) {
+			<span class="t-chip t-s-amber">HOLD</span>
+		}
+		if v.marked(c, model.KindApproval) {
+			if v.lapsed(c.SHA) {
+				<span class="t-chip t-s-out">{ approvalLapsed }</span>
+			} else {
+				<span class="t-chip t-s-out">APPROVED</span>
+			}
+		}
+		if c.TextOnly {
+			<span class="t-chip t-s-out">TEXT ONLY</span>
+		}
+		if c.NotInDeploy != "" {
+			<span class="t-chip t-s-out whitespace-normal h-auto max-w-full [overflow-wrap:anywhere]">{ notInDeploy(c) }</span>
+		}
+	</li>
+}
+
+templ markForm(v *CardView) {
+	<details class="t-defer-rest" data-busy-open>
+		<summary id="release-mark" class="t-week-more px-3">hold or approve a commit</summary>
+		<form class="t-link-form" hx-post={ v.url() + "/marks" } hx-target="#project-release" hx-swap="outerHTML">
+			// Enter in the field must not choose between the two buttons.
+			<button type="submit" disabled hidden></button>
+			<select id="release-mark-sha" name="sha" class="t-in w-full" style="flex:1 1 100%" aria-label="Commit">
+				for _, c := range v.options() {
+					<option value={ c.SHA } selected?={ v.preselect(c) }>{ option(c) }</option>
+				}
+			</select>
+			<input id="release-mark-reason" name="reason" class="t-in" required maxlength="300" autocomplete="off" placeholder="why, in one line" aria-label="Reason"/>
+			@components.Button(components.ButtonProps{Type: "submit", Attrs: templ.Attributes{"name": "kind", "value": model.KindHold}}) {
+				Hold
+			}
+			@components.Button(components.ButtonProps{Kind: components.KindOK, Type: "submit", Attrs: templ.Attributes{"name": "kind", "value": model.KindApproval}}) {
+				Approve
+			}
+		</form>
+	</details>
+}
+
+templ checksForm(v *CardView) {
+	<details class="t-defer-rest" data-busy-open>
+		<summary id="release-checks" class="t-week-more px-3">
+			if len(v.Line.Checks) == 0 {
+				set required checks: nothing ships yet
+			} else {
+				required checks: { strings.Join(v.Line.Checks, ", ") }
+				if v.fromPulls() {
+					<span>· on the PR</span>
+				}
+			}
+		</summary>
+		<form class="t-link-form" hx-post={ v.url() + "/checks" } hx-target="#project-release" hx-swap="outerHTML">
+			<textarea id="release-checks-names" name="checks" rows="3" class="t-in" style="height:auto;flex:1 1 100%" placeholder="one check name a line" aria-label="Checks a commit must have passed, one name a line">{ v.checks() }</textarea>
+			<label for="release-checks-from" class="self-center text-muted-foreground">they must have passed</label>
+			<select id="release-checks-from" name="from" class="t-in max-md:w-full">
+				<option value={ model.ChecksFromMain } selected?={ !v.fromPulls() }>after the merge, on { v.branch() }</option>
+				<option value={ model.ChecksFromPull } selected?={ v.fromPulls() }>before the merge, on its PR</option>
+			</select>
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+				Save checks
+			}
+		</form>
+	</details>
+}
+
+templ stepLink(id, url, text, more string) {
+	<a id={ id } href={ templ.URL(url) } target="_blank" rel="noopener noreferrer" hx-boost="false" class="underline inline-flex items-center min-h-11 min-w-11 md:min-h-6 md:min-w-0">{ text }<span class="sr-only">{ more }</span></a>
+}
+
+templ help() {
+	@components.HelpSheet("project-release-help", "Release") {
+		<p><b>What it is.</b> Which commit of the default branch may go to production now. iamhero says it, and where it is set up to, puts a tag on that commit, which a workflow at GitHub deploys. Elsewhere a person or an agent does the deploy.</p>
+		<ul class="list-disc pl-5">
+			<li><b>May ship</b>: the newest commit that passed all required checks and where every commit since production has an ok review of its task, made on that commit or a later one, or needs none (see Text only and Not in this deploy). Agents get the same answer.</li>
+			<li><b>Text only</b>: a commit that changes nothing but <code>docs/</code>, <code>.claude/</code>, Markdown files of the top folder, of <code>oss/</code> or <code>.github/</code>, and in any folder documents such as <code>README.md</code> or <code>CLAUDE.md</code>. It needs no review and no task. A review that sends its task back does not stop it: it stops only the commits of that task with code. A hold does stop it. Other Markdown counts as code: a program may be built from it.</li>
+			<li><b>Not in this deploy</b>: a commit with code of which the deploy puts nothing on the server, such as one of the runner only. The repo lists these paths in <code>.iamhero/release.yaml</code>. It holds nothing here, reviewed or not; a hold does stop it.</li>
+			<li><b>No task</b>: a commit with code that names no task. An ok review of a Codex session made on this commit lets it ship. If none can be had, approve it here.</li>
+			<li><b>Held by</b>: the first commit that stops itself and all after it, why, and what to do. An earlier commit may still ship. <b>Not green</b>: a newer commit that nobody holds, but its checks failed or did not finish.</li>
+			<li><b>Passed over</b>: a newer commit with green checks that still may not ship, because it has work whose ok was given at a later commit.</li>
+			<li><b>Live</b>: the commit on production, as the last deploy reported it with <code>scripts/deploy-marker.sh</code> (it posts to <code>/api/v1/deploys</code> with the repo). The report needs a token with "decide releases" (Settings, API tokens); with any other the tasks are marked, but Live stays as it was.</li>
+			<li><b>Tag</b>: the last commit that got the tag <code>release/&lt;sha&gt;</code>, which starts its deploy. "Not tagged" means that GitHub refused it: the iamhero GitHub App needs "Contents: write" and "Workflows: write" on the repo.</li>
+			<li><b>Deploy</b>: how the newest deploy by GitHub Actions ended, with its log. A failed check before the deploy counts as a failed deploy. A failed one is not started again by itself: run it again at GitHub, or ship a fix. A deploy made by hand is not listed; what runs is under Live. Agents ask for one commit with <code>release_status</code>.</li>
+			<li><b>Hold</b> keeps a commit and all after it off production, whatever the reviews say. Any agent can set one; only you here, or a token with "decide releases", can clear it.</li>
+			<li><b>Approve</b> replaces a missing ok: for a change that only production can prove, or when no reviewer can be had. Your approval stands until you withdraw it, also when a later review sends the work back. An approval that an agent gave is cancelled by such a review. Agents ask you for it only when a review cannot help. Here it is about that one commit: earlier ones that a review sent back still hold the release.</li>
+			<li><b>Approve on the page of a task</b> accepts the task's work up to that commit: the earlier commits of the task that it is built on ship too, also those a review sent back. If a commit was approved alone (on this card, for example) and an earlier one of the task is still held for a review, its row on the page of the task has "Approve earlier work too". A commit of the task made on another branch, which this one does not contain, needs its own Approve. A question there can also show a commit of another task, or of none: Approve on it is about that commit alone.</li>
+			<li>Neither closes a task or ends a hold. Newer work of the task needs its own review. <b>Clear</b> withdraws an approval, or ends a hold.</li>
+			<li><b>Required checks</b> are the names of GitHub check runs, one a line. None set: nothing ships. They must have passed on the commit itself or, if you choose that under required checks, on the last commit of its merged pull request. With that choice a commit pushed straight to the branch still needs its own checks, and holds what comes after it until it has them.</li>
+			<li><b>When it changes.</b> The commits are read from GitHub after a push, a finished check and a deploy marker, and once an hour. The page shows the last read.</li>
+		</ul>
+	}
+}

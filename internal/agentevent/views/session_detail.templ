@@ -1,0 +1,179 @@
+package views
+
+import (
+	"time"
+
+	"iamhero.dev/internal/agentevent/model"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// SessionDetail is what an opened line shows. It refreshes itself, and its forms
+// answer with it, so the list around it never touches what is typed here.
+templ SessionDetail(d DetailView) {
+	{{ r, v := d.Row, d.View }}
+	<div id={ domID("sdetin", r.SessionID) } class="t-sdet-in" hx-get={ detailURL(r.SessionID) } hx-trigger="fresh-refresh, poll-30s from:body" hx-target="this" hx-swap="outerHTML" hx-disinherit="*" data-skip-while={ "poll fresh-refresh|busy|#" + domID("sdetin", r.SessionID) } data-keep-focus data-keep-place>
+		if v.Notice != "" {
+			<p class="py-1" role="status">{ v.Notice }</p>
+		}
+		<dl class="t-sfacts">
+			<div>
+				<dt>state</dt>
+				<dd>
+					<span class={ estimateChip(r.Estimate) } title={ estimateTitle(&r) }>{ r.Estimate.Label() }</span>
+					if r.HasLiveChannel(v.Now) {
+						<span class="t-chip t-c-teal" title="a channel is connected: a message usually wakes this session within seconds">instant</span>
+					} else {
+						<span class="t-chip t-s-out" title={ cannotReceive(&r, v.Now) }>{ noChannelChip(&r, v.Now) }</span>
+					}
+				</dd>
+			</div>
+			<div>
+				<dt>task</dt>
+				<dd>
+					if r.TaskKey != "" {
+						<a id={ domID("stask", r.SessionID) } href={ templ.SafeURL("/t/" + r.TaskKey) } hx-boost="false" class="t-key-link">{ r.TaskKey }</a>
+					} else {
+						holds none
+					}
+				</dd>
+			</div>
+			<div>
+				<dt>project</dt>
+				<dd>
+					@sessionProjects(r, true)
+					if len(r.Projects) == 0 && !noProject(&r) {
+						not known
+					}
+				</dd>
+			</div>
+			<div><dt>orchestrator</dt><dd>{ rolesText(r.Roles) }</dd></div>
+			<div>
+				<dt>runs in</dt>
+				<dd>
+					{ whereText(&r) }
+					if by := r.Process.StartedBy(); by != "" && !r.Closed {
+						<span class="block"><span class="t-chip t-s-amber">no visible tab</span> started by { by } · <button type="button" id={ domID("snotab", r.SessionID) } class="t-chip t-s-out" data-dialog-open="help-no-tab" aria-haspopup="dialog">how to reach it</button></span>
+					}
+				</dd>
+			</div>
+			if r.Cwd != "" {
+				<div>
+					<dt>folder</dt>
+					<dd>
+						{ r.Cwd }
+						if r.GitBranch != "" {
+							<span class="t-chip t-c-gray">{ r.GitBranch }</span>
+						}
+					</dd>
+				</div>
+			}
+			<div><dt>started</dt><dd>@moment(r.CreatedAt, v.Now)</dd></div>
+			<div><dt>last seen</dt><dd>@moment(r.LastEventAt, v.Now)</dd></div>
+			<div><dt>used</dt><dd>{ usedText(r.Tokens) }</dd></div>
+			<div><dt>session id</dt><dd><code>{ r.SessionID }</code></dd></div>
+		</dl>
+		if r.Estimate == model.EstimateStuck && r.TaskKey != "" {
+			@stuckActions(r, v)
+		}
+		<div class="t-srow-tools">
+			@titleForm(r)
+			@folderForm(r, v)
+		</div>
+		@folderAdded(r, v)
+		<h4 class="t-label mt-3">Messages</h4>
+		@sessionMessages(r, v)
+		if r.HasLiveChannel(v.Now) {
+			@sendForm(r)
+		} else {
+			@unsentText(r)
+			<p id={ formID(r.SessionID) + "-why" } class="text-muted-foreground mt-1 [overflow-wrap:anywhere]">{ cannotReceive(&r, v.Now) }</p>
+		}
+		@callLog(d.Log, r.SessionID, "a sample: at most one call every 30 seconds, and the failed ones")
+	</div>
+}
+
+// HostedDetail is SessionDetail for an agent that a runner hosts. Everything a
+// person can do with it is on its own page.
+templ HostedDetail(d HostedView) {
+	{{ id := hostedID(d.Run) }}
+	<div id={ domID("sdetin", id) } class="t-sdet-in" hx-get={ hostedURL(d.Run) } hx-trigger="fresh-refresh, poll-30s from:body" hx-target="this" hx-swap="outerHTML" hx-disinherit="*" data-keep-focus data-keep-place>
+		<dl class="t-sfacts">
+			<div><dt>state</dt><dd><span class={ "t-chip", hostedState(d.Run, d.Now).Chip }>{ hostedState(d.Run, d.Now).Label }</span>
+				if hostedState(d.Run, d.Now).Note {
+					<span class="whitespace-normal break-words">{ hostedState(d.Run, d.Now).Title }</span>
+				}
+			</dd></div>
+			<div>
+				<dt>task</dt>
+				<dd><a id={ domID("stask", id) } href={ templ.SafeURL("/t/" + d.Run.TaskKey) } hx-boost="false" class="t-key-link">{ d.Run.TaskKey }</a> { d.Run.Title }</dd>
+			</div>
+			if key := RunProject(d.Run); key != "" {
+				<div><dt>project</dt><dd>{ key }</dd></div>
+			}
+			<div><dt>what it is</dt><dd>{ hostedKind(d.Run) }</dd></div>
+			<div><dt>runs in</dt><dd>{ hostedWhere(d.Run) }</dd></div>
+			<div><dt>started</dt><dd>@moment(d.Run.CreatedAt, d.Now)</dd></div>
+			<div><dt>last seen</dt><dd>@moment(hostedLast(d.Run), d.Now)</dd></div>
+			<div><dt>used</dt><dd>{ hostedUsed(d.Run) }</dd></div>
+			if d.Run.SessionID != "" {
+				<div><dt>session id</dt><dd><code>{ d.Run.SessionID }</code></dd></div>
+			}
+			<div><dt>run id</dt><dd><code>{ d.Run.ID.Hex() }</code></dd></div>
+		</dl>
+		<p><a id={ domID("sfull", id) } href={ templ.SafeURL("/runner-sessions/" + d.Run.ID.Hex()) } hx-boost="false" class="t-btn">Open the session page</a></p>
+		@callLog(d.Log, id, "")
+	</div>
+}
+
+templ moment(at, now time.Time) {
+	<time class="tabular-nums" datetime={ at.UTC().Format("2006-01-02T15:04:05Z") }>{ at.UTC().Format("2006-01-02 15:04 UTC") }</time> · { ago(now, at) }
+}
+
+// callLog lists the latest tool calls. Tool and summary are written by an agent:
+// text only, escaped.
+templ callLog(log []model.Activity, id, note string) {
+	<div class="flex items-center gap-2 mt-3">
+		<h4 class="t-label">Tool calls</h4>
+		<span class="text-muted-foreground">
+			if len(log) == 0 {
+				none stored
+			} else {
+				the latest { itoa(len(log)) }, newest first
+				if note != "" {
+					· { note }
+				}
+			}
+		</span>
+		<span class="flex-1"></span>
+		@components.FreshDot("log-"+id, "#"+domID("sdetin", id))
+	</div>
+	if len(log) > 0 {
+		<ol id={ domID("slog", id) } class="t-slog" tabindex="0" aria-label="Tool calls, newest first" data-keep-scroll>
+			for _, a := range log {
+				<li class={ templ.KV("t-slog-bad", a.Failed) }>
+					<time class="text-muted-foreground tabular-nums" datetime={ a.At.UTC().Format("2006-01-02T15:04:05Z") } title={ a.At.UTC().Format("2006-01-02 15:04:05 UTC") }>{ a.At.UTC().Format("15:04:05") }</time>
+					<b title={ a.Tool }>{ a.Tool }</b>
+					<span class="min-w-0">
+						if a.Failed {
+							<span class="t-chip t-s-red">error</span>
+						}
+						{ a.Summary }
+					</span>
+				</li>
+			}
+		</ol>
+	}
+}
+
+// noTabHelp says how to get to a session that no terminal window shows.
+templ noTabHelp() {
+	@components.HelpSheet("help-no-tab", "A session without a visible tab") {
+		<p>A terminal tab starts a shell, and the shell starts Claude Code. This session was started by another program, so there is probably no tab to look for. "Runs in" names that program, the process id and the terminal.</p>
+		<ul class="grid gap-1 list-disc pl-5">
+			<li><b>Started by herdr-core:</b> it lives in a Herdr terminal; "runs in" shows its number, for example t7. On that computer <code>herdr-core attach t7</code> shows it in your tab (<code>ctrl+\</code> leaves it running), <code>herdr-core ls</code> lists all of them, and <code>herdr-core kill t7</code> ends it.</li>
+			<li><b>Started by anything else:</b> look at that program first, it may show the session itself. To stop only the session, run <code>kill</code> with its process id on that computer.</li>
+			<li><b>Before you stop one:</b> see above whether it holds a task. A message asking it to finish and release the task is kinder than ending it in the middle of a step.</li>
+		</ul>
+		<p>The hook of the iamhero plugin reports this. A session with an older plugin, or a Codex or Pi session, says nothing here.</p>
+	}
+}

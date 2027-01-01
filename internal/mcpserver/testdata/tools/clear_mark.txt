@@ -1,0 +1,9 @@
+clear_mark
+
+End a hold on a commit or a pull request, or withdraw an approval. Only a browser session or a token with releases:write may, and an orchestrator run for what an agent set; the record keeps who set and who cleared it. Example: {"project_key":"HERO","mark_id":"<id>"}.
+
+input {"additionalProperties":false,"required":["project_key","mark_id"],"type":"object"}
+input.mark_id {"description":"the id from hold_commit, approve_commit or marks of release_candidate; of a hold on a pull request, from list_open_prs or get_delivery","type":"string"}
+input.project_key {"description":"project key such as HERO","type":"string"}
+
+output as approve_commit

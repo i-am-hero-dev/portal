@@ -1,0 +1,123 @@
+package views
+
+import (
+	"iamhero.dev/internal/shared/views/components"
+	"net/url"
+	"strconv"
+)
+
+// Project is the "spend per task" card of the project page: what the tasks
+// done in each of the last 8 weeks cost, in sum and per task. Each week loads
+// its prices by itself, and a click on the freshness dot reads every week
+// again in place, so the numbers stay while the new ones come. No done task yet: the root stays, hidden, and asks
+// again after a change, so the card appears with the first one.
+templ Project(v *ProjectView) {
+	if len(v.Weeks) == 0 {
+		<div id="project-spend" hx-get={ v.URL() } hx-trigger="gtd-changed from:body delay:10s, poll-offline-5m from:body" hx-swap="outerHTML" hidden></div>
+	} else {
+		<section id="project-spend" class="t-panel mt-3 max-w-[880px]" aria-labelledby="pspend-h">
+			<div class="t-h">
+				<h2 id="pspend-h">Spend per task, by week</h2>
+				@components.HelpButton("project-spend-help", "the weekly spend numbers")
+				<span class="flex-1"></span>
+				@components.FreshDot("project-spend", "#project-spend")
+			</div>
+			<table class="t-table tabular-nums" aria-labelledby="pspend-h">
+				<thead>
+					<tr>
+						<th scope="col">Week</th>
+						<th scope="col" class="text-right">Done</th>
+						<th scope="col" class="text-right">Sum</th>
+						<th scope="col" class="text-right">Median</th>
+					</tr>
+				</thead>
+				for _, w := range v.Weeks {
+					@WeekRows(w)
+				}
+			</table>
+			@projectHelp()
+		</section>
+	}
+}
+
+// WeekRows is one week: its numbers and, when there are any, a second line
+// with the tasks whose spend is not known.
+// The weeks of a card load one after another (hx-sync): each fits the request
+// budget alone, all at once they slow each other down past it.
+templ WeekRows(v *WeekView) {
+	<tbody
+		id={ "project-spend-week-" + v.day() }
+		class="border-b border-border last:border-b-0"
+		data-week={ v.day() }
+		data-fresh-part="#project-spend"
+		data-lazy-fail={ "Couldn't load the week " + v.label() }
+		hx-get={ v.URL() }
+		hx-trigger={ v.triggers() }
+		hx-target="this"
+		hx-sync="closest section:queue all"
+		hx-swap="outerHTML"
+	>
+		<tr class="border-b-0">
+			<th scope="row">
+				if v.Current() {
+					<span class="whitespace-nowrap">this week,</span> <span class="whitespace-nowrap">from { v.weekDay(0) }</span>
+				} else {
+					<span class="whitespace-nowrap">{ v.weekDay(0) } –</span> <span class="whitespace-nowrap">{ v.weekDay(6) }</span>
+				}
+			</th>
+			<td class={ "text-right", templ.KV("text-muted-foreground", v.Week.Done == 0) }>{ strconv.Itoa(v.Week.Done) }</td>
+			if v.Loading {
+				<td class="t-week-wait text-right text-muted-foreground" aria-label="loading">…</td>
+				<td class="t-week-wait text-right text-muted-foreground" aria-label="loading">…</td>
+			} else {
+				<td class="text-right whitespace-nowrap">{ v.sum() }</td>
+				<td class="text-right">
+					<b class="whitespace-nowrap">{ v.median() }</b>
+					if v.medianOf() != "" {
+						<span class="whitespace-nowrap text-muted-foreground">({ v.medianOf() }<span class="sr-only"> tasks</span>)</span>
+					}
+				</td>
+			}
+		</tr>
+		// app.js puts a failed request and its RETRY here; empty, it is not shown.
+		<tr class="t-week-err border-b-0 hover:bg-transparent"><td colspan="4" data-error-host></td></tr>
+		if len(v.Week.Unknown) > 0 || v.Week.Untracked > 0 {
+			<tr class="border-b-0 hover:bg-transparent">
+				<td colspan="4" class="text-muted-foreground pt-0">
+					<div class="flex flex-wrap gap-x-3">
+						if len(v.Week.Unknown) > 0 {
+							<details class="open:basis-full">
+								<summary id={ "week-more-" + v.day() } class="t-week-more">{ v.unknown() }<span class="sr-only">, week { v.label() }</span></summary>
+								<ul>
+									for i := range v.Week.Unknown {
+										<li class="flex flex-wrap gap-x-2 py-1">
+											<a id={ "week-task-" + v.Week.Unknown[i].Key } href={ templ.SafeURL("/t/" + url.PathEscape(v.Week.Unknown[i].Key)) } class="t-key-link underline underline-offset-2" hx-boost="false">{ v.Week.Unknown[i].Key }</a>
+											<span class="min-w-0 flex-1 basis-40 text-foreground [overflow-wrap:anywhere]">{ v.Week.Unknown[i].Title }</span>
+											<span class="whitespace-nowrap">{ known(&v.Week.Unknown[i]) }</span>
+										</li>
+									}
+								</ul>
+							</details>
+						}
+						if v.Week.Untracked > 0 {
+							<p class="t-week-note">{ v.untracked() }</p>
+						}
+					</div>
+				</td>
+			</tr>
+		}
+	</tbody>
+}
+
+templ projectHelp() {
+	@components.HelpSheet("project-spend-help", "Spend per task, by week") {
+		<p><b>What it is.</b> The price of the agent work on the tasks that were finished in a week, at API list prices (checked { pricesChecked() }): the same number as the spend row on each task's page. The newest session work can take a minute or more to show here. It shows whether a task costs more than it used to.</p>
+		<p><b>What it is not.</b> Not a bill and not a budget. On a subscription nothing is billed per token, and nothing here stops or limits work.</p>
+		<p><b>Week</b>: Monday to Sunday (UTC), by the day the task was done. All the work on a task counts in that week, also when it was made earlier. Tasks that are still open are not here.</p>
+		<p><b>Sum</b>: every known price of the week. <b>≥</b> means some work has no price, so the real sum is at least this much.</p>
+		<p><b>Median</b>: half of the tasks cost less, half cost more. Only tasks whose whole price is known are in it, so one very long task does not move it much. <b>(4 of 7)</b> next to it: 7 tasks had agent work and only 4 have a whole price. The others are often the long ones, so the real median may be higher.</p>
+		<p><b>unknown</b>: tasks with work that has no price, for example a session that sent no token counts or a model missing from the price table. Open the line to see them; the task's own page says what is missing. A task whose sessions are not added up yet is here too, usually for up to a minute; its own page may already show the price. Their known part is in the sum, never in the median.</p>
+		<p><b>no agent work recorded</b>: done tasks with no run, no session that claimed them and no counted Codex review. They may have been done by hand, or by an agent that did not claim them. They are shown on this line and are in neither number.</p>
+		<p><b>Not counted</b>: the hub's own model calls (tier prediction, review of tasks). A subtask is a task of its own.</p>
+	}
+}

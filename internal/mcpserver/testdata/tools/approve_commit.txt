@@ -1,0 +1,23 @@
+approve_commit
+
+Let a commit ship without an ok review: its scenario can only be checked on production. For a commit that names no task get an ok of a Codex session instead. Only a browser session or a token with releases:write may, and an orchestrator run unless a person withdrew an approval of this commit. It does not accept the task. A later back cancels the approval of an orchestrator run, not that of a person. Example: {"project_key":"HERO","sha":"a1b2c3d4","reason":"S3 can only be checked on production"}.
+
+input {"additionalProperties":false,"required":["project_key","sha","reason"],"type":"object"}
+input.project_key {"description":"project key such as HERO","type":"string"}
+input.reason {"description":"why, one line up to 300 characters; the owner reads it","type":"string"}
+input.sha {"description":"a commit after production, 7 characters or more","type":"string"}
+
+output {"additionalProperties":true,"required":["mark"],"type":"object"}
+output.mark {"additionalProperties":true,"required":["id","kind","reason","by","at"],"type":"object"}
+output.mark.at {"type":"string"}
+output.mark.by {"type":"string"}
+output.mark.cleared_at {"type":"string"}
+output.mark.cleared_by {"type":"string"}
+output.mark.counts {"type":["null","boolean"]}
+output.mark.id {"type":"string"}
+output.mark.kind {"type":"string"}
+output.mark.note {"type":"string"}
+output.mark.pr {"type":"integer"}
+output.mark.reason {"type":"string"}
+output.mark.repo {"type":"string"}
+output.mark.sha {"type":"string"}

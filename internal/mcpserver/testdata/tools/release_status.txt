@@ -1,0 +1,31 @@
+release_status
+
+Where one commit of the default branch is on its way to production: where (production, released, waiting, unknown), its checks, tag, build and deploy with a link to the log of each and, for a failed job, the failing tests with their first error, the tasks that have it and the tasks that went live with it. Without sha: the commit on production. Example: {"project_key":"HERO","sha":"a1b2c3d4"}. See guide topic release.
+
+annotations {"idempotentHint":false,"readOnlyHint":true}
+
+input {"additionalProperties":false,"required":["project_key"],"type":"object"}
+input.project_key {"description":"project key such as HERO","type":"string"}
+input.sha {"description":"a commit of the default branch, 7 digits or more; omit for the one on production","type":"string"}
+
+output {"additionalProperties":true,"required":["sha","where","steps","tasks"],"type":"object"}
+output.production {"type":"string"}
+output.released_tasks {"type":["null","array"]}
+output.released_tasks[] {"type":"string"}
+output.sha {"type":"string"}
+output.steps {"type":["null","array"]}
+output.steps[] {"additionalProperties":true,"required":["name","ok","conclusion","at"],"type":"object"}
+output.steps[].at {"type":"string"}
+output.steps[].conclusion {"type":"string"}
+output.steps[].failing_tests {"type":["null","array"]}
+output.steps[].failing_tests[] {"additionalProperties":true,"required":["test"],"type":"object"}
+output.steps[].failing_tests[].error {"type":"string"}
+output.steps[].failing_tests[].test {"type":"string"}
+output.steps[].log {"type":"string"}
+output.steps[].log_url {"type":"string"}
+output.steps[].more_failures {"type":"integer"}
+output.steps[].name {"type":"string"}
+output.steps[].ok {"type":"boolean"}
+output.tasks {"type":["null","array"]}
+output.tasks[] {"type":"string"}
+output.where {"type":"string"}

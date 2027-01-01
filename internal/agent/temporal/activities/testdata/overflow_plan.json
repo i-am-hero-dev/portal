@@ -1,0 +1,18 @@
+{
+  "subtasks": [
+    {"order": 1, "title": "Task 1", "description": "D1", "complexity": "low", "dependsOn": [], "fileOwnership": [], "rationale": "R1"},
+    {"order": 2, "title": "Task 2", "description": "D2", "complexity": "low", "dependsOn": [], "fileOwnership": [], "rationale": "R2"},
+    {"order": 3, "title": "Task 3", "description": "D3", "complexity": "low", "dependsOn": [], "fileOwnership": [], "rationale": "R3"},
+    {"order": 4, "title": "Task 4", "description": "D4", "complexity": "low", "dependsOn": [], "fileOwnership": [], "rationale": "R4"},
+    {"order": 5, "title": "Task 5", "description": "D5", "complexity": "low", "dependsOn": [], "fileOwnership": [], "rationale": "R5"},
+    {"order": 6, "title": "Task 6", "description": "D6", "complexity": "low", "dependsOn": [], "fileOwnership": [], "rationale": "R6"},
+    {"order": 7, "title": "Task 7", "description": "D7", "complexity": "low", "dependsOn": [], "fileOwnership": [], "rationale": "R7"},
+    {"order": 8, "title": "Task 8", "description": "D8", "complexity": "low", "dependsOn": [], "fileOwnership": [], "rationale": "R8"},
+    {"order": 9, "title": "Task 9", "description": "D9", "complexity": "low", "dependsOn": [], "fileOwnership": [], "rationale": "R9"},
+    {"order": 10, "title": "Task 10", "description": "D10", "complexity": "low", "dependsOn": [], "fileOwnership": [], "rationale": "R10"},
+    {"order": 11, "title": "Task 11 overflow", "description": "D11", "complexity": "low", "dependsOn": [], "fileOwnership": [], "rationale": "R11"},
+    {"order": 12, "title": "Task 12 overflow", "description": "D12", "complexity": "low", "dependsOn": [], "fileOwnership": [], "rationale": "R12"}
+  ],
+  "totalComplexity": "high",
+  "estimatedEffort": "1 week"
+}

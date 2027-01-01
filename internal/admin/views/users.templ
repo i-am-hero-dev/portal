@@ -1,0 +1,76 @@
+package views
+
+import (
+	"iamhero.dev/internal/admin/model"
+	bmodel "iamhero.dev/internal/billing/model"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// usersPanel lists accounts with their request-rate level and a button to
+// switch it. A search field narrows the list by e-mail (a plain GET).
+templ usersPanel(d PageData) {
+	<section class="t-panel mt-3" aria-labelledby="admin-users-h">
+		<div class="t-h">
+			<h2 id="admin-users-h">Users</h2>
+			<span class="text-muted-foreground tabular-nums">{ countText(len(d.Users)) }</span>
+			<span class="flex-1"></span>
+			@components.HelpButton("help-admin-users", "the rate levels")
+		</div>
+		<form method="get" action="/admin" class="flex gap-2 px-3 py-2" role="search">
+			<input type="search" name="q" value={ d.Query } maxlength="100" placeholder="part of an e-mail" aria-label="Find a user by e-mail" autocomplete="off" class="t-in flex-1 min-w-0"/>
+			<button type="submit" class="t-btn t-btn-sm">Find</button>
+		</form>
+		if len(d.Users) == 0 {
+			if d.Query != "" {
+				<p class="t-empty">no users match "{ d.Query }" · <a href="/admin" hx-boost="false" class="underline">clear</a></p>
+			} else {
+				<p class="t-empty">no users yet</p>
+			}
+		} else {
+			<ul class="t-list max-w-5xl">
+				for _, u := range d.Users {
+					@UserRow(u)
+				}
+			</ul>
+		}
+	</section>
+	@components.HelpSheet("help-admin-users", "The rate level of a user") {
+		<p>The level says how many requests a minute <b>one API token or MCP key</b> of that user may send. It replaces the request numbers of the plan for /api and /mcp. The plan still decides the features and quotas (runners, tokens, AI calls a day, storage), and the browser limit stays what the plan says.</p>
+		<ul class="grid gap-1">
+			<li><b>simple</b>: 300 requests a minute per token. Every new user starts here.</li>
+			<li><b>advanced</b>: 1200 requests a minute per token. For heavy agent use.</li>
+		</ul>
+		<p>Each row shows the plan, the level, how many tasks the account holds, when it signed up, when it was last seen and where it came from (country, referrer, utm source). The e-mail opens that user's page. The button switches the level at once; the limiter picks it up within about 30 seconds. A token that goes over its level gets 429 with a wait time until the minute is over, then works again. The demo account has its own lower limit and is not listed. Only you can change a level; the user sees theirs on their Plan page. The list shows the 100 newest accounts: use the search to find an older one.</p>
+	}
+}
+
+// UserRow is one user: e-mail, level chip with the numbers, and the button
+// that switches to the other level. It is also the answer of the POST, so
+// htmx swaps the row in place.
+templ UserRow(u model.User) {
+	<li id={ rowID(u) } class="t-wh" data-testid="admin-user-row">
+		<div class="min-w-0">
+			<p class="min-w-0 [overflow-wrap:anywhere]"><a href={ templ.SafeURL(detailURL(u)) } class="t-id-link">{ u.Email }</a></p>
+			<p class="text-muted-foreground">
+				<span class="t-chip t-s-ink">{ string(u.Plan) }</span>
+				<span class={ "t-chip", tierChip(u.RateTier) } title="request-rate level">{ string(u.RateTier) } level</span>
+				<span class="t-nowrap">{ taskCountText(u.Tasks) }</span> · <span class="t-nowrap">signed up { dayText(u.CreatedAt) }</span> · <span class="t-nowrap">seen { seenText(u.LastSeenAt) }</span>
+			</p>
+			if u.Source != "" {
+				<p class="text-muted-foreground [overflow-wrap:anywhere]">from { u.Source }</p>
+			}
+		</div>
+		<form hx-post={ tierURL(u) } hx-target={ "#" + rowID(u) } hx-swap="outerHTML" hx-disabled-elt="find button" class="t-wh-act flex-wrap">
+			<input type="hidden" name="tier" value={ string(otherTier(u.RateTier)) }/>
+			<button type="submit" class="t-btn t-btn-sm" aria-label={ "Make " + u.Email + " " + string(otherTier(u.RateTier)) }>make { string(otherTier(u.RateTier)) }</button>
+		</form>
+	</li>
+}
+
+// tierChip colours the advanced level; simple stays neutral.
+func tierChip(t bmodel.RateTier) string {
+	if t == bmodel.RateAdvanced {
+		return "t-s-green"
+	}
+	return "t-s-ink"
+}

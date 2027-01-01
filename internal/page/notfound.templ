@@ -1,0 +1,35 @@
+package page
+
+// NotFoundPage is what a browser gets for an address of the pages host that
+// leads to no page. It says the same for a mistyped, unpublished and disabled
+// address, so nobody learns from it which one it was.
+templ NotFoundPage() {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<meta name="robots" content="noindex"/>
+			<title>Page not found</title>
+			<style>
+				:root { color-scheme: light dark; }
+				body { margin: 0; font: 16px/1.5 ui-monospace, Menlo, Consolas, monospace; background: #fffdf7; color: #1a1a1a; }
+				main { max-width: 34rem; margin: 12vh auto 0; padding: 0 16px; overflow-wrap: anywhere; }
+				h1 { margin: 0 0 8px; font-size: 20px; border-left: 3px solid #c2410c; padding-left: 10px; }
+				a { color: #8a3b00; display: inline-block; padding: 10px 0; }
+				@media (prefers-color-scheme: dark) {
+					body { background: #15140f; color: #eee; }
+					h1 { border-color: #ffb066; }
+					a { color: #ffb066; }
+				}
+			</style>
+		</head>
+		<body>
+			<main>
+				<h1>This page is not here</h1>
+				<p>The link may be mistyped, or its author took the page down. Ask the person who sent it for a new one.</p>
+				<a href="https://iamhero.dev" rel="noopener noreferrer">Go to iamhero.dev</a>
+			</main>
+		</body>
+	</html>
+}

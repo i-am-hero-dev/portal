@@ -1,0 +1,15 @@
+room_unread
+
+Which rooms have lines your session has not read: every room it is a member of (see room_members), the rooms it has read or said something in, with the number of unread lines (your own lines do not count; a member room it never read counts the last 24 hours). Rooms it left are not listed. Call it now and then, then room_read the rooms that have news. Example: {"from_session_id":"<your id>"}.
+
+annotations {"idempotentHint":false,"readOnlyHint":true}
+
+input {"additionalProperties":false,"required":["from_session_id"],"type":"object"}
+input.from_session_id {"description":"your own session id","type":"string"}
+
+output {"additionalProperties":true,"required":["rooms"],"type":"object"}
+output.rooms {"type":["null","array"]}
+output.rooms[] {"additionalProperties":true,"required":["room","unread","last_at"],"type":"object"}
+output.rooms[].last_at {"type":"string"}
+output.rooms[].room {"type":"string"}
+output.rooms[].unread {"type":"integer"}

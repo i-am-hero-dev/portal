@@ -1,0 +1,9 @@
+unassign_task
+
+End an assignment that was not claimed: you refuse a task handed to your session, or withdraw one you handed out. claim_task ends it by itself. An orchestrator run is refused for one that ran out while its message can still arrive.
+
+input {"additionalProperties":false,"required":["task_key","session_id"],"type":"object"}
+input.session_id {"description":"the session the task waits for: your own id when you refuse it, the assignment's session_id when you withdraw it","type":"string"}
+input.task_key {"description":"task key such as HERO-12","type":"string"}
+
+output as end_review

@@ -1,0 +1,22 @@
+add_to_inbox
+
+Capture something into the user's inbox to decide on later, when it is unclear which project it belongs to. The first line becomes the title. Example: {"content":"Look into flaky profile test\nseen on CI twice"}.
+
+input {"additionalProperties":false,"required":["content"],"type":"object"}
+input.content {"description":"what to capture; first line becomes the task title when processed","type":"string"}
+
+output {"additionalProperties":true,"required":["id","content","source","created_at"],"type":"object"}
+output.content {"type":"string"}
+output.created_at {"type":"string"}
+output.id {"type":"string"}
+output.source {"type":"string"}
+output.suggestion {"additionalProperties":true,"required":["at"],"type":["null","object"]}
+output.suggestion.at {"type":"string"}
+output.suggestion.duplicate_of {"type":"string"}
+output.suggestion.project_key {"type":"string"}
+output.suggestion.reason {"type":"string"}
+output.suggestion.someday {"type":"boolean"}
+output.suggestion.tags {"type":["null","array"]}
+output.suggestion.tags[] {"type":"string"}
+output.suggestion.title {"type":"string"}
+output.suggestion.type {"type":"string"}

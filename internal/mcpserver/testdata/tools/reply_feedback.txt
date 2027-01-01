@@ -1,0 +1,12 @@
+reply_feedback
+
+Developers only: set the status of a feedback report and answer it, e.g. after fixing it: {"feedback_id":"6b08…","status":"fixed","reply":"fixed in a1b2c3d, deployed"}. The reporter sees the reply in list_feedback.
+
+input {"additionalProperties":false,"required":["feedback_id","status"],"type":"object"}
+input.feedback_id {"description":"id from list_feedback","type":"string"}
+input.reply {"description":"answer shown to the reporter, e.g. the fixing commit","type":"string"}
+input.status {"description":"open, fixed, need_info or wontfix","type":"string"}
+
+output {"additionalProperties":true,"required":["feedback_id","status"],"type":"object"}
+output.feedback_id {"type":"string"}
+output.status {"type":"string"}

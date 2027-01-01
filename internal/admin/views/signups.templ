@@ -1,0 +1,72 @@
+package views
+
+import (
+	"iamhero.dev/internal/admin/model"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// signupsPanel shows the sign-ups of the last 30 days: a line with one block
+// per day, the counts by source and by country, and the exact days in a
+// folded table. Source, country and referrer text came from the visitor's
+// browser; templ escapes all of it.
+templ signupsPanel(s *model.SignupStats) {
+	<section class="t-panel mt-3" aria-labelledby="admin-signups-h">
+		<div class="t-h">
+			<h2 id="admin-signups-h">Sign-ups</h2>
+			<span class="text-muted-foreground">· last 30 days</span>
+			<span class="flex-1"></span>
+			@components.HelpButton("help-admin-signups", "the sign-ups panel")
+		</div>
+		if s.Total == 0 {
+			<p class="t-empty">no sign-ups in the last 30 days</p>
+		} else {
+			<dl class="t-stats">
+				for _, c := range signupStats(s) {
+					<div>
+						<dt>{ c.Label }</dt>
+						<dd class="tabular-nums">{ c.Value }</dd>
+						<dd class="t-stat-note">{ c.Note }</dd>
+					</div>
+				}
+			</dl>
+			<p class="px-3 pt-2 font-mono text-base [overflow-wrap:anywhere]" role="img" aria-label={ "sign-ups per day, " + dayText(s.Since) + " to " + dayText(s.Days[len(s.Days)-1].Day) }>{ sparkline(s.Days) }</p>
+			<p class="px-3 pb-2 text-muted-foreground tabular-nums">{ sparkCaption(s) }</p>
+			<div class="grid gap-3 px-3 pb-3 lg:grid-cols-2">
+				@signupGroup("By source", s.BySource)
+				@signupGroup("By country", s.ByCountry)
+			</div>
+			<details class="px-3 pb-3">
+				<summary class="cursor-pointer text-muted-foreground min-h-[44px] flex items-center md:min-h-0 md:inline-flex">Per day</summary>
+				<div class="t-kv t-kv-wide mt-2 max-h-72 overflow-y-auto" tabindex="0" role="region" aria-label="Sign-ups per day">
+					for _, d := range s.Days {
+						<span class="t-kv-l tabular-nums">{ dayText(d.Day) }</span>
+						<span class="tabular-nums">{ intText(d.N) }</span>
+					}
+				</div>
+			</details>
+		}
+	</section>
+	@components.HelpSheet("help-admin-signups", "The sign-ups panel") {
+		<p>It counts the accounts made in the last 30 days (UTC days, today included), from the sign-up record each account got when it was made. Read-only; only you can open it.</p>
+		<ul class="grid gap-1">
+			<li><b>The line</b>: one block per day, oldest first. A taller block is a busier day; a dot is a day with no sign-ups. Open "Per day" for the exact numbers; the line under it says the dates and the peak.</li>
+			<li><b>By source</b>: the utm_source of the first visit when it had one, else the site that linked to us, else "direct" (typed, bookmarked, or the browser sent no referrer).</li>
+			<li><b>By country</b>: the country Cloudflare guessed from the address. "unknown" means the record has none.</li>
+			<li><b>no record</b>: accounts made before the record existed, shown under the total. They count in the days but have no source or country.</li>
+		</ul>
+		<p>Source and country come from the visitor's browser and network, so they are a good guess, not a fact. Only the 10 biggest groups are named; the rest are "other". The demo account and deleted accounts are not counted.</p>
+	}
+}
+
+// signupGroup is one list of groups with a block bar and the count.
+templ signupGroup(title string, list []model.Count) {
+	<div>
+		<h3 class="text-muted-foreground mb-1">{ title }</h3>
+		<div class="t-kv t-kv-wide t-kv-stack">
+			for _, c := range list {
+				<span class="t-kv-l !normal-case [overflow-wrap:anywhere]">{ c.Label }</span>
+				<span class="tabular-nums"><span class="inline-block w-8 text-right mr-2">{ intText(c.N) }</span><span aria-hidden="true">{ barText(c.N, groupTop(list)) }</span></span>
+			}
+		</div>
+	</div>
+}

@@ -1,0 +1,56 @@
+package views
+
+// StatusHistoryList renders the audit trail table for task status changes. On a
+// phone CSS turns a row into two lines (.t-hist), which drops the table roles of
+// the elements, so they are written out.
+templ StatusHistoryList(items []StatusHistoryItem) {
+	if len(items) == 0 {
+		<p class="t-empty px-0">no status changes yet</p>
+	} else {
+		<div class="overflow-x-auto">
+			<table class="t-table t-hist w-full text-left" role="table">
+				<thead role="rowgroup">
+					<tr role="row">
+						<th class="px-2" role="columnheader">From</th>
+						<th class="px-2" role="columnheader"></th>
+						<th class="px-2" role="columnheader">To</th>
+						<th class="px-2" role="columnheader">Changed By</th>
+						<th class="px-2" role="columnheader">Time</th>
+						<th class="px-2" role="columnheader">Duration</th>
+					</tr>
+				</thead>
+				<tbody role="rowgroup">
+					for _, item := range items {
+						<tr role="row">
+							<td role="cell" class="px-2">
+								@StatusBadge(item.From)
+							</td>
+							<td role="cell" class="px-3 py-2 text-muted-foreground">&rarr;</td>
+							<td role="cell" class="px-2">
+								@StatusBadge(item.To)
+							</td>
+							<td role="cell" class="t-hist-by px-3 py-2 text-foreground">
+								if item.Auto {
+									<span>{ item.ChangedBy }</span>
+									<span class="t-chip t-s-out ml-1" title="iamhero took this step by itself, for the reason beside it">AUTO</span>
+									<span class="text-muted-foreground ml-1">({ item.Reason })</span>
+								} else if item.Reason != "" {
+									<span>{ item.ChangedBy }</span>
+									<span class="text-muted-foreground ml-1">({ item.Reason })</span>
+								} else {
+									<span>{ item.ChangedBy }</span>
+								}
+							</td>
+							<td role="cell" class="t-hist-at px-3 py-2 text-muted-foreground" title={ item.ChangedAt.Format("2006-01-02 15:04:05 UTC") }>
+								{ item.ChangedAt.Format("2006-01-02 15:04") }
+							</td>
+							<td role="cell" class="t-hist-dur px-3 py-2 text-muted-foreground">
+								{ item.Duration }
+							</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+	}
+}

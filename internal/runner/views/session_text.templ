@@ -1,0 +1,77 @@
+package views
+
+import (
+	"strings"
+
+	"iamhero.dev/pkg/markdown"
+)
+
+// sessionAnswer is what the run ended with, on top of its page.
+templ sessionAnswer(l *sessionLine, oob bool) {
+	<div
+		id="runner-session-answer"
+		if oob {
+			hx-swap-oob="outerHTML"
+		}
+	>
+		if l != nil {
+			<section class="px-2.5 py-2 border-b border-border min-w-0" aria-labelledby="runner-session-answer-h">
+				<h2 id="runner-session-answer-h" class="t-label">
+					Final answer
+					if l.Failed {
+						<span class="t-chip t-s-red">error</span>
+					}
+				</h2>
+				@sessionWords(l.Text, true)
+				@sessionCut(l)
+			</section>
+		}
+	</div>
+}
+
+// sessionText is the text of a row. A long one shows its first lines; the switch
+// stands under it, also when it is open. static/js/handlers.js takes the fold away
+// from a text that fits, and writes how many lines are hidden.
+templ sessionText(l *sessionLine) {
+	if l.Long {
+		<div class="t-clip">
+			<div class="t-clip-text">
+				@sessionWords(l.Text, l.Markdown)
+			</div>
+			<details id={ l.ID + "-more" } data-keep-open>
+				<summary id={ l.ID + "-toggle" } class="cursor-pointer min-h-11 md:min-h-6 content-center text-muted-foreground underline">
+					<span class="t-clip-more">show more</span>
+					<span class="t-clip-less">show less</span>
+				</summary>
+			</details>
+		</div>
+	} else if l.Markdown || l.Tool != "" || strings.Contains(l.Text, "\n") {
+		@sessionWords(l.Text, l.Markdown)
+	} else if l.Text != "" {
+		<span class="whitespace-pre-wrap">{ " " + l.Text }</span>
+	}
+	@sessionCut(l)
+}
+
+templ sessionCut(l *sessionLine) {
+	if l.Cut != "" {
+		<p class="text-muted-foreground">{ l.Cut }</p>
+	}
+}
+
+// sessionWords shows what an agent wrote as markdown, and the output of a tool
+// as it is.
+templ sessionWords(text string, asMarkdown bool) {
+	if text == "" {
+	} else if asMarkdown {
+		<div class="message-content t-ev-md" hx-boost="false">
+			if out, err := markdown.RenderToHTML(text, markdown.ForLog); err == nil {
+				@templ.Raw(out)
+			} else {
+				{ text }
+			}
+		</div>
+	} else {
+		<div class="whitespace-pre-wrap">{ text }</div>
+	}
+}

@@ -1,0 +1,13 @@
+send_feedback
+
+Report a problem with iamhero itself to its owner: a tool error or odd result (bug), a missing tool or field (missing), misleading output or docs (confusing), or a suggestion (idea). Not for the user's tasks — use comment_task for those.
+
+input {"additionalProperties":false,"required":["title"],"type":"object"}
+input.body {"description":"what you tried, what happened, what you expected; exact error text","type":"string"}
+input.kind {"description":"bug (default), missing, confusing or idea","type":"string"}
+input.task_key {"description":"task involved, if any","type":"string"}
+input.title {"description":"one line, max 200 characters","type":"string"}
+input.tool {"description":"the tool involved, e.g. update_task","type":"string"}
+
+output {"additionalProperties":true,"required":["feedback_id"],"type":"object"}
+output.feedback_id {"type":"string"}

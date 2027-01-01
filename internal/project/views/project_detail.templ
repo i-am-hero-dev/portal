@@ -1,0 +1,114 @@
+package views
+
+import (
+	"fmt"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/project/model"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// ProjectDetailPage shows one project: its GTD settings as a label/value
+// grid, the description, and links to its tasks.
+//
+// dupKey is set right after the project was created while another of the
+// person's tenants already has a project with the same key: a warning under
+// the card, since a link like /t/KEY-1 then names a task in each of them.
+templ ProjectDetailPage(p *model.Project, dupKey bool) {
+	@layouts.Dashboard(p.Name) {
+		<nav aria-label="Breadcrumb" class="mb-2 text-muted-foreground">
+			<a href="/projects" class="t-up">projects</a>
+			<span aria-hidden="true">›</span>
+			<span aria-current="page" class="text-foreground">{ p.Key }</span>
+		</nav>
+		<section id="project-card" class="t-panel max-w-[880px]" aria-labelledby="project-h" hx-get={ "/projects/" + p.ID.Hex() } hx-select="#project-card" hx-swap="outerHTML" hx-disinherit="hx-select hx-target hx-swap" hx-trigger={ cardTriggers(p) } data-keep-focus data-keep-place>
+			<nav class="t-h t-crumbs" aria-label="Breadcrumb">
+				<a id="prj-link" href={ templ.SafeURL("/projects/" + p.ID.Hex()) } class="t-crumb-prj" hx-boost="false" aria-label="Project page" title="Project page"></a>
+				<a id="prj-tasks" href={ templ.SafeURL("/all?project=" + p.ID.Hex()) } class="t-crumb-key hover:text-foreground" aria-label={ "Tasks of project " + p.Key }><b>{ p.Key }</b></a>
+				<span class="flex-1"></span>
+				<a id="prj-goals" href={ templ.SafeURL(fmt.Sprintf("/projects/%s/goals", p.ID.Hex())) } class="t-chip t-s-out hover:text-foreground">GOALS</a>
+				<a id="prj-wal" href={ templ.SafeURL(fmt.Sprintf("/projects/%s/wal", p.ID.Hex())) } class="t-chip t-s-out hover:text-foreground">WAL</a>
+				<a id="prj-workflow" href={ templ.SafeURL(fmt.Sprintf("/projects/%s/settings/workflow", p.ID.Hex())) } class="t-chip t-s-out hover:text-foreground">WORKFLOW</a>
+				<a id="prj-watchdog" href={ templ.SafeURL(fmt.Sprintf("/projects/%s/settings/watchdog", p.ID.Hex())) } class="t-chip t-s-out hover:text-foreground">WATCHDOG</a>
+				<a id="prj-orchestrator" href={ templ.SafeURL(fmt.Sprintf("/projects/%s/settings/orchestrator", p.ID.Hex())) } class="t-chip t-s-out hover:text-foreground">ORCHESTRATOR</a>
+				<a id="prj-scan" href={ templ.SafeURL(fmt.Sprintf("/projects/%s/settings/security-scan", p.ID.Hex())) } class="t-chip t-s-out hover:text-foreground">SECURITY SCAN</a>
+				<a id="prj-secrets" href={ templ.SafeURL(fmt.Sprintf("/projects/%s/settings/secrets", p.ID.Hex())) } class="t-chip t-s-out hover:text-foreground">RUN SECRETS</a>
+				<a id="prj-edit" href={ templ.SafeURL(fmt.Sprintf("/projects/%s/edit", p.ID.Hex())) } class="t-chip t-s-out hover:text-foreground">EDIT</a>
+				<button
+					type="button"
+					id="prj-delete"
+					hx-delete={ fmt.Sprintf("/projects/%s", p.ID.Hex()) }
+					hx-confirm="Delete this project and all its tasks?"
+					class="t-chip t-s-out hover:text-destructive"
+				>DELETE</button>
+				@components.FreshDot("project", "#project-card")
+			</nav>
+			<div class="px-3 pt-2 pb-1"><h1 id="project-h" class="text-[15px] font-bold leading-snug">{ p.Name }</h1></div>
+			<div class="t-kv t-kv2">
+				<span class="t-kv-l">status</span>
+				<span><span class={ "t-chip", statusClass(p.EffectiveStatus()) }>{ statusText(p.EffectiveStatus()) }</span></span>
+				<span class="t-kv-l">type</span>
+				<span>{ typeLabel(p.EffectiveType()) }</span>
+				<span class="t-kv-l">area</span>
+				<span class={ templ.KV("text-muted-foreground", p.Area == "") }>{ orDash(p.Area) }</span>
+				<span class="t-kv-l">review</span>
+				<span class="tabular-nums">every { reviewEvery(p) }d · last { lastReviewed(p) }</span>
+				<span class="t-kv-l">created</span>
+				<span class="tabular-nums">{ p.CreatedAt.UTC().Format("2006-01-02") }</span>
+				<span class="t-kv-l">workflow</span>
+				<span>{ workflowLabel(p) }</span>
+			</div>
+			if p.Overview != "" {
+				<div class="px-3 py-2 border-b border-border">
+					<h2 class="t-label">overview <span class="text-muted-foreground tabular-nums">{ overviewUpdated(p) }</span></h2>
+					<div class="message-content break-words border-l-[3px] border-foreground pl-2.5">
+						@templ.Raw(descHTML(p.Overview))
+					</div>
+				</div>
+			}
+			<div class="px-3 py-2 border-b border-border">
+				<h2 class="t-label">description</h2>
+				if p.Description != "" {
+					<div class="message-content break-words border-l-[3px] border-foreground pl-2.5">
+						@templ.Raw(descHTML(p.Description))
+					</div>
+				} else {
+					<p class="text-muted-foreground">no description</p>
+				}
+			</div>
+			<div class="flex flex-wrap gap-2 px-3 py-2">
+				<a id="prj-next" href={ templ.SafeURL("/next?project=" + p.ID.Hex()) } class="t-btn t-btn-pri">Next actions</a>
+				<a id="prj-all" href={ templ.SafeURL("/tasks?projectID=" + p.ID.Hex()) } class="t-btn">All tasks</a>
+				<a id="prj-new" href={ templ.SafeURL("/tasks/new?projectID=" + p.ID.Hex()) } class="t-btn">New task</a>
+			</div>
+		</section>
+		if dupKey {
+			<p class="t-note" role="status"><b>Heads up</b> Another of your tenants already has a project with the key { p.Key }. Both were created. Once both have a task { p.Key }-1, a link to it asks you which tenant it means.</p>
+		}
+		<div class="max-w-[880px]">
+			<p id="att-status" class="sr-only" role="status"></p>
+			<div id="task-attachments" hx-get={ fmt.Sprintf("/projects/%s/attachments", p.ID.Hex()) } hx-trigger="load" hx-swap="outerHTML"></div>
+			<div id="project-room" hx-get={ fmt.Sprintf("/projects/%s/room", p.ID.Hex()) } hx-trigger="load" hx-swap="outerHTML"></div>
+			<div id="project-held" hx-get={ fmt.Sprintf("/projects/%s/held", p.ID.Hex()) } hx-trigger="load" hx-swap="outerHTML"></div>
+			<div id="project-deferred" hx-get={ fmt.Sprintf("/projects/%s/deferred", p.ID.Hex()) } hx-trigger="load" hx-swap="outerHTML"></div>
+			<div id="project-orchestrator" hx-get={ fmt.Sprintf("/projects/%s/orchestrator", p.ID.Hex()) } hx-trigger="load" hx-swap="outerHTML"></div>
+			<p id="orchestrator-said" role="status" class="sr-only"></p>
+			<!-- Links open the page at #release; the card itself comes later and is swapped as a whole. -->
+			<div id="release" data-anchor style="scroll-margin-top:64px">
+				<div id="project-release" hx-get={ fmt.Sprintf("/projects/%s/release", p.ID.Hex()) } hx-trigger="load" hx-swap="outerHTML"></div>
+			</div>
+			<div id="project-scan" hx-get={ fmt.Sprintf("/projects/%s/security-scan", p.ID.Hex()) } hx-trigger="load" hx-swap="outerHTML"></div>
+			<p id="scan-said" role="status" class="sr-only"></p>
+			<!-- Outside the card, which is swapped as a whole: a live region must stay to be read out. -->
+			<p id="release-said" role="status" class="sr-only"></p>
+			<p id="project-spend-said" class="sr-only" role="status"></p>
+			<div id="project-pace" hx-get={ fmt.Sprintf("/projects/%s/pace", p.ID.Hex()) } hx-trigger="load" hx-swap="outerHTML"></div>
+			<div id="project-spend-chart" data-own-tz data-lazy-fail="Couldn't load the spend chart" hx-get={ fmt.Sprintf("/projects/%s/spend-chart", p.ID.Hex()) } hx-trigger="load" hx-swap="outerHTML"></div>
+			<div id="project-spend" hx-get={ fmt.Sprintf("/projects/%s/spend", p.ID.Hex()) } hx-trigger="load" hx-swap="outerHTML"></div>
+			<div id="agent-sessions" hx-get={ fmt.Sprintf("/projects/%s/agent-sessions", p.ID.Hex()) } hx-trigger="load, poll-30s from:body" hx-swap="outerHTML"></div>
+			<div id="agent-routes" hx-get={ fmt.Sprintf("/projects/%s/agent-routes", p.ID.Hex()) } hx-trigger="load" hx-swap="outerHTML"></div>
+			<p id="routes-said" role="status" class="t-note empty:sr-only"></p>
+			<div id="task-tiers" hx-get={ fmt.Sprintf("/projects/%s/tiers/block", p.ID.Hex()) } hx-trigger="load" hx-swap="outerHTML"><p class="t-empty">loading task tiers…</p></div>
+		</div>
+	}
+}

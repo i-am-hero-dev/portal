@@ -1,0 +1,20 @@
+list_task_sessions
+
+List the Claude Code sessions that worked on a task (needs the iamhero hook on that computer): id, machine, start, last turn, turns, state. Use it to see who worked on a task before and read what they did with get_session_transcript. Example: {"task_key":"HERO-12"}.
+
+annotations {"idempotentHint":false,"readOnlyHint":true}
+
+input {"additionalProperties":false,"required":["task_key"],"type":"object"}
+input.task_key {"description":"task key such as HERO-12","type":"string"}
+
+output {"additionalProperties":true,"required":["task_key","sessions"],"type":"object"}
+output.sessions {"type":["null","array"]}
+output.sessions[] {"additionalProperties":true,"required":["session_id","started_at","last_at","turns","total_turns","state"],"type":"object"}
+output.sessions[].last_at {"type":"string"}
+output.sessions[].machine {"type":"string"}
+output.sessions[].session_id {"type":"string"}
+output.sessions[].started_at {"type":"string"}
+output.sessions[].state {"type":"string"}
+output.sessions[].total_turns {"type":"integer"}
+output.sessions[].turns {"type":"integer"}
+output.task_key {"type":"string"}

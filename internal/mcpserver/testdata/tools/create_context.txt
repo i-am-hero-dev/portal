@@ -1,0 +1,15 @@
+create_context
+
+Create a GTD context only when list_contexts has none that fits. The description says where or with what such tasks are done; it is refused at once when its words nearly copy an existing context, and the refusal names it; one meaning the same in other words is found in the background; the owner decides on a merge. A context with needs_description gets its description this way. Example: {"name":"phone","description":"calls and things done on the phone, away from a computer"}.
+
+input {"additionalProperties":false,"required":["name","description"],"type":"object"}
+input.description {"description":"10..500 characters: where or with what tasks with this context are done","type":"string"}
+input.name {"description":"the tag, lowercase, e.g. computer or errands/hardware","type":"string"}
+
+output {"additionalProperties":true,"required":["context"],"type":"object"}
+output.context {"additionalProperties":true,"required":["name"],"type":"object"}
+output.context.description {"type":"string"}
+output.context.name {"type":"string"}
+output.context.needs_description {"type":"boolean"}
+output.context.score {"type":"number"}
+output.unchecked {"type":"boolean"}

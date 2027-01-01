@@ -1,0 +1,18 @@
+list_contexts
+
+List GTD contexts (plain tags such as computer, home, errands) with their descriptions. Pass the task title as query to get the most fitting first. set_tag accepts only an existing context; pick from here before creating one. Example: {"query":"replace the GPU fan"}.
+
+annotations {"idempotentHint":false,"readOnlyHint":true}
+
+input {"additionalProperties":false,"type":"object"}
+input.limit {"description":"max contexts, default 20, max 100","type":"integer"}
+input.query {"description":"what the task needs, e.g. its title; contexts sharing its words come first. Empty: all, by name","type":"string"}
+
+output {"additionalProperties":true,"required":["contexts","total"],"type":"object"}
+output.contexts {"type":["null","array"]}
+output.contexts[] {"additionalProperties":true,"required":["name"],"type":"object"}
+output.contexts[].description {"type":"string"}
+output.contexts[].name {"type":"string"}
+output.contexts[].needs_description {"type":"boolean"}
+output.contexts[].score {"type":"number"}
+output.total {"type":"integer"}

@@ -1,0 +1,20 @@
+comment_task
+
+Add a comment to a task (markdown). type: note (default), progress, blocker, review, design (what you will build, before the code) or decision (what you think about a decision, see ask_owner). Example: {"task_key":"HERO-12","type":"progress","body":"API done, UI next"}. For a hand-over use report_progress.
+
+input {"additionalProperties":false,"required":["task_key","body"],"type":"object"}
+input.body {"description":"markdown text, max 10000 characters","type":"string"}
+input.task_key {"description":"task key such as HERO-12","type":"string"}
+input.type {"description":"note (default), progress, blocker, review, design (what you will build, before the code), or decision (your options and recommendation, or your answer to another model's)","type":"string"}
+
+output {"additionalProperties":true,"required":["comment_id"],"type":"object"}
+output.comment_id {"type":"string"}
+output.destinations {"type":["null","array"]}
+output.destinations[] {"additionalProperties":true,"required":["finding","task_key","kind"],"type":"object"}
+output.destinations[].again_after {"type":"string"}
+output.destinations[].finding {"description":"one-based index in follow_ups","type":"integer"}
+output.destinations[].kind {"type":"string"}
+output.destinations[].task_key {"type":"string"}
+output.follow_up_task {"type":"string"}
+output.note {"type":"string"}
+output.status {"type":"string"}

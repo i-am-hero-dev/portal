@@ -1,0 +1,24 @@
+# What iamhero does with the pull requests of this repo. It reads this file from
+# the default branch only, so a pull request cannot change its own rules.
+
+# true: a task with code is handed over with an open pull request.
+required: false
+
+# iamhero does not merge a change of these by itself: a session does, after an ok
+# and green checks, and what limits agents needs the owner. Always on the list, also without this
+# file: .github/, .iamhero/, .githooks/, .husky/, .git-dod.conf, CODEOWNERS, .codex/,
+# .cursor/, .gemini/, .mcp.json and all of .claude/ but skills, commands and agents. A name covers everything below it; a *
+# stays within one part of the path.
+owner_merges:
+  - ansible/
+  - Makefile.local
+  - scripts/deploy*
+  - scripts/release-*
+  - scripts/runner-release.sh
+  - scripts/plugin-release.sh
+  - scripts/upgrade-check.sh
+  - scripts/upgrade-try.sh
+  - scripts/ci-*
+  - scripts/install-git-hooks.sh
+  - scripts/claude-hook
+  - plugin/plugins/iamhero/hooks/

@@ -1,0 +1,70 @@
+package views
+
+import (
+	"iamhero.dev/internal/shared/views/components"
+	"iamhero.dev/internal/tenants"
+)
+
+// InvitePage is what an invite link opens. Joining is a form post, never the
+// opening of the link. The tenant's name is text its owner typed.
+templ InvitePage(d *InviteData) {
+	@components.Layout(components.LayoutProps{Title: d.title(), BodyClass: "t-grid min-h-screen flex items-start justify-center pt-[12vh] px-4"}) {
+		<main class="w-full max-w-[520px]">
+			<section class="t-panel" aria-labelledby="invite-h">
+				<div class="t-h">
+					@components.Brand()
+					<h1 id="invite-h">{ d.title() }</h1>
+				</div>
+				switch d.View.State {
+					case tenants.InviteOpen:
+						@inviteOpen(d)
+					case tenants.InviteMember:
+						<p class="px-3 py-3 [overflow-wrap:anywhere]">You are a member of <b>{ d.View.TenantName }</b>. You do not need this link.</p>
+						<form method="post" action="/tenants/switch" hx-boost="false" class="flex justify-end px-3 pb-3">
+							<input type="hidden" name="tenant" value={ d.View.TenantID }/>
+							@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+								Open it
+							}
+						</form>
+					default:
+						<p class="px-3 py-3">{ d.deadText() }</p>
+						<p class="flex justify-end px-3 pb-3">
+							if d.SignedIn {
+								<a href="/today" hx-boost="false" class="t-btn">Go to Today</a>
+							} else {
+								<a href="/" hx-boost="false" class="t-btn">What is iamhero?</a>
+							}
+						</p>
+				}
+			</section>
+			if d.View.State == tenants.InviteOpen {
+				<p class="t-note"><b>Note</b> A shared tenant is a workspace for several people: its projects, tasks and inbox are seen by all its members. Your Personal tenant, keys, computers and Claude sessions stay yours alone.</p>
+			}
+		</main>
+	}
+}
+
+templ inviteOpen(d *InviteData) {
+	<p class="px-3 pt-3 [overflow-wrap:anywhere]">
+		if d.Inviter != "" {
+			<b>{ d.Inviter }</b> invites you to <b>{ d.View.TenantName }</b>.
+		} else {
+			You are invited to <b>{ d.View.TenantName }</b>.
+		}
+	</p>
+	if d.SignedIn {
+		if d.Email != "" {
+			<p class="px-3 pt-1 text-muted-foreground [overflow-wrap:anywhere]">You join as { d.Email }.</p>
+		}
+		<form method="post" action="/invite" hx-boost="false" class="flex items-center justify-between gap-2 px-3 py-3">
+			<input type="hidden" name="t" value={ d.Token }/>
+			<a href="/today" hx-boost="false" class="t-btn">Not now</a>
+			@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+				Join
+			}
+		</form>
+	} else {
+		<p class="px-3 pt-1 text-muted-foreground">Sign in first, or make an account: you come back here to join.</p>
+		<p class="flex justify-end px-3 py-3"><a href="/login" hx-boost="false" class="t-btn t-btn-pri">Sign in to join</a></p>
+	}
+}

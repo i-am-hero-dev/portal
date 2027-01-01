@@ -1,0 +1,18 @@
+# The agent's sandbox image for runs on Go repos: claude-agent-go's agent
+# image plus the Go toolchain, so the agent can build and test its own change
+# before it hands over. Without Go the agent reported every change as
+# "not built, not tested" and failures only came back from the runner's
+# verify step, one try later.
+#
+# The VM has no way to the internet: the runner mounts the host's module
+# cache read-only at /go/pkg/mod and GOPROXY=off keeps go from trying to
+# fetch. The build cache lives in /tmp (writable, thrown away with the VM).
+#
+# Build on a runner machine (Apple container):
+#   container build -t iamhero/agent-go:1 deploy/runner-images/agent-go
+FROM golang:1.27-bookworm AS go
+FROM claude-agent-go/agent:2.1.332
+COPY --from=go /usr/local/go /usr/local/go
+ENV PATH=/usr/local/go/bin:$PATH \
+    GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOFLAGS=-buildvcs=false \
+    GOMODCACHE=/go/pkg/mod GOCACHE=/tmp/go-build CGO_ENABLED=0

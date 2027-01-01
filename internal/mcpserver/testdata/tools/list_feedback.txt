@@ -1,0 +1,26 @@
+list_feedback
+
+List feedback about iamhero with its full text, status (open, fixed, need_info, wontfix) and the developers' replies. By default only the reports you (this token) sent; status filters them, e.g. {"status":"open"}. Developers (owner email in FEEDBACK_ADMIN_EMAILS, token without an area limit) can pass {"all":true} to read every account's reports.
+
+annotations {"idempotentHint":false,"readOnlyHint":true}
+
+input {"additionalProperties":false,"type":"object"}
+input.all {"description":"developers only: every account's reports, not just this token's","type":"boolean"}
+input.status {"description":"only reports in this status: open, fixed, need_info or wontfix","type":"string"}
+
+output {"additionalProperties":true,"required":["feedback"],"type":"object"}
+output.feedback {"type":["null","array"]}
+output.feedback[] {"additionalProperties":true,"required":["id","kind","title","status","created_at"],"type":"object"}
+output.feedback[].account {"type":"string"}
+output.feedback[].body {"type":"string"}
+output.feedback[].created_at {"type":"string"}
+output.feedback[].id {"type":"string"}
+output.feedback[].kind {"type":"string"}
+output.feedback[].page {"type":"string"}
+output.feedback[].replied_at {"type":"string"}
+output.feedback[].reply {"type":"string"}
+output.feedback[].reporter {"type":"string"}
+output.feedback[].status {"type":"string"}
+output.feedback[].task_key {"type":"string"}
+output.feedback[].title {"type":"string"}
+output.feedback[].tool {"type":"string"}

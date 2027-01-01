@@ -1,0 +1,25 @@
+list_inbox
+
+List unprocessed inbox items, each with a suggestion (project, title, tags, type, possible duplicate) when the inbox triage made one.
+
+annotations {"idempotentHint":false,"readOnlyHint":true}
+
+input {"additionalProperties":false,"type":"object"}
+
+output {"additionalProperties":true,"required":["items"],"type":"object"}
+output.items {"type":["null","array"]}
+output.items[] {"additionalProperties":true,"required":["id","content","source","created_at"],"type":"object"}
+output.items[].content {"type":"string"}
+output.items[].created_at {"type":"string"}
+output.items[].id {"type":"string"}
+output.items[].source {"type":"string"}
+output.items[].suggestion {"additionalProperties":true,"required":["at"],"type":["null","object"]}
+output.items[].suggestion.at {"type":"string"}
+output.items[].suggestion.duplicate_of {"type":"string"}
+output.items[].suggestion.project_key {"type":"string"}
+output.items[].suggestion.reason {"type":"string"}
+output.items[].suggestion.someday {"type":"boolean"}
+output.items[].suggestion.tags {"type":["null","array"]}
+output.items[].suggestion.tags[] {"type":"string"}
+output.items[].suggestion.title {"type":"string"}
+output.items[].suggestion.type {"type":"string"}

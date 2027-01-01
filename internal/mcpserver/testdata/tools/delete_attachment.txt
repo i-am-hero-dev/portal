@@ -1,0 +1,12 @@
+delete_attachment
+
+Delete a file attached to a task or its project, e.g. one uploaded by mistake: {"attachment_id":"6b11..."} (ids are in get_task attachments / project_files). The file is gone for everyone; there is no undo.
+
+annotations {"destructiveHint":true,"idempotentHint":false,"readOnlyHint":false}
+
+input {"additionalProperties":false,"required":["attachment_id"],"type":"object"}
+input.attachment_id {"description":"id from get_task attachments or project_files","type":"string"}
+
+output {"additionalProperties":true,"required":["deleted","name"],"type":"object"}
+output.deleted {"type":"string"}
+output.name {"type":"string"}

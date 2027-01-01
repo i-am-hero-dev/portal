@@ -1,0 +1,31 @@
+package repofile
+
+import (
+	"fmt"
+	"html/template"
+)
+
+// Markdown is a rendered file; html comes from pkg/markdown.RenderToHTML only.
+templ Markdown(f *File, html template.HTML) {
+	if f.Shown > 0 {
+		@cutNote(f, "Preview")
+	}
+	if html == "" {
+		<p class="t-empty">empty file</p>
+	} else {
+		<div class="message-content t-repo-doc">
+			@templ.Raw(string(html))
+		</div>
+	}
+	if f.Shown > 0 {
+		@cutNote(f, "Cut here")
+	}
+}
+
+// cutNote says how much of a long document is shown and where the rest is.
+templ cutNote(f *File, what string) {
+	<p class="t-note my-2">
+		<b>{ what }</b> { fmt.Sprintf("the first %s of %s are shown.", kilobytes(f.Shown), kilobytes(f.Size)) }
+		<a href={ templ.SafeURL(f.onGitHub()) } target="_blank" rel="noopener noreferrer">Read all of it on GitHub</a>
+	</p>
+}

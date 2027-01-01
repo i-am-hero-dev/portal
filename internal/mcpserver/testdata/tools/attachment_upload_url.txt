@@ -1,0 +1,15 @@
+attachment_upload_url
+
+Get a one-time link to attach a file to a task (max 5 MB): a screenshot (PNG, JPEG, WebP, GIF), a text note (.md, .txt, .csv, .json, .yaml — shown on the task, links clickable) or a document (PDF, DOCX, XLSX, PPTX, ODT, ODS, HTML pages such as a report or presentation, and .zip archives: kept as a download only, never opened or unpacked). Nothing else is accepted — no SVG, no other archive formats. A file attached by mistake is removed with delete_attachment. Upload with plain HTTP. The answer has either prepare_url (the file goes straight to object storage, follow "how") or upload_url (one multipart request). Give task_key for a file of one task, or project_key for a file shared by all tasks of a project (a meeting transcript). The link works once and expires in 10 minutes.
+
+input {"additionalProperties":false,"type":"object"}
+input.project_key {"description":"project key such as HERO; the file belongs to the project and is shared by all its tasks (e.g. a meeting transcript). Give exactly one of task_key and project_key","type":"string"}
+input.task_key {"description":"task key such as HERO-12; the file belongs to that task","type":"string"}
+
+output {"additionalProperties":true,"required":["upload_url","expires_at","how"],"type":"object"}
+output.complete_url {"type":"string"}
+output.expires_at {"type":"string"}
+output.how {"type":"string"}
+output.prepare_url {"type":"string"}
+output.status_url {"type":"string"}
+output.upload_url {"type":"string"}

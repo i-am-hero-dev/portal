@@ -1,0 +1,10 @@
+dispatch_to_sessions
+
+Tell your Claude Code sessions something in plain words; a small model (Claude Haiku) picks the matching sessions and queues the messages. Only sessions of one project are offered to it: project_key, else the project of the task keys in the instruction, else that of from_session_id. Returns a dispatch ID. Use dispatch_status to read the result. Example: {"instruction":"tell whoever works on HERO-2 to run the tests"}.
+
+input {"additionalProperties":false,"required":["instruction"],"type":"object"}
+input.from_session_id {"description":"your own session id: an instruction that names no project then stays in your session's project","type":"string"}
+input.instruction {"description":"what to tell which sessions, in plain words","type":"string"}
+input.project_key {"description":"only sessions that work in this project get it; without it the project of the task keys in the instruction, else of your own session","type":"string"}
+
+output as dispatch_status

@@ -1,0 +1,21 @@
+my_messages
+
+Messages from the owner about the tasks you hold a claim on: comments, files, links, status changes. A message of kind "pause" means STOP working on that task and ask the owner. Call it after each step and before handing over. Example: {"ack":true} (read and mark as read) or {"task_key":"HERO-12"}.
+
+input {"additionalProperties":false,"type":"object"}
+input.ack {"description":"true: mark the returned messages as read","type":"boolean"}
+input.ack_ids {"description":"message ids to mark as read","type":["null","array"]}
+input.ack_ids[] {"type":"string"}
+input.task_key {"description":"only this task (default: every task you hold a claim on)","type":"string"}
+
+output {"additionalProperties":true,"required":["messages","acked"],"type":"object"}
+output.acked {"type":"integer"}
+output.messages {"type":["null","array"]}
+output.messages[] {"additionalProperties":true,"required":["id","task_key","kind","text","by","at","line"],"type":"object"}
+output.messages[].at {"type":"string"}
+output.messages[].by {"type":"string"}
+output.messages[].id {"type":"string"}
+output.messages[].kind {"type":"string"}
+output.messages[].line {"type":"string"}
+output.messages[].task_key {"type":"string"}
+output.messages[].text {"type":"string"}

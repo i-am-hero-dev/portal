@@ -1,0 +1,17 @@
+open_pr
+
+Open the pull request of a task you hold, from the branch hero/<TASK-KEY> into the repo's default branch. Push the branch yourself first. iamhero opens it as its GitHub App and records it: only such a pull request can be merged by itself, after the ok of a review and green checks and where the merge policy (owner_merges in .iamhero/pull-requests.yaml, the project's auto-merge, the tier) leaves it to iamhero. Calling it again returns the same one. One that was opened by hand is not taken over. Example: {"task_key":"HERO-12","repo":"alice/portal"}.
+
+input {"additionalProperties":false,"required":["task_key","repo"],"type":"object"}
+input.repo {"description":"a repo of the task's project as owner/name","type":"string"}
+input.session_id {"description":"your own session id, the one you gave claim_task","type":"string"}
+input.task_key {"description":"task key such as HERO-12; you must hold its claim","type":"string"}
+
+output {"additionalProperties":true,"required":["task_key","repo","number","url","head_sha","base"],"type":"object"}
+output.base {"type":"string"}
+output.existed {"description":"it was open already","type":"boolean"}
+output.head_sha {"description":"the last commit that GitHub has on the branch","type":"string"}
+output.number {"type":"integer"}
+output.repo {"type":"string"}
+output.task_key {"type":"string"}
+output.url {"type":"string"}

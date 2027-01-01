@@ -1,0 +1,10 @@
+merge_contexts
+
+Fold one context into another: every task tagged from gets into instead, and from is deleted. Use it for two contexts that mean the same place or tool. Example: {"from":"disk","into":"computer"}.
+
+input {"additionalProperties":false,"required":["from","into"],"type":"object"}
+input.from {"description":"the context that goes away","type":"string"}
+input.into {"description":"the context its tasks get instead; must exist","type":"string"}
+
+output {"additionalProperties":true,"required":["retagged"],"type":"object"}
+output.retagged {"type":"integer"}

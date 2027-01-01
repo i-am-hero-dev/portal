@@ -1,0 +1,62 @@
+update_task
+
+Change a task: only the fields you pass change. Examples: {"task_key":"HERO-12","status":"in_progress"}, {"task_key":"HERO-13","depends_on":["HERO-12"]}, {"task_key":"HERO-12","due_at":""} clears the due date, {"task_key":"HERO-13","parent_key":"HERO-20"} moves it under HERO-20 ("" detaches). links replaces the whole list ([] clears, omit to keep): {"task_key":"HERO-12","links":[{"kind":"pr","title":"Fix redirect","url":"https://github.com/acme/app/pull/42"}]}. source replaces the origin of the task (send the whole object; clear_source:true removes it): {"task_key":"HERO-12","source":{"kind":"meeting","title":"Garden club call","offset":"01:13:15","url":"https://example.com/rec.mp4"}}. run_scope replaces the extra projects an agent run on this task may reach (owner token only; [] clears): {"task_key":"HERO-12","run_scope":[{"project":"MOCK","write":true}]}.
+
+input {"additionalProperties":false,"required":["task_key"],"type":"object"}
+input.assignee {"description":"the person responsible: a member's name or user id; empty string clears; omit to keep. Not the claim","type":["null","string"]}
+input.clear_repeat {"description":"stop repeating","type":"boolean"}
+input.clear_source {"description":"remove the task source","type":"boolean"}
+input.defer_reason {"description":"what the deferred task waits for, one short line the owner sees on the project page, max 200 characters; empty string clears; goes away when defer_until is cleared","type":["null","string"]}
+input.defer_until {"description":"YYYY-MM-DD or RFC3339; empty string clears; not after due_at","type":["null","string"]}
+input.depends_on {"description":"replace dependencies with these task keys; [] clears","type":["null","array"]}
+input.depends_on[] {"type":"string"}
+input.description {"description":"replaces the whole description; previous text is kept in history","type":["null","string"]}
+input.due_at {"description":"YYYY-MM-DD or RFC3339; empty string clears","type":["null","string"]}
+input.flagged {"type":["null","boolean"]}
+input.hand_over_anyway {"description":"with status review: hand over although some scenarios are not answered by the latest report","type":"boolean"}
+input.hold_kind {"description":"required with status hold: deploy, prod_window, task, decision or other","type":"string"}
+input.hold_ref {"description":"with status hold: the commit that has to be live (deploy), the key of the open task (task), or the id of the decision comment or question that has no answer yet (decision)","type":"string"}
+input.hold_until {"description":"with status hold: YYYY-MM-DD or RFC3339, the hold ends by itself then; required for prod_window","type":"string"}
+input.lift_hold {"description":"take the task off hold: one line saying why it no longer waits; the owner sees it in the history","type":["null","string"]}
+input.links {"description":"replace the whole link list; [] clears; omit to keep","type":["null","array"]}
+input.links[] {"additionalProperties":false,"type":"object"}
+input.links[].download_url {"description":"output only, kind file: plain HTTP link to the bytes, valid 10 minutes","type":"string"}
+input.links[].kind {"description":"transcript, note, repo, pr, doc, slack, jira, file (a file of a connected GitHub repo at a commit), checks (this task checks another one) or other (default)","type":"string"}
+input.links[].note {"description":"why to open it, max 500 characters","type":"string"}
+input.links[].path {"description":"kind file: path from the root of the repo","type":"string"}
+input.links[].problem {"description":"output only, kind file: why the file could not be read","type":"string"}
+input.links[].repo {"description":"kind file: owner/name; may be given with sha and path instead of url","type":"string"}
+input.links[].scenarios {"description":"kind checks: the ids of the @manual scenarios of the checked task that this one answers, such as S2. Only these no longer keep the checked task open","type":["null","array"]}
+input.links[].scenarios[] {"type":"string"}
+input.links[].sha {"description":"kind file: the commit SHA, never a branch","type":"string"}
+input.links[].state {"description":"output only, kind file: reading, ready or failed","type":"string"}
+input.links[].title {"description":"short label, max 200 characters","type":"string"}
+input.links[].url {"description":"required, except for kind file with repo, sha and path. https://, http://, vault:<vault>/<path> (a file of your vault, path from its root with extension) or obsidian:// URL, max 2000 characters; with kind checks the key of the checked task such as HERO-12","type":"string"}
+input.parent_key {"description":"move the task (with its subtasks) under this task key, same project; empty string detaches it to the top level; omit to keep","type":["null","string"]}
+input.priority {"type":["null","string"]}
+input.reason {"description":"why the task is cancelled (required with cancelled), what it waits for (with hold) or parked (required with someday from in_progress/review)","type":["null","string"]}
+input.repeat_every {"description":"make the task repeat every N units after completion","type":"integer"}
+input.repeat_from {"description":"due (fixed schedule, default) or completion","type":"string"}
+input.repeat_unit {"description":"day, week, month or year","type":"string"}
+input.run_scope {"description":"extra projects an agent run on this task may reach; owner token only; [] clears; omit to keep","type":["null","array"]}
+input.run_scope[] {"additionalProperties":false,"required":["project"],"type":"object"}
+input.run_scope[].project {"description":"project key such as MOCK","type":"string"}
+input.run_scope[].write {"description":"also comment on and create tasks there; default read only","type":"boolean"}
+input.scenarios {"description":"replace the acceptance scenarios: send each kept one with its id, new ones without; [] removes all; omit to keep. Refused for the agent holding the claim","type":["null","array"]}
+input.scenarios[] {"additionalProperties":false,"required":["text"],"type":"object"}
+input.scenarios[].id {"description":"S1, S2…: an existing scenario to keep (or edit, when the text differs); omit for a new one","type":"string"}
+input.scenarios[].text {"description":"Gherkin: optional tag line (@test, @command, @ui, @prod, @ci or @manual), Scenario: <name>, Given/When, at least one Then; max 2000 characters. Empty keeps a @decided one as it is","type":"string"}
+input.source {"additionalProperties":false,"description":"replace the task source (send the whole object); omit to keep","type":["null","object"]}
+input.source.at {"description":"when it happened: YYYY-MM-DD, YYYY-MM-DDTHH:MM or RFC3339 (UTC)","type":"string"}
+input.source.kind {"description":"meeting, chat, email, call, doc or other (default)","type":"string"}
+input.source.note {"description":"max 500 characters","type":"string"}
+input.source.offset {"description":"position in the recording: 01:13:15, 13:15, 75 (seconds) or 1h13m15s","type":"string"}
+input.source.quote {"description":"the sentence the task came from, max 1000 characters","type":"string"}
+input.source.title {"description":"what it was, e.g. Garden club call; max 200 characters","type":"string"}
+input.source.url {"description":"recording or transcript: https://, http://, vault:<vault>/<path> or obsidian:// (web/http media opens at offset)","type":"string"}
+input.status {"description":"new status; must be allowed by the project workflow, or cancelled (needs reason; any status, reactivate by setting a workflow status), or hold (it waits for something: say what in reason, see hold_kind; the workflow status stays), or review (in a project that works through pull requests only report_progress moves a task there), or someday (an idea nobody committed to: hidden from next actions, not claimable; reason required from in_progress/review; set a workflow status such as todo to commit to it)","type":["null","string"]}
+input.task_key {"description":"task key such as HERO-12","type":"string"}
+input.title {"type":["null","string"]}
+input.type {"type":["null","string"]}
+
+output as add_link

@@ -1,0 +1,37 @@
+package views
+
+import "iamhero.dev/internal/repofile"
+
+// linkFile is the copy of a linked repo file under its row: the picture, the
+// document that opens in place, or why there is none. Another kind of file has
+// only its link to GitHub. An SVG is only ever the src of an <img>, where a
+// browser runs no script of it. hx-preserve keeps a loaded picture and an open
+// document over the refreshes of the panel: a copy never changes.
+templ linkFile(l LinkItem) {
+	if l.File.Reading {
+		<p class="t-link-note">being read from GitHub…</p>
+	} else if l.File.Problem != "" {
+		<p class="t-link-note"><b>not shown</b>: { l.File.Problem }</p>
+	} else if l.File.Kind == repofile.KindImage {
+		<div id={ l.File.ID } class="t-link-file" hx-preserve="true">
+			<a id={ l.File.ID + "-a" } href={ templ.SafeURL(l.File.Src) } target="_blank" rel="noopener" hx-boost="false" class="t-link-pic" title="Open full size in a new tab">
+				<img
+					src={ l.File.Src }
+					alt={ linkLabel(l) + ", opens full size" }
+					loading="lazy"
+					if l.File.Width != "" {
+						width={ l.File.Width }
+						height={ l.File.Height }
+					}
+				/>
+			</a>
+		</div>
+	} else if l.File.Kind == repofile.KindMarkdown {
+		<details id={ l.File.ID } class="t-link-file" hx-preserve="true">
+			<summary id={ l.File.ID + "-s" }>show { l.File.Name }</summary>
+			<div class="t-file-body" hx-get={ l.File.Src + "/preview" } hx-trigger="toggle from:closest details once" hx-swap="innerHTML" hx-target="this" hx-disinherit="*" hx-boost="false" aria-live="polite" data-lazy-fail="Couldn't load the document">
+				<p class="t-empty">loading…</p>
+			</div>
+		</details>
+	}
+}

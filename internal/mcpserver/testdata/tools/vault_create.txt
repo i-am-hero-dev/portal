@@ -1,0 +1,13 @@
+vault_create
+
+Create a vault and get a one-time enroll code (15 min) for files-proxy on the machine that holds the files; reenroll=true issues a new code for an existing vault.
+
+input {"additionalProperties":false,"required":["name"],"type":"object"}
+input.name {"description":"vault name: letters, digits, _ and -, e.g. notes","type":"string"}
+input.reenroll {"description":"true: the vault exists, issue a new enroll code (machine moved or reinstalled)","type":"boolean"}
+
+output {"additionalProperties":true,"required":["name","enroll_code","expires_in","how"],"type":"object"}
+output.enroll_code {"type":"string"}
+output.expires_in {"type":"string"}
+output.how {"type":"string"}
+output.name {"type":"string"}

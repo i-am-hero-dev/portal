@@ -1,0 +1,15 @@
+list_projects
+
+List the projects you can see, with their keys (use the key in other tools, e.g. project_key=HERO).
+
+annotations {"idempotentHint":false,"readOnlyHint":true}
+
+input {"additionalProperties":false,"type":"object"}
+
+output {"additionalProperties":true,"required":["projects"],"type":"object"}
+output.projects {"type":["null","array"]}
+output.projects[] {"additionalProperties":true,"required":["id","key","name"],"type":"object"}
+output.projects[].description {"type":"string"}
+output.projects[].id {"type":"string"}
+output.projects[].key {"type":"string"}
+output.projects[].name {"type":"string"}

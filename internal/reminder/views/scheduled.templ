@@ -1,0 +1,127 @@
+package views
+
+import "iamhero.dev/internal/shared/views/components"
+
+// ScheduledCard is the Scheduled messages card of the task page. It lists
+// the task's session messages (when, target session, last outcome, CANCEL)
+// and holds a form to add one. It refreshes itself on the live push and
+// waits while the form is being filled (data-skip-while). The "?" opens the
+// help sheet. Session names and message texts may come from agents; templ
+// escapes them.
+templ ScheduledCard(c Card) {
+	<div id="task-sched" class="mt-3">
+		<div id="sched-msgs" hx-get={ c.url() } hx-trigger={ c.triggers() } hx-select="#sched-msgs" data-keep-focus data-skip-while={ skip } hx-swap="outerHTML">
+			<section aria-labelledby="sched-h">
+				<div class="t-h">
+					<h2 id="sched-h" tabindex="-1">Scheduled messages</h2>
+					<span class="text-muted-foreground tabular-nums">{ c.count() }</span>
+					@components.HelpButton("help-sched", "scheduled messages")
+					<span class="flex-1"></span>
+					@components.FreshDot("sched", "#sched-msgs")
+				</div>
+				if c.Off {
+					<p class="t-empty">Scheduling is unavailable: the scheduler is not connected.</p>
+				} else {
+					if len(c.Items) == 0 && len(c.Sessions) == 0 {
+						<p class="t-empty">nothing scheduled · no session with a live channel · <a href="/sessions" hx-boost="false" class="underline">Sessions</a></p>
+					} else {
+						if len(c.Items) == 0 {
+							<p class="t-empty">nothing scheduled</p>
+						} else {
+							<ul>
+								for _, it := range c.Items {
+									@scheduledRow(c, it)
+								}
+							</ul>
+						}
+						if len(c.Sessions) == 0 {
+							<p class="t-empty">no session with a live channel · <a href="/sessions" hx-boost="false" class="underline">Sessions</a></p>
+						} else {
+							@scheduleForm(c)
+						}
+					}
+				}
+			</section>
+			<p class="t-note"><b>Note</b> At the set time iamhero writes the text into the chosen session. If no session with a live channel matches then, the message is skipped. If you chose to start a new session, that happens instead. The message is never kept for later.</p>
+		</div>
+		@ScheduledHelp()
+	</div>
+}
+
+templ scheduledRow(c Card, it Item) {
+	<li class="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1 border-b border-border">
+		<span class="basis-full min-w-0 truncate text-muted-foreground" title={ it.Target }>→ { it.Target }</span>
+		if it.WhenISO != "" {
+			<time class="tabular-nums" datetime={ it.WhenISO }>{ it.When }</time>
+		} else {
+			<span class="tabular-nums">{ it.When }</span>
+		}
+		<span class={ "t-chip", it.statusClass() }>{ it.Status }</span>
+		if it.RunURL != "" {
+			<a id={ "sched-run-" + it.ID } class="t-chip t-s-out" href={ templ.SafeURL(it.RunURL) } hx-boost="false" aria-label={ "Open the session started at " + it.When }>Session</a>
+		}
+		if it.Starts && it.Active {
+			<span class="text-muted-foreground">starts a session if none matches</span>
+		}
+		<span class="flex-1"></span>
+		if it.Active {
+			<form hx-delete={ c.url() + "/" + it.ID } hx-target="#sched-msgs" hx-select="#sched-msgs" hx-swap="outerHTML" hx-params="none">
+				<button type="submit" id={ "sched-del-" + it.ID } data-removes-row data-focus-next="sched-add sched-h" class="t-chip t-s-out hover:text-foreground" aria-label={ "Cancel the message to " + it.Target + " at " + it.When }>CANCEL</button>
+			</form>
+		}
+		if it.Detail != "" {
+			<span class="basis-full min-w-0 [overflow-wrap:anywhere] text-muted-foreground">{ it.Detail }</span>
+		}
+		<span class="basis-full min-w-0 [overflow-wrap:anywhere]" title={ it.Text }>{ it.shownText() }</span>
+	</li>
+}
+
+templ scheduleForm(c Card) {
+	<details class="t-sec t-sched-add" data-busy-open>
+		<summary id="sched-add">schedule a message</summary>
+		<form hx-post={ c.url() } hx-target="#sched-msgs" hx-select="#sched-msgs" hx-swap="outerHTML" data-local-at class="flex flex-wrap items-end gap-2 mt-1">
+			<div class="t-field min-w-0 max-w-full">
+				<label for="sched-session" class="t-label">Session</label>
+				<select id="sched-session" name="session_id" required class="t-in w-full min-w-0 max-w-full">
+					for _, s := range c.Sessions {
+						<option value={ s.ID }>{ s.Label }</option>
+					}
+				</select>
+			</div>
+			<div class="t-field">
+				<label for="sched-at" class="t-label">When (your time)</label>
+				<input id="sched-at" name="at" type="datetime-local" data-min-now required class="t-in"/>
+			</div>
+			<div class="t-field basis-full">
+				<label for="sched-text" class="t-label">Message</label>
+				<textarea id="sched-text" name="text" rows="3" maxlength="4000" required class="t-in w-full min-h-[96px] resize-y"></textarea>
+			</div>
+			<label class="basis-full flex items-start gap-2 min-h-[24px]">
+				<input type="checkbox" name="start_if_none" value="1" class="mt-1"/>
+				<span>If no matching session is running then, start a new Claude session in the same folder</span>
+			</label>
+			@components.Button(components.ButtonProps{Type: "submit", Attrs: templ.Attributes{"hx-disabled-elt": "this"}}) {
+				Schedule
+			}
+		</form>
+	</details>
+}
+
+// ScheduledHelp is the help sheet of the card.
+templ ScheduledHelp() {
+	@components.HelpSheet("help-sched", "Scheduled messages") {
+		<ul class="list-disc pl-5">
+			<li><b>Session</b>: the Claude Code session that gets the text. Only sessions with a live iamhero channel are listed.</li>
+			<li><b>When</b>: your local time; it is stored and shown in UTC. The message is sent once, then the entry stays in the list with its result.</li>
+			<li><b>Message</b>: the text the session reads, after the line "Scheduled by iamhero for the task key and title". Up to 4000 characters.</li>
+			<li><b>At the set time</b> iamhero looks for the session again: the same session, else one with the same name, else one in the same folder on the same machine, among sessions with a live channel. If several match, the one seen last gets it.</li>
+			<li><b>No live session then, box not ticked</b>: the message is skipped, and the entry says so. It is not kept for later and not retried.</li>
+			<li><b>No live session then, box ticked</b> (off by default): the iamhero runner, the background program on that computer, starts a new Claude session in the same folder, with your message as the first prompt. It shows under Runs on this task, where you can stop it. This entry then says whether the session is running, ended or failed, and its Session button opens the session page. It counts as one of the day's agent runs. Claude asks before risky steps, so it may wait for you.</li>
+			<li><b>With herdr</b> (a terminal app) on that computer, the session opens there and stays open.</li>
+			<li><b>Without herdr</b>, for example on a server, the runner runs the session in a Docker container that gets only that folder of your files. It also gets this task's title, description and scenarios as its goal. Follow it and approve its steps on its session page (the Session button under Runs). It ends when Claude finishes, so you cannot reply after that or take it over.</li>
+			<li><b>To start a session</b> the task needs the tag <code>agent</code>, and the computer must be online. It needs either herdr open, or no herdr but Docker and <code>"keeperSessions": true</code> in the runner's config. It must not be another member's computer. If it cannot start, this entry or the run says why.</li>
+			<li><b>CANCEL</b> removes the entry before it is sent.</li>
+			<li><b>Not done by this card</b>: without the box ticked it runs nothing, it only sends text to a session. The session's model reads the text and decides within its own permissions. Agents can schedule and cancel messages over MCP, but cannot tick the box.</li>
+		</ul>
+	}
+}

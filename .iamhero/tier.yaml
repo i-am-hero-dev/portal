@@ -1,0 +1,45 @@
+# The kinds of change of this project. This file is the set in force, the set in
+# Settings is not used while it is here. `tests` is what an agent runs before it hands over:
+# the unit tests of the changed packages. CI runs the rest, the browser specs of the changed
+# pages too: in the check of the pull request, after the ok.
+tiers:
+  - name: "fix"
+    describe: "A fix of existing behaviour, small visual fixes included: the code already meant to do this and does not."
+    automerge: true
+    no_architect: true
+    tests: make test-changed
+    checks: [scenarios]
+  - name: "addition"
+    describe: "Something new inside what exists: it fits the current structure and changes no contract."
+    automerge: true
+    no_architect: true
+    tests: make test-changed
+    checks: [scenarios]
+  - name: "multi"
+    describe: "Several parts that fit no single tier: it should be split into subtasks, each with one tier."
+    split: true
+    tests: make test-changed
+    checks: [scenarios]
+  - name: "security"
+    describe: "A security fix of any size."
+    reactions:
+      - review: security
+        holds: merge
+    tests: make test-changed
+    checks: [scenarios]
+  - name: "infra"
+    describe: "Deploy, CI, Docker and compose, Redis or Mongo configuration, runner images."
+    paths: [".github/**", "deploy/**", "**/Dockerfile*", "**/docker-compose*.y*ml", "**/compose*.y*ml"]
+    tests: make test-changed
+    checks: [scenarios]
+  - name: "runtime"
+    describe: "The runner, hooks, agent runs and the MCP machinery."
+    tests: make test-changed
+    checks: [scenarios]
+  - name: "contract"
+    describe: "A data or API contract change: a migration, a proto or OpenAPI file, a stored format. Needs a person."
+    paths: ["**/migrations/**", "**/*.proto", "**/openapi*.{yaml,yml,json}"]
+    person_check: true
+    unmatched: fix
+    tests: make test-changed
+    checks: [scenarios]

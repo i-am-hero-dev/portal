@@ -1,0 +1,217 @@
+package views
+
+import (
+	"strconv"
+
+	"iamhero.dev/internal/shared/views/components"
+)
+
+import "iamhero.dev/internal/runner/model"
+
+import "strings"
+
+// defaultsPanel: per project, the run mode the task page offers first and
+// the machine it preselects (HERO-196) and the repo a run of a task without
+// a repo: tag works in (HERO-183). Saving all as "none" clears it.
+templ defaultsPanel(data PageData) {
+	<section id="run-defaults" class="t-panel" aria-labelledby="defaults-h">
+		<div class="t-h">
+			<h2 id="defaults-h" tabindex="-1">Run defaults</h2>
+			<span class="hidden sm:inline text-muted-foreground truncate">· the mode, machine, repo and pipeline a project's tasks start with</span>
+			<span class="flex-1"></span>
+			@components.HelpButton("help-defaults", "the run defaults")
+		</div>
+		<p class="sm:hidden px-3 pt-1 text-muted-foreground">The mode, machine, repo and pipeline a project's tasks start with.</p>
+		if len(data.Defaults) > 0 {
+			<ul class="t-list">
+				for _, df := range data.Defaults {
+					<li class="t-wh">
+						<p class="min-w-0 [overflow-wrap:anywhere]">
+							<b>{ df.ProjectKey }</b>
+							<span class="text-muted-foreground">mode { modeLabel(df.Mode) } · machine { defaultMachine(df, data.Runners) } · repo { defaultRepoLabel(df) }{ pipelineLabel(df) }{ autoMergeLabel(df) }{ reviewEveryLabel(df) }{ approvalRulesLabel(df) }{ goalRulesLabel(df) }{ lendLabel(df) }</span>
+							if df.Danger {
+								<span class="t-chip t-s-red" title="Hosted sessions (claude-session@v1) start with every tool call allowed">danger</span>
+							}
+						</p>
+						<div class="t-wh-act">
+							@components.Button(components.ButtonProps{Kind: components.KindDanger, Attrs: templ.Attributes{"hx-post": "/settings/runners/defaults/" + df.ProjectKey + "/clear", "id": "df-clear-" + df.ProjectKey, "data-focus-next": "defaults-h", "data-removes-row": true, "hx-include": "#df-drawn", "hx-target": "#defaults-part", "hx-select": "#defaults-part > *", "hx-swap": "innerHTML", "hx-confirm": "Remove the run defaults of this project? In a shared tenant the shared settings are removed for everyone, and your own machine, approvals, danger and GitHub choice too. Other members keep theirs.", "aria-label": "Remove the run defaults of " + df.ProjectKey}}) {
+								Remove
+							}
+						</div>
+					</li>
+				}
+			</ul>
+		}
+		{{ project, cur := formDefault(&data) }}
+		<details id="defaults-fold" class="t-fold" data-keep-open data-open-by-link open?={ data.DefaultsErr != "" || data.DefaultsSaved }>
+			<summary>set the defaults of a project</summary>
+			<form hx-post="/settings/runners/defaults" hx-target="#defaults-part" hx-select="#defaults-part > *" hx-swap="innerHTML" class="t-kv" data-say-unsent data-unsaved?={ data.DefaultsErr != "" }>
+				<!-- The project whose values are in the form: the select may already name another one while its values load. -->
+				<input type="hidden" id="df-drawn" name="drawn" value={ project }/>
+				<label for="df-project">project</label>
+				<!-- Picking a project loads its saved values into the form: it asks first when that drops something typed, and Save and the text fields wait for them. -->
+				<select id="df-project" name="project" class="t-in" required hx-get="/settings/runners/panel" hx-trigger="change" hx-target="#run-defaults" hx-select="#run-defaults" hx-swap="outerHTML" hx-params="project" hx-disabled-elt="#df-save, #df-approvals, #df-rules, #df-checks" data-drops-form="df-drawn">
+					for _, k := range data.ProjectKeys {
+						<option value={ k } selected?={ k == project }>{ k }</option>
+					}
+				</select>
+				<label for="df-mode">mode</label>
+				<select id="df-mode" name="mode" class="t-in">
+					<option value="" selected?={ cur.Mode == "" }>agent (no default)</option>
+					<option value={ model.ModeAuto } selected?={ cur.Mode == model.ModeAuto }>agent</option>
+					<option value={ model.ModeHandsOn } selected?={ cur.Mode == model.ModeHandsOn }>hands-on</option>
+					<option value={ model.ModeTest } selected?={ cur.Mode == model.ModeTest }>test</option>
+				</select>
+				<label for="df-runner">machine</label>
+				<select id="df-runner" name="runner" class="t-in">
+					<option value="">any machine</option>
+					for _, r := range data.Runners {
+						if r.RevokedAt == nil {
+							<option value={ r.ID.Hex() } selected?={ runnerIs(cur, r) }>{ r.Name }</option>
+						}
+					}
+				</select>
+				<label for="df-repo">repo</label>
+				<select id="df-repo" name="repo" class="t-in" title="used by agent runs of a task that names no repo: tag">
+					<option value="">none: the only repo, else scratch</option>
+					for _, k := range data.ProjectKeys {
+						if len(data.ProjectRepos[k]) > 0 {
+							<optgroup label={ k }>
+								for _, rp := range data.ProjectRepos[k] {
+									<option value={ rp } selected?={ rp == cur.DefaultRepo }>{ k } · { rp }</option>
+								}
+							</optgroup>
+						}
+					}
+				</select>
+				<label for="df-pipeline" class="t-kv-top">pipeline</label>
+				<span class="min-w-0 flex-col !items-stretch">
+					<select id="df-pipeline" name="pipeline" class="t-in" aria-describedby="df-pipeline-help">
+						<option value="" selected?={ cur.Pipeline == "" }>built in (auto@v1)</option>
+						for _, p := range pipelineChoices(&data, cur.Pipeline) {
+							if p != "auto@v1" {
+								<option value={ p } selected?={ p == cur.Pipeline }>{ p }</option>
+							}
+						}
+					</select>
+					<span id="df-pipeline-help" class="block min-w-0 text-muted-foreground [overflow-wrap:anywhere]">What an agent run of a task with no pipeline: tag uses. The task's own tag wins.</span>
+				</span>
+				if len(data.GitHubAccounts) > 0 {
+					<span class="t-kv-l t-kv-top" id="df-lend-l">GitHub</span>
+					<span class="min-w-0 flex-col !items-stretch" role="group" aria-labelledby="df-lend-l df-lend-q" aria-describedby="df-lend-help">
+						if repos := lendable(&data, project); len(repos) > 0 {
+							<span id="df-lend-q" class="block min-w-0 max-md:pt-3">let other members of this tenant use my GitHub connection, and read new issues and PRs, in:</span>
+							for _, repo := range repos {
+								<label class="flex items-center gap-2 min-h-11 md:min-h-6 cursor-pointer">
+									<input type="checkbox" name="lend_repo" value={ repo } checked?={ data.lent(cur, repo) } disabled?={ data.LendLocked && !data.lent(cur, repo) } class="h-4 w-4 accent-primary shrink-0"/>
+									<span class="min-w-0 [overflow-wrap:anywhere]">
+										{ repo }
+										if data.sendsUnticked(project, repo) {
+											<span class="text-muted-foreground">· you added it: issues and PRs are shared, ticked or not</span>
+										}
+									</span>
+								</label>
+							}
+							<span id="df-lend-help" class="block min-w-0 text-muted-foreground [overflow-wrap:anywhere]">
+								if data.LendLocked {
+									Only a sign-in without an area limit can tick a repo.
+								}
+								You connected { strings.Join(data.GitHubAccounts, ", ") }. Ticked: agent runs anyone in this tenant starts on this project's tasks can read, push and open PRs, auto-merge can merge, and the repo's new issues and PRs go to the inbox every member reads. Unticked: only your own runs can, and auto-merge does not merge, your PRs included; issues and PRs are shared only where it says that you added the repo. A repo added later starts unticked.
+							</span>
+						} else {
+							<span id="df-lend-q" class="block min-w-0 max-md:pt-3">this project has no repo under your GitHub connection</span>
+							<span id="df-lend-help" class="block min-w-0 text-muted-foreground [overflow-wrap:anywhere]">
+								You connected { strings.Join(data.GitHubAccounts, ", ") }. When you add one of its repos to this project, its new issues and PRs go to the inbox every member reads. When another member adds one, they do not until you tick it here.
+							</span>
+						}
+					</span>
+				}
+				<label for="df-automerge" class="t-kv-top">merge</label>
+				<span class="min-w-0 flex-col !items-stretch">
+					<label class="flex items-center gap-2 min-h-11 md:min-h-6 cursor-pointer">
+						<input id="df-automerge" type="checkbox" name="automerge" checked?={ data.autoMergeChecked(cur) } class="h-4 w-4 accent-primary shrink-0"/>
+						<span>auto-merge agent PRs</span>
+					</label>
+					<span class="block text-muted-foreground [overflow-wrap:anywhere]">
+						Off by default. When on, the GitHub App squash-merges a PR that iamhero or an agent run opened for a task of this project once all its checks pass and a review by another model says ok to its last commit; the task then closes by itself, unless something still holds it, such as an open subtask, a question, a check or another pull request. A PR that touches CI, agent settings, git hooks, CODEOWNERS or a path the repo lists in .iamhero/pull-requests.yaml waits for you to merge it. Without that ok the PR waits: "review every hand-over" below asks for it by itself.
+						if data.SharedTenant {
+							In a shared tenant the member who connected GitHub must also have ticked the repo in their run defaults for this project, even for PRs from their own runs.
+						}
+					</span>
+				</span>
+				<label for="df-checks" class="t-kv-top">checks</label>
+				<span class="min-w-0 flex-col !items-stretch">
+					<input id="df-checks" type="text" name="checks" value={ data.checksText(cur) } maxlength="1000" autocomplete="off" placeholder="test, lint" class="t-in w-full" aria-describedby="df-checks-help"/>
+					<span id="df-checks-help" class="block min-w-0 text-muted-foreground [overflow-wrap:anywhere]">Check names auto-merge waits for, comma separated; empty = all checks that ran must pass.</span>
+				</span>
+				<label for="df-review" class="t-kv-top">reviews</label>
+				<span class="min-w-0 flex-col !items-stretch">
+					<label class="flex items-center gap-2 min-h-11 md:min-h-6 cursor-pointer">
+						<input id="df-review" type="checkbox" name="review_every" checked?={ data.reviewChecked(cur) } aria-describedby="df-review-help" class="h-4 w-4 accent-primary shrink-0"/>
+						<span>review every hand-over</span>
+					</label>
+					<span id="df-review-help" class="block min-w-0 text-muted-foreground [overflow-wrap:anywhere]">Off by default. When on, each handed-over commit gets one review by a model that did not write it: Codex, when a computer of yours hosts it and Codex did none of the work, else a Claude model on your machine. Auto-merge, and closing by an agent, wait for its ok; you can always merge or close yourself. Each review that iamhero starts counts as one agent run of the day.</span>
+				</span>
+				<label for="df-approvals" class="t-kv-top">approvals</label>
+				<span class="min-w-0 flex-col !items-stretch">
+					<textarea id="df-approvals" name="approvals" rows="3" spellcheck="false" autocomplete="off" placeholder="allow Bash(git status*)" class="t-in t-in-area w-full" aria-describedby="df-approvals-err df-approvals-help" aria-invalid={ strconv.FormatBool(data.ApprovalsErr != "") } autofocus?={ data.ApprovalsErr != "" }>{ approvalsText(&data, cur) }</textarea>
+					if data.ApprovalsErr != "" {
+						<span id="df-approvals-err" class="t-form-error" role="alert">{ data.ApprovalsErr } Nothing was saved.</span>
+					}
+					<span id="df-approvals-help" class="block min-w-0 text-muted-foreground [overflow-wrap:anywhere]">Rules for the tool requests of your runner sessions, one per line: allow or deny, then the tool. The first match wins; anything else waits for you. In a run an orchestrator started, and in a review of a commit, of a task text or an answer to a decision, it is denied after 15 minutes.</span>
+				</span>
+				<label for="df-rules" class="t-kv-top">session rules</label>
+				<span class="min-w-0 flex-col !items-stretch">
+					<textarea id="df-rules" name="rules" rows="4" autocomplete="off" placeholder="Write the report in English." class="t-in t-in-area w-full" aria-describedby="df-rules-err df-rules-help" aria-invalid={ strconv.FormatBool(data.GoalRulesErr != "") } autofocus?={ data.GoalRulesErr != "" }>{ goalRulesText(&data, cur) }</textarea>
+					if data.GoalRulesErr != "" {
+						<span id="df-rules-err" class="t-form-error" role="alert">{ strings.TrimSuffix(data.GoalRulesErr, ".") }. Nothing was saved.</span>
+					}
+					<span id="df-rules-help" class="block min-w-0 text-muted-foreground [overflow-wrap:anywhere]">What every hosted session (claude-session@v1) of this project must keep to, whoever starts it, in plain words. The agent gets it with its task; a change reaches a running session when its turn ends. Room for about 3000 Latin or 1500 Cyrillic letters.</span>
+				</span>
+				<label for="df-danger" class="t-kv-top">danger</label>
+				<span class="min-w-0 flex-col !items-stretch">
+					<label class="flex items-center gap-2 min-h-11 md:min-h-6 cursor-pointer">
+						<input id="df-danger" type="checkbox" name="danger" value={ model.DangerOn } checked?={ data.dangerChecked(cur) } class="h-4 w-4 accent-primary shrink-0" aria-describedby="df-danger-help"/>
+						<span>allow every tool call, ask nobody</span>
+					</label>
+					<span id="df-danger-help" class="block min-w-0 text-muted-foreground [overflow-wrap:anywhere]">Off by default. When on, your hosted sessions (claude-session@v1) of this project never ask for approval and the approval rules are not used, also the deny ones. Standard agent runs never ask anyway: their guard is the sandbox. Open Claude and Codex sessions are refused unless you choose "ask first" for that start.</span>
+				</span>
+				if data.DefaultsErr != "" && data.ApprovalsErr == "" && data.GoalRulesErr == "" {
+					<!-- Next to Save: above the form it was off the screen of who pressed it. -->
+					<span></span>
+					<span class="min-w-0"><span class="t-form-error" role="alert">{ strings.TrimSuffix(data.DefaultsErr, ".") }. Nothing was saved.</span></span>
+				}
+				<span></span>
+				<span class="flex flex-wrap items-center justify-end gap-2">
+					if data.DefaultsSaved {
+						<span role="status" data-part-notice>Run defaults saved.</span>
+					}
+					@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit", Attrs: templ.Attributes{"id": "df-save"}}) {
+						Save defaults
+					}
+				</span>
+			</form>
+		</details>
+	</section>
+}
+
+templ defaultsHelp(data PageData) {
+	@components.HelpSheet("help-defaults", "Run defaults") {
+		<p>What a project's tasks start with, so you do not repeat it on every task. Saving with everything on "none" removes the project's row.</p>
+		<p>In a shared tenant <b>machine</b>, <b>approvals</b>, <b>danger</b> and <b>GitHub</b> are each member's own: nobody else sees or changes yours. The rest is shared. Remove takes away the shared settings for everyone, and your own; the other members keep theirs.</p>
+		<ul class="grid gap-1">
+			<li><b>mode</b>: the run button the task page offers first.</li>
+			<li><b>machine</b>: the paired computer a run is pinned to; "any machine" lets whichever is free take it.</li>
+			<li><b>repo</b>: where an agent run works when the task names no repo: tag.</li>
+			<li><b>pipeline</b>: how an agent run of this project is checked. A task tagged pipeline:NAME@vN uses that one; otherwise the project's choice; otherwise the built-in auto@v1. A task in review is still checked by check@v1 unless tagged. Only you can set it or the tag. A session that uses your own token, such as an orchestrator, can pick the pipeline for one start (start_run); an agent inside a run cannot. The list shows the pipelines your paired machines announce; a pipeline no machine has makes the run wait and say "no runner has" it. A change applies to runs started after it.</li>
+			if len(data.GitHubAccounts) > 0 {
+				<li><b>GitHub</b>: whether other members' agent runs, and auto-merge, may act through the GitHub App you connected: per repo, in this project only. Unticking works at once; a token a machine already has lives up to an hour. New issues and PRs of a ticked repo go to the inbox all members read; so do those of a repo you added to the project yourself, ticked or not, until it is removed from the project.</li>
+			}
+			<li><b>merge</b> and <b>checks</b>: auto-merge of the project's agent PRs and the checks it waits for.</li>
+			<li><b>reviews</b>: every commit handed over is read by another model on a paired machine of the person who handed it over. Until that review says ok, auto-merge does not merge the commit and an agent cannot close the task. With no machine online the review ends as "no reviewer" and the task waits for you. Off by default; each review is one agent run of the day.</li>
+			<li><b>approvals</b>: rules that answer a runner session's tool requests before they reach you, e.g. "allow Bash(git status*)" or "deny Bash(rm *)". The first match wins, so put a deny above a wider allow. A command joined with && or | is allowed only if every part matches. Questions from the agent wait for you. In a run an orchestrator started, and in a review of a commit, of a task text or an answer to a decision, a request or question nobody answers within 15 minutes is denied; the review of an epic waits for you. A change applies to the next request, also in running sessions; every decision is listed on the session page.</li>
+			<li><b>rules</b>: go to the agent as your rules, apart from the text of the task, which other people and agents can write. They guide the agent and do not block anything: what a tool may do is decided by approvals.</li>
+			<li><b>danger</b>: every tool call of a hosted session (claude-session@v1) is allowed and nobody is asked; the agent cannot ask you questions either. The run stays inside its sandbox and carries a red "danger" mark. You can choose otherwise for one start on the task page. A change applies to runs started after it and is written to the audit log.</li>
+		</ul>
+	}
+}

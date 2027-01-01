@@ -1,0 +1,124 @@
+package views
+
+import (
+	"fmt"
+
+	"iamhero.dev/internal/shared/views/components"
+	"iamhero.dev/pkg/utc"
+)
+
+// TaskHead is the top of the task page: title, status/type/priority/
+// assignee and dates. It re-fetches itself when the task changes (an agent
+// moved it to review over MCP, a claim, a report), so an open page never
+// shows a stale status (HERO-320). The refresh waits while one of its
+// inline editors or a help sheet is open (headBusy), so a push cannot drop what
+// is being typed. A focused control with an id does not hold it: app.js gives
+// the focus back to the new one; without an id the focus would be lost.
+//
+// On the first page load the delivery line is an empty place filled by the
+// "details" group (parts.go); the refresh
+// (TaskHeadLive) renders it inline, so it is as fresh as the status and the
+// row never jumps.
+const headBusy = "#task-head form, #task-head dialog[open], #task-head :focus:not([id])"
+
+templ TaskHead(t TaskItem) {
+	@taskHead(t, nil, true)
+}
+
+// TaskHeadLive is the head as GET /tasks/:id/head serves it: the delivery
+// line rendered in place (nil: no record, nothing shown).
+templ TaskHeadLive(t TaskItem, d *DeliveryView) {
+	@taskHead(t, d, false)
+}
+
+templ taskHead(t TaskItem, d *DeliveryView, first bool) {
+	<div id="task-head" hx-get={ fmt.Sprintf("/tasks/%s/head", t.ID) } hx-trigger={ HeadTriggers(t.ID) + waitTriggers(t) + timeoutTrigger(utc.Now(), t) } data-skip-while={ HeadSkip(headBusy) } hx-swap="outerHTML">
+		<div class="px-3 pt-2 pb-1">
+			@TaskTitleDisplay(t)
+		</div>
+		<div class="t-kv t-kv2" id="task-metadata">
+			<span class="t-kv-l">status</span>
+			<span>
+				@TaskStatusDisplay(t)
+				@TaskCloseControl(t)
+				<span class="ml-2">
+					@components.HelpButton("help-status", "the status")
+				</span>
+			</span>
+			<span class="t-kv-l">type</span>
+			<span>
+				@TaskTypeDisplay(t)
+			</span>
+			<span class="t-kv-l">priority</span>
+			<span>
+				@TaskPriorityDisplay(t)
+			</span>
+			<span class="t-kv-l">assignee</span>
+			<span class="flex flex-nowrap items-center gap-2 min-w-0">
+				@TaskAssigneeDisplay(t)
+				@components.HelpButton("help-assignee", "the assignee")
+			</span>
+		</div>
+		<!-- DATES | DELIVERY on one row, a vertical divider between them like
+			     STATUS | TYPE (HERO-243). Delivery loads lazily and renders nothing
+			     without a record, then dates takes the whole row. -->
+		<div class="t-kv">
+			<span class="t-kv-l">parent</span>
+			<span>
+				@TaskParentDisplay(t, false)
+			</span>
+			if t.Handed != nil {
+				<span class="t-kv-l">handed to</span>
+				@handoffValue(t.Handed)
+			}
+			if t.Reviewing != nil {
+				<span class="t-kv-l">reviewer</span>
+				@handoffValue(t.Reviewing)
+			}
+			if t.Waits != nil {
+				<span class="t-kv-l">review</span>
+				<span>
+					@ReviewWaitMark(t.Waits)
+				</span>
+			}
+		</div>
+		<div class="t-when">
+			<div class="t-kv">
+				<span class="t-kv-l">dates</span>
+				<span>
+					@TaskDates(t)
+				</span>
+			</div>
+			if first {
+				@deliveryPlace(t.ID)
+			} else {
+				@DeliveryFragment(t.ID, d)
+			}
+		</div>
+		@assigneeHelp()
+		@statusHelp()
+		@deliveryHelp()
+	</div>
+}
+
+templ statusHelp() {
+	@components.HelpSheet("help-status", "Status") {
+		<p>Where the task is: a status of the project's workflow (by default todo, in progress, review, done), or hold. <b>Click the status</b> to change it.</p>
+		<p><b>hold</b>: the task waits for something, named next to the word, with the date when there is one: your answer to a question, a deploy, a measurement on production, another task, or a line an agent wrote. It is not among Next actions or tasks to check: find it under <b>hold</b> in the sidebar, with the status filter of a list, or by typing <code>status:hold</code> in a search. When an agent takes it anyway, lists show it as claimed.</p>
+		<p><b>then back to review</b> (or another status) is the status the task goes back to. When what it waits for is there, that happens by itself. Only a hold with a plain line of text stays until somebody lifts it.</p>
+		<p>Changing the status of a task on hold changes the one it goes back to (hold is not in that list) and does not end the hold, except the wait for a deploy after an ok review, which belongs to review. Closing the task or moving it to someday ends the hold. Only when iamhero itself moves a done task back (it takes a close back, or a subtask or a QA finding reopens it) does the hold put on by hand count again, while its reason stands. An agent that knows a way around lifts the hold with a line that says why; the line is in the activity.</p>
+		<p><b>A task with an open defect or gap of its QA rounds is not moved to done</b> by an agent or by itself. You can close it over them: the status and the “Done…” form on the task page list each finding with its round and ask you to confirm exactly that list. A finding that appears meanwhile is asked about again, and an open question about a gap still has to be answered. The list checkbox does not confirm. A defect and a gap both block from the moment they are accepted: a defect until its task is done, cancelled or deleted (also when that task is parked or moved under another parent), a gap until you have decided its question: two models that agree are not enough. A refusal names the findings, or says that they could not be read, which refuses too. When subtasks close and findings remain, the activity names them.</p>
+	}
+}
+
+// handoffValue is who has the task or its review now, what they do with it and
+// how long it may take. The inner span keeps it one text: a direct child of the
+// value cell would become its own flex column.
+templ handoffValue(r *HandoffRow) {
+	<span class="min-w-0" title={ r.Title }>
+		<span class="min-w-0 break-words">
+			<span class="text-[var(--t-cyan-text)]"><span aria-hidden="true">◆ </span>{ r.Who }</span>{ ", " + r.What + " " }
+			<span class="text-muted-foreground tabular-nums">since <time datetime={ r.SinceISO }>{ r.Since }</time>, times out <time datetime={ r.UntilISO }>{ r.Until }</time></span>
+		</span>
+	</span>
+}

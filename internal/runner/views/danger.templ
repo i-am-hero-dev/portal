@@ -1,0 +1,67 @@
+package views
+
+import (
+	"fmt"
+
+	"iamhero.dev/internal/runner/model"
+)
+
+// dangerChip marks a run in which every tool call is allowed: by danger mode,
+// or because a standard agent run works only inside the sandbox.
+templ dangerChip(r *model.Run) {
+	if r.Danger {
+		<span class="t-chip t-s-red" title="Every tool call is allowed; nobody is asked" data-testid="run-danger">danger</span>
+	} else if model.SandboxAllowed(r.Mode, r.Pipeline) {
+		@sandboxChip("sandbox: all allowed")
+	}
+}
+
+// sandboxChip says that no tool call of a standard agent run is asked about.
+templ sandboxChip(text string) {
+	<span class="t-chip t-s-out" title="A standard agent run cannot ask you: every tool call is allowed, inside the sandbox only" data-testid="run-sandbox-allowed">{ text }</span>
+}
+
+// dangerPicker is danger mode for one start. "Ask first" always goes out as an
+// explicit off, also when it is the project's default: a start never does more
+// than the page showed. The value travels with every refresh of the card, and
+// a change redraws Run agent, whose question names the mode. A standard agent
+// run has no such choice; there the picker is only about Open Claude, which a
+// project in danger mode refuses.
+templ dangerPicker(d *RunsData) {
+	if d.sandboxAllowed() {
+		if d.Check {
+			@sandboxChip("Run check: sandbox, all allowed")
+		} else {
+			@sandboxChip("Run agent: sandbox, all allowed")
+		}
+	}
+	if !d.sandboxAllowed() || d.DefaultDanger {
+		<label class="sr-only" for="task-runs-danger">tool approvals for this start</label>
+		<select
+			id="task-runs-danger"
+			name="danger"
+			hx-get={ fmt.Sprintf("/tasks/%s/runs", d.TaskID) }
+			hx-select="#task-runs-auto"
+			hx-target="#task-runs-auto"
+			hx-swap="outerHTML"
+			class="t-in min-w-0 max-w-full"
+			style="width:auto;max-width:100%"
+			title="Whether the agent asks before it uses a tool, for this one start only"
+			data-testid="run-danger-pick"
+		>
+			if d.sandboxAllowed() {
+				<option value="" selected?={ d.dangerPicked() }>Open Claude: refused</option>
+				<option value={ model.DangerOff } selected?={ !d.dangerPicked() }>Open Claude: ask first</option>
+			} else if d.DefaultDanger {
+				<option value="" selected?={ d.dangerPicked() }>approvals: danger</option>
+				<option value={ model.DangerOff } selected?={ !d.dangerPicked() }>approvals: ask first</option>
+			} else {
+				<option value={ model.DangerOff } selected?={ !d.dangerPicked() }>approvals: ask first</option>
+				<option value={ model.DangerOn } selected?={ d.dangerPicked() }>approvals: danger</option>
+			}
+		</select>
+	}
+	if d.DefaultDanger {
+		<span class="t-chip t-s-amber" title="Hosted sessions (claude-session@v1) of this project start with every tool call allowed. Change it in Settings → Runners → Run defaults.">project default: danger</span>
+	}
+}

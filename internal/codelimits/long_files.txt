@@ -1,0 +1,24 @@
+# Go files over 255 lines, with their length. The list only shrinks: split a file, then remove its line.
+internal/auth/service/auth_service_test.go 836
+internal/auth/storage/users_test.go 410
+internal/billing/service/billing_service_test.go 409
+internal/hookpair/handlers/handlers_test.go 266
+internal/limitwarn/service_test.go 280
+internal/page/host_test.go 285
+internal/prheads/prheads_test.go 279
+internal/project/handlers/api/project_handler_test.go 375
+internal/project/handlers/view/project_view_handler_test.go 308
+internal/project/service/project_service_test.go 475
+internal/reaction/authors_test.go 276
+internal/release/handlers/card_test.go 322
+internal/room/service/service_test.go 287
+internal/runnercli/keeper_send_env_test.go 299
+internal/sessionrelay/codex_fake_test.go 293
+internal/spend/storage/hours_integration_test.go 268
+internal/task/service/close_gate_test.go 294
+internal/tasksearch/service_test.go 270
+internal/tasktier/service/gates_test.go 296
+internal/tierdiff/activity_test.go 314
+pkg/configuration/configuration_unit_test.go 489
+pkg/markdown/render_test.go 321
+pkg/mg/integration_test.go 312

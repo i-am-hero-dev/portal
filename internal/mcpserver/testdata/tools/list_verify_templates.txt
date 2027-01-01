@@ -1,0 +1,22 @@
+list_verify_templates
+
+List the verify templates your runners check agent work with (level shared = iamhero's, private = yours, project = one project's; same name: project over private over shared; with versions). Example: {} or {"project_key":"HERO"}.
+
+input {"additionalProperties":false,"type":"object"}
+input.project_key {"description":"list what a task of this project gets (with its project templates); omit for shared and private only","type":"string"}
+
+output {"additionalProperties":true,"required":["templates"],"type":"object"}
+output.templates {"type":["null","array"]}
+output.templates[] {"additionalProperties":true,"required":["name","version","image","commands"],"type":"object"}
+output.templates[].commands {"type":["null","array"]}
+output.templates[].commands[] {"type":"string"}
+output.templates[].hosts {"type":["null","array"]}
+output.templates[].hosts[] {"type":"string"}
+output.templates[].image {"type":"string"}
+output.templates[].level {"type":"string"}
+output.templates[].name {"type":"string"}
+output.templates[].own {"type":"boolean"}
+output.templates[].project {"type":"string"}
+output.templates[].secrets {"type":["null","array"]}
+output.templates[].secrets[] {"type":"string"}
+output.templates[].version {"type":"integer"}

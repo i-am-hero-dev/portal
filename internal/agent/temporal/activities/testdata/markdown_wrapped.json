@@ -1,0 +1,13 @@
+Here's the plan:
+
+```json
+{
+  "subtasks": [
+    {"order": 1, "title": "Implement feature", "description": "The main work", "complexity": "medium", "dependsOn": [], "fileOwnership": ["main.go"], "rationale": "Core work"}
+  ],
+  "totalComplexity": "medium",
+  "estimatedEffort": "2 hours"
+}
+```
+
+Let me know if you'd like adjustments!

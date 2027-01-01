@@ -1,0 +1,160 @@
+package views
+
+import (
+	"strconv"
+
+	"iamhero.dev/internal/apps/assets/layouts"
+	"iamhero.dev/internal/live"
+	"iamhero.dev/internal/shared/views/components"
+)
+
+// TenantsPage is Settings > Tenants: the shared tenants of the person, who is
+// in them, and the invite links of those they own.
+templ TenantsPage(d TenantsData) {
+	@layouts.Dashboard("Tenants") {
+		<!-- hx-history: the page kept for Back would hold a link that is shown once. -->
+		<div hx-history="false" class="max-w-[880px] grid grid-cols-[minmax(0,1fr)] gap-3">
+			<h1 class="sr-only">Tenants</h1>
+			<!-- A new link is shown once, outside the list: a refresh of the list must not drop it. -->
+			<div id="invite-new" data-keep-focus class="empty:hidden"></div>
+			<div class="grid grid-cols-[minmax(0,1fr)] gap-3" { components.LiveList("tenants-list", "tenant-new-h", "/settings/tenants", live.ListTenants)... }>
+				for _, t := range d.Tenants {
+					@tenantCard(t)
+				}
+			</div>
+			@newTenant(len(d.Tenants) == 0)
+		</div>
+	}
+}
+
+templ tenantCard(t TenantCard) {
+	<section class="t-panel" aria-labelledby={ "tenant-h-" + t.ID } data-testid="tenant-card">
+		<div class="t-h">
+			<h2 id={ "tenant-h-" + t.ID } tabindex="-1" class="min-w-0 whitespace-normal py-1 [overflow-wrap:anywhere]">{ t.Name }</h2>
+			<span class="text-muted-foreground tabular-nums">{ strconv.Itoa(len(t.Members)) }</span>
+			<span class="flex-1"></span>
+			@components.FreshDot("tenant-"+t.ID, "#tenants-list")
+			if t.Owner {
+				@components.Button(components.ButtonProps{Size: components.SizeSM, Attrs: templ.Attributes{"id": "invite-" + t.ID, "hx-post": "/settings/tenants/" + t.ID + "/invites", "hx-target": "#invite-new", "hx-swap": "innerHTML show:window:top", "data-focus-after": "invite-copy", "aria-label": "Create an invite link to " + t.Name}}) {
+					Invite
+				}
+			}
+		</div>
+		<ul class="t-list" aria-label={ "Members of " + t.Name }>
+			for _, m := range t.Members {
+				<li id={ m.RowID } class="t-wh" data-testid="member-row">
+					<p class="min-w-0 flex flex-wrap items-center gap-1">
+						<b class="[overflow-wrap:anywhere]">{ m.Name }</b>
+						if m.Owner {
+							<span class="t-chip t-c-gray">OWNER</span>
+						}
+						if m.You {
+							<span class="t-chip t-s-green">YOU</span>
+						}
+						<span class="text-muted-foreground tabular-nums">joined { m.Joined } UTC</span>
+					</p>
+					if m.CanRemove {
+						<form class="t-wh-act" hx-delete={ "/settings/tenants/" + t.ID + "/members/" + m.ID } hx-target="closest li" hx-swap="delete" hx-confirm={ "Remove " + m.Name + " (joined " + m.Joined + " UTC) from " + t.Name + "? Their access ends at once, including their keys, computers and GitHub connection there. Their agent runs end and their tasks become unassigned. All tasks stay." }>
+							@components.Button(components.ButtonProps{Kind: components.KindDanger, Type: "submit", Attrs: templ.Attributes{"id": "member-remove-" + t.ID + "-" + m.ID, "data-focus-next": "tenant-h-" + t.ID, "data-removes-row": true, "aria-label": "Remove " + m.Name + " from " + t.Name}}) {
+								Remove
+							}
+						</form>
+					} else if m.CanLeave {
+						<form class="t-wh-act" hx-post={ "/settings/tenants/" + t.ID + "/leave" } hx-swap="none" hx-confirm={ "Leave " + t.Name + "? Your access ends at once, including your keys, computers and GitHub connection there. Your agent runs end and your tasks become unassigned. All tasks stay. To come back you need a new invite." }>
+							@components.Button(components.ButtonProps{Kind: components.KindDanger, Type: "submit", Attrs: templ.Attributes{"id": "tenant-leave-" + t.ID, "aria-label": "Leave " + t.Name}}) {
+								Leave
+							}
+						</form>
+					}
+				</li>
+			}
+			for _, i := range t.Invites {
+				<li id={ "invite-row-" + i.ID } class="t-wh" data-testid="invite-row">
+					<p class="min-w-0 flex flex-wrap items-center gap-1">
+						if i.Taken {
+							<span class="t-chip t-c-gray">TAKEN</span>
+						} else {
+							<span class="t-chip t-s-amber">OPEN INVITE</span>
+						}
+						<code>{ i.Hint }…</code>
+						<span class="text-muted-foreground tabular-nums">ends { i.Expires } UTC</span>
+						if i.Taken {
+							<span class="text-muted-foreground">somebody pressed Join, but it did not finish. They can open the link again</span>
+						}
+					</p>
+					if !i.Taken {
+						<div class="t-wh-act">
+							@components.Button(components.ButtonProps{Kind: components.KindDanger, Attrs: templ.Attributes{"id": "invite-revoke-" + i.ID, "hx-delete": "/settings/tenants/" + t.ID + "/invites/" + i.ID, "hx-target": "closest li", "hx-swap": "delete", "data-focus-next": "tenant-h-" + t.ID, "data-removes-row": true, "hx-confirm": "Revoke this invite link? It stops working at once.", "aria-label": "Revoke the invite link " + i.Hint}}) {
+								Revoke
+							}
+						</div>
+					}
+				</li>
+			}
+		</ul>
+	</section>
+}
+
+// newTenant is the form that makes a shared tenant.
+templ newTenant(first bool) {
+	<div>
+		<section class="t-panel" aria-labelledby="tenant-new-h">
+			<div class="t-h">
+				<h2 id="tenant-new-h" tabindex="-1">New shared tenant</h2>
+				<span class="flex-1"></span>
+				@components.HelpButton("help-shared-tenant", "shared tenants")
+			</div>
+			<form hx-post="/settings/tenants" hx-swap="none" class="flex flex-wrap items-center gap-2 px-3 py-2">
+				<label for="tenant-name" class="text-muted-foreground">name</label>
+				<div class="t-field min-w-0 flex-1">
+					<input type="text" id="tenant-name" name="name" required maxlength="60" autocomplete="off" placeholder="Family" class="t-in w-full"/>
+				</div>
+				@components.Button(components.ButtonProps{Kind: components.KindPrimary, Type: "submit"}) {
+					Create
+				}
+			</form>
+		</section>
+		<p class="t-note">
+			<b>Note</b>
+			if first {
+				You work alone in your Personal tenant. A shared tenant is a second workspace that you open to other people.
+			} else {
+				A shared tenant is one more workspace. Your Personal tenant always stays yours alone.
+			}
+		</p>
+	</div>
+	@components.HelpSheet("help-shared-tenant", "Shared tenants") {
+		<p>A shared tenant is a whole workspace for several people: its projects, tasks, tags, contexts, workflow and inbox belong to all its members. You cannot share a single project; put it into a shared tenant instead.</p>
+		<ul class="grid gap-1">
+			<li><b>Create</b>: makes an empty shared tenant that you own. It appears in the tenant row at the top of every page; press it there to work in it.</li>
+			<li><b>Invite</b> (owner only): makes a link and shows it once. Send it yourself, iamhero sends no e-mail. It lets one person in and works for 7 days. Whoever has the link can use it, so send it only to the person you mean.</li>
+			<li><b>Revoke</b>: an open invite link stops working at once. Once somebody pressed Join, the link is theirs and cannot be revoked.</li>
+			<li><b>Remove</b> (owner only) and <b>Leave</b>: the person has no access from that moment. Their API keys to this tenant, the computers they paired in it and the GitHub account they connected to it stop working there. A GitHub token that an agent already has works for up to one hour. In the repos that used their GitHub, agents cannot push or merge through iamhero until another member connects GitHub. Shortly after, their agent runs end, their claims are released, and tasks assigned to them become unassigned. All tasks stay in the tenant. Their Personal tenant does not change. The owner cannot leave.</li>
+		</ul>
+		<p>Members see everything in the tenant, also which agent works on which task. What stays yours alone: API keys, computers and runners, vaults, folders, and your Claude sessions. A member cannot see or message another member's sessions.</p>
+		<p>The shared tenant uses the plan of its owner.</p>
+	}
+}
+
+// NewLink shows a fresh invite link, the only time it can be read.
+templ NewLink(d LinkData) {
+	<div id={ "invite-new-" + d.ID }>
+		<section class="t-panel" aria-labelledby="invite-new-h">
+			<div class="t-h">
+				<h2 id="invite-new-h" class="min-w-0 whitespace-normal py-1 [overflow-wrap:anywhere]">Invite link to { d.Tenant }</h2>
+				<span class="flex-1"></span>
+				@components.Button(components.ButtonProps{Kind: components.KindPrimary, Size: components.SizeSM, Attrs: templ.Attributes{"id": "invite-copy", "data-copy-from": "#invite-url", "aria-label": "Copy the invite link"}}) {
+					Copy
+				}
+				<span class="sr-only" role="status"></span>
+			</div>
+			<p class="px-3 py-2"><code id="invite-url" class="break-all" data-testid="invite-url">{ d.URL }</code></p>
+		</section>
+		<p class="t-note"><b>Note</b> Copy it now: it is not shown again. It lets one person in and ends { d.Expires } UTC.</p>
+	</div>
+}
+
+// LinkGone takes the panel of a cancelled link off the page, if it is there.
+templ LinkGone(id string) {
+	<div id={ "invite-new-" + id } hx-swap-oob="delete"></div>
+}

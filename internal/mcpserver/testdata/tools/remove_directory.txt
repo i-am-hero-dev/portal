@@ -1,0 +1,9 @@
+remove_directory
+
+Remove a directory rule from a project, pending or confirmed; events already linked stay. Example: {"project_key":"HERO","path":"/Users/me/code/notes"}.
+
+input {"additionalProperties":false,"required":["project_key","path"],"type":"object"}
+input.path {"description":"absolute folder on the agent's computer, at least two levels deep, e.g. /Users/me/code/app; matches it and everything below","type":"string"}
+input.project_key {"description":"project key such as HERO","type":"string"}
+
+output as add_directory

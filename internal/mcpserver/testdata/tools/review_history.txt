@@ -1,0 +1,62 @@
+review_history
+
+How the review of one task went: its verdicts and progress reports together, newest first, including nits among follow-ups, kept in the review (state or verdict, commits, who, when, summary; of a hand-over also pre_reads, who read the work before it). Example: {"task_key":"HERO-12"}.
+
+annotations {"idempotentHint":false,"readOnlyHint":true}
+
+input {"additionalProperties":false,"required":["task_key"],"type":"object"}
+input.task_key {"description":"task key such as HERO-12","type":"string"}
+
+output {"additionalProperties":true,"required":["task_key","status","entries"],"type":"object"}
+output.entries {"type":["null","array"]}
+output.entries[] {"additionalProperties":true,"required":["kind","comment_id","at","by","by_type","summary"],"type":"object"}
+output.entries[].at {"type":"string"}
+output.entries[].by {"type":"string"}
+output.entries[].by_type {"type":"string"}
+output.entries[].comment_id {"type":"string"}
+output.entries[].commits {"type":["null","array"]}
+output.entries[].commits[] {"type":"string"}
+output.entries[].destinations {"type":["null","array"]}
+output.entries[].destinations[] {"additionalProperties":true,"required":["finding","task_key","kind"],"type":"object"}
+output.entries[].destinations[].again_after {"type":"string"}
+output.entries[].destinations[].finding {"description":"one-based index in follow_ups","type":"integer"}
+output.entries[].destinations[].kind {"type":"string"}
+output.entries[].destinations[].task_key {"type":"string"}
+output.entries[].follow_up_task {"type":"string"}
+output.entries[].kind {"type":"string"}
+output.entries[].merged_from {"type":"string"}
+output.entries[].nits {"description":"nits among follow-ups only, kept in the review without creating work; reviews from before 31 Dec 2026 may have theirs filed in follow_up_task","type":["null","array"]}
+output.entries[].nits[] {"additionalProperties":true,"required":["severity","what"],"type":"object"}
+output.entries[].nits[].covered_by {"type":"string"}
+output.entries[].nits[].fix {"type":"string"}
+output.entries[].nits[].harm {"type":"string"}
+output.entries[].nits[].likelihood {"type":"string"}
+output.entries[].nits[].new_case {"type":"boolean"}
+output.entries[].nits[].no_test {"type":"string"}
+output.entries[].nits[].reached {"type":"string"}
+output.entries[].nits[].scenario {"type":"string"}
+output.entries[].nits[].scenario_id {"type":"string"}
+output.entries[].nits[].severity {"type":"string"}
+output.entries[].nits[].unfixed {"type":"boolean"}
+output.entries[].nits[].what {"type":"string"}
+output.entries[].nits[].where {"type":"string"}
+output.entries[].points {"additionalProperties":true,"type":"object"}
+output.entries[].pre_reads {"type":["null","array"]}
+output.entries[].pre_reads[] {"additionalProperties":true,"required":["model","findings","fixed"],"type":"object"}
+output.entries[].pre_reads[].classes {"type":["null","array"]}
+output.entries[].pre_reads[].classes[] {"type":"string"}
+output.entries[].pre_reads[].cost_usd {"type":["null","number"]}
+output.entries[].pre_reads[].findings {"additionalProperties":true,"required":["blocker","should","nit"],"type":"object"}
+output.entries[].pre_reads[].findings.blocker {"type":"integer"}
+output.entries[].pre_reads[].findings.nit {"type":"integer"}
+output.entries[].pre_reads[].findings.should {"type":"integer"}
+output.entries[].pre_reads[].fixed {"type":"integer"}
+output.entries[].pre_reads[].model {"type":"string"}
+output.entries[].reviewer_unknown {"type":"boolean"}
+output.entries[].sha {"type":"string"}
+output.entries[].state {"type":"string"}
+output.entries[].summary {"type":"string"}
+output.entries[].verdict {"type":"string"}
+output.more {"type":"boolean"}
+output.status {"type":"string"}
+output.task_key {"type":"string"}

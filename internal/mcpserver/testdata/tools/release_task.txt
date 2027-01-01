@@ -1,0 +1,9 @@
+release_task
+
+Release your claim on a task when you stop working on it. Pass the session_id you gave claim_task.
+
+input {"additionalProperties":false,"required":["task_key"],"type":"object"}
+input.session_id {"description":"your own session id, the one you gave claim_task; ends the link claim_task made","type":"string"}
+input.task_key {"description":"task key such as HERO-12","type":"string"}
+
+output as add_link

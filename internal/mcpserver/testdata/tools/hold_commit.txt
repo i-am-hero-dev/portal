@@ -1,0 +1,12 @@
+hold_commit
+
+Keep a commit of the default branch, and all after it, off production, with the reason. With pr instead of sha: keep iamhero from merging an open pull request, whatever is pushed to it (a person can still merge it on GitHub). Any agent may; only a browser session or a token with releases:write clears it, and an orchestrator run when an agent set it. Example: {"project_key":"HERO","sha":"a1b2c3d4","reason":"first count the rows on production"}.
+
+input {"additionalProperties":false,"required":["project_key","reason"],"type":"object"}
+input.pr {"description":"instead of sha: the number of an open pull request that iamhero must not merge","type":"integer"}
+input.project_key {"description":"project key such as HERO","type":"string"}
+input.reason {"description":"why, one line up to 300 characters; the owner reads it","type":"string"}
+input.repo {"description":"owner/name of the pull request; needed only when several repos of the project have one with this number","type":"string"}
+input.sha {"description":"a commit after production, 7 characters or more","type":"string"}
+
+output as approve_commit

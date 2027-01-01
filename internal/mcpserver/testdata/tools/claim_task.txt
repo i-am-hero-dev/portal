@@ -1,0 +1,11 @@
+claim_task
+
+Claim a task before working on it so other agents skip it. A todo task moves to in_progress. Lasts ttl_minutes (default 30); call again to renew. Fails if another agent holds it. Pass your own session_id (from the iamhero messages you get) so the task is linked to your session: the owner's later comments and answers then reach you even after release_task.
+
+input {"additionalProperties":false,"required":["task_key"],"type":"object"}
+input.session_id {"description":"your own session id (Claude Code: as in the iamhero messages you get; Codex: codex- and $CODEX_THREAD_ID; Pi: pi- and the session id); the task is then linked to your session even when the hook is silent, so the owner's later comments reach you. For a client that does not name its session itself (Codex, Pi) it also says whose claim it is: pass the same id to renew","type":"string"}
+input.task_key {"description":"task key such as HERO-12","type":"string"}
+input.ttl_minutes {"description":"lease length in minutes, default 30, max 1440","type":"integer"}
+input.waits_for {"description":"only while you do nothing on the task but wait: for what, such as 'CI run 12' or 'a day of logs', max 200 characters. The task stays yours and leaves you room for another one, for 24 hours without ttl_minutes. When you go on, claim it again without waits_for","type":"string"}
+
+output as add_link

@@ -1,0 +1,25 @@
+# Known test fixtures (fake keys) that gitleaks flags. A new finding fails
+# scripts/oss-export.sh; add it here only after checking it is not a secret.
+internal/agentevent/model/transcript_test.go:curl-auth-header:50
+internal/agentevent/model/redact_legacy_test.go:generic-api-key:18
+internal/hookcli/redact_legacy_test.go:generic-api-key:17
+internal/hookcli/transcript_test.go:curl-auth-header:73
+pkg/logmask/logmask_test.go:private-key:46
+pkg/logmask/logmask_test.go:private-key:55
+pkg/logmask/logmask_test.go:generic-api-key:28
+pkg/logmask/logmask_test.go:generic-api-key:33
+internal/push/testjob/job_test.go:generic-api-key:49
+internal/apps/hub_errors_test.go:generic-api-key:124
+internal/push/handlers/handler_test.go:generic-api-key:208
+tests/playwright/tests/settings-tests.spec.ts:generic-api-key:79
+internal/runnercli/test_log_test.go:private-key:52
+internal/runnercli/test_log_test.go:private-key:72
+internal/runnercli/test_log_test.go:private-key:82
+pkg/logmask/skip_test.go:private-key:20
+internal/apps/hub_demo_routes_test.go:generic-api-key:39
+internal/runner/service/endpoint_keys_test.go:generic-api-key:82
+internal/runnercli/hosted_kit_night_test.go:generic-api-key:33
+internal/secscan/rules/rules_test.go:private-key:29
+internal/secscan/modelread/secrets_test.go:private-key:15
+internal/webhook/service_fixture_integration_test.go:generic-api-key:22
+internal/task/model/tag_test.go:generic-api-key:21

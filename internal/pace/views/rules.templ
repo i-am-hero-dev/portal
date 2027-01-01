@@ -1,0 +1,18 @@
+package views
+
+// CountingRules says what each pace number counts and what it does not. The help of the
+// pace card and the one of the limits page both show it, so neither misses a rule.
+templ CountingRules() {
+	<p>A <b>week</b> is 7 days back from the moment of the count, not a calendar week. A number exactly at its limit is not marked.</p>
+	<ul class="grid gap-1">
+		<li><b>done</b>: tasks moved to done, each once, in the week of the last such move, also if opened again since. Not counted: tasks cancelled without being done (one cancelled after it was done still counts), and a parent task that closed by itself because its subtasks did. The share of repairs is counted from this number.</li>
+		<li><b>to production, median</b>: from the first start of a task by a person or an agent to its first release to production still on record, for the done tasks where both are known and the release came at or after the start.</li>
+		<li><b>repairs</b>: done tasks that are bugs, or were ever opened again after they were done (also if still open); with their share of done, rounded up to a tenth of a percent. Marked when the share is over the limit, even by a fraction of a percent.</li>
+		<li><b>taken back</b>: rollbacks of production plus tasks opened again after done. Marked when it is over the limit, in any week.</li>
+		<li><b>rolled back</b>: each rollback counts once, in the week when it was first reported. One that was reported without an id is not counted.</li>
+		<li><b>reopened</b>: a task counts once, in the week when it was last opened again. A parent task that opened by itself because of its subtasks is not counted.</li>
+		<li><b>done, not live</b>: done tasks with no release to production on record: their commits were not released there, a rollback took them out, or the task has none.</li>
+		<li><b>too few to judge</b>: fewer than 5 done tasks, so repairs are not marked (for the median: fewer than 5 tasks with a known time).</li>
+	</ul>
+	<p><b>Not counted</b>: commit subjects (a "fix:" commit is no repair), revert commits with no recorded rollback, deleted tasks, and work outside iamhero tasks.</p>
+}

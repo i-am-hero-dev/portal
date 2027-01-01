@@ -1,0 +1,9 @@
+remove_verify_template
+
+Owner tokens only: remove your private (or, with project_key, a project) verify template; the next level of that name is used again. Example: {"name":"go"}.
+
+input {"additionalProperties":false,"required":["name"],"type":"object"}
+input.name {"description":"template name","type":"string"}
+input.project_key {"description":"remove the project template; omit for your private one","type":"string"}
+
+output as list_verify_templates

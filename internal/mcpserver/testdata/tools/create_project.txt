@@ -1,0 +1,103 @@
+create_project
+
+Create a project; its key (used in task keys like HERO-12) is derived from the name. Example: {"name":"Pump station","type":"sequential","area":"Home"}.
+
+input {"additionalProperties":false,"required":["name"],"type":"object"}
+input.area {"description":"area of responsibility, e.g. work or home","type":"string"}
+input.description {"description":"what the project is about, markdown","type":"string"}
+input.name {"description":"project name; the key (e.g. HERO) is derived from it","type":"string"}
+input.type {"description":"parallel (default), sequential or single_action","type":"string"}
+
+output {"additionalProperties":true,"required":["project"],"type":"object"}
+output.project {"additionalProperties":true,"required":["id","key","name","type","status"],"type":"object"}
+output.project.area {"type":"string"}
+output.project.description {"type":"string"}
+output.project.id {"type":"string"}
+output.project.key {"type":"string"}
+output.project.name {"type":"string"}
+output.project.overview {"type":"string"}
+output.project.overview_updated_at {"type":"string"}
+output.project.pace {"additionalProperties":true,"type":["null","object"]}
+output.project.pace.counted_at {"type":"string"}
+output.project.pace.limits {"additionalProperties":true,"required":["repairs_pct","taken_back"],"type":["null","object"]}
+output.project.pace.limits.repairs_pct {"type":"integer"}
+output.project.pace.limits.taken_back {"type":"integer"}
+output.project.pace.problem {"type":"string"}
+output.project.pace.stale {"type":"boolean"}
+output.project.pace.this_week {"additionalProperties":true,"required":["done","enough","not_live","timed","enough_timed","repairs","repairs_pct","repairs_over","taken_back","rollbacks","reopened","taken_back_over"],"type":["null","object"]}
+output.project.pace.this_week.done {"type":"integer"}
+output.project.pace.this_week.enough {"type":"boolean"}
+output.project.pace.this_week.enough_timed {"type":"boolean"}
+output.project.pace.this_week.median_hours {"type":["null","number"]}
+output.project.pace.this_week.not_live {"type":"integer"}
+output.project.pace.this_week.reopened {"type":"integer"}
+output.project.pace.this_week.repairs {"type":"integer"}
+output.project.pace.this_week.repairs_over {"type":"boolean"}
+output.project.pace.this_week.repairs_pct {"type":"number"}
+output.project.pace.this_week.rollbacks {"type":"integer"}
+output.project.pace.this_week.taken_back {"type":"integer"}
+output.project.pace.this_week.taken_back_over {"type":"boolean"}
+output.project.pace.this_week.timed {"type":"integer"}
+output.project.pace.week_before {"additionalProperties":true,"required":["done","enough","not_live","timed","enough_timed","repairs","repairs_pct","repairs_over","taken_back","rollbacks","reopened","taken_back_over"],"type":["null","object"]}
+output.project.pace.week_before.done {"type":"integer"}
+output.project.pace.week_before.enough {"type":"boolean"}
+output.project.pace.week_before.enough_timed {"type":"boolean"}
+output.project.pace.week_before.median_hours {"type":["null","number"]}
+output.project.pace.week_before.not_live {"type":"integer"}
+output.project.pace.week_before.reopened {"type":"integer"}
+output.project.pace.week_before.repairs {"type":"integer"}
+output.project.pace.week_before.repairs_over {"type":"boolean"}
+output.project.pace.week_before.repairs_pct {"type":"number"}
+output.project.pace.week_before.rollbacks {"type":"integer"}
+output.project.pace.week_before.taken_back {"type":"integer"}
+output.project.pace.week_before.taken_back_over {"type":"boolean"}
+output.project.pace.week_before.timed {"type":"integer"}
+output.project.prd {"type":"string"}
+output.project.prd_origin {"additionalProperties":true,"required":["saved_at","saved_by_type"],"type":["null","object"]}
+output.project.prd_origin.reason {"type":"string"}
+output.project.prd_origin.saved_at {"type":"string"}
+output.project.prd_origin.saved_by {"type":"string"}
+output.project.prd_origin.saved_by_type {"type":"string"}
+output.project.prd_updated_at {"type":"string"}
+output.project.settings {"additionalProperties":true,"required":["review_every_hand_over","auto_merge"],"type":["null","object"]}
+output.project.settings.auto_merge {"type":"boolean"}
+output.project.settings.default_repo {"type":"string"}
+output.project.settings.pipeline {"type":"string"}
+output.project.settings.problem {"type":"string"}
+output.project.settings.required_checks {"type":["null","array"]}
+output.project.settings.required_checks[] {"type":"string"}
+output.project.settings.review_every_hand_over {"type":"boolean"}
+output.project.settings.run_mode {"type":"string"}
+output.project.status {"type":"string"}
+output.project.task_tiers {"additionalProperties":true,"required":["source","gates","tiers"],"type":["null","object"]}
+output.project.task_tiers.gates {"type":"boolean"}
+output.project.task_tiers.issues {"type":["null","array"]}
+output.project.task_tiers.issues[] {"type":"string"}
+output.project.task_tiers.problem {"type":"string"}
+output.project.task_tiers.repo {"type":"string"}
+output.project.task_tiers.sha {"type":"string"}
+output.project.task_tiers.source {"type":"string"}
+output.project.task_tiers.stale {"type":"boolean"}
+output.project.task_tiers.tiers {"type":["null","array"]}
+output.project.task_tiers.tiers[] {"additionalProperties":true,"required":["name","split","automerge","person_check","no_architect"],"type":"object"}
+output.project.task_tiers.tiers[].automerge {"type":"boolean"}
+output.project.task_tiers.tiers[].checks {"type":["null","array"]}
+output.project.task_tiers.tiers[].checks[] {"type":"string"}
+output.project.task_tiers.tiers[].describe {"type":"string"}
+output.project.task_tiers.tiers[].name {"type":"string"}
+output.project.task_tiers.tiers[].no_architect {"type":"boolean"}
+output.project.task_tiers.tiers[].paths {"type":["null","array"]}
+output.project.task_tiers.tiers[].paths[] {"type":"string"}
+output.project.task_tiers.tiers[].person_check {"type":"boolean"}
+output.project.task_tiers.tiers[].reactions {"type":["null","array"]}
+output.project.task_tiers.tiers[].reactions[] {"additionalProperties":true,"required":["review","holds"],"type":"object"}
+output.project.task_tiers.tiers[].reactions[].holds {"type":"string"}
+output.project.task_tiers.tiers[].reactions[].review {"type":"string"}
+output.project.task_tiers.tiers[].split {"type":"boolean"}
+output.project.task_tiers.tiers[].tests {"type":["null","string"]}
+output.project.task_tiers.tiers[].tests_cover {"type":["null","array"]}
+output.project.task_tiers.tiers[].tests_cover[] {"type":"string"}
+output.project.task_tiers.tiers[].unmatched {"type":"string"}
+output.project.task_tiers.tiers[].whole_diff {"type":"boolean"}
+output.project.task_tiers.version {"type":"string"}
+output.project.type {"type":"string"}

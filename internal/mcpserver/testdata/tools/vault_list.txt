@@ -1,0 +1,15 @@
+vault_list
+
+List your vaults (file sets served by files-proxy machines) and whether each machine is online.
+
+input {"additionalProperties":false,"type":"object"}
+
+output {"additionalProperties":true,"required":["vaults"],"type":"object"}
+output.vaults {"type":["null","array"]}
+output.vaults[] {"additionalProperties":true,"required":["name","online"],"type":"object"}
+output.vaults[].disabled {"type":"boolean"}
+output.vaults[].files {"type":"integer"}
+output.vaults[].last_seen {"type":"string"}
+output.vaults[].name {"type":"string"}
+output.vaults[].online {"type":"boolean"}
+output.vaults[].version {"type":"string"}

@@ -1,0 +1,24 @@
+add_directory
+
+Route Claude Code hook events of sessions in a folder (and below it) to a project; for folders without a git remote. From an API token the rule is added as pending and the owner confirms it on the project page; until then it routes nothing. Confirming also links the last 30 days. Run tokens may not call it. Example: {"project_key":"HERO","path":"/Users/me/code/notes"}.
+
+input {"additionalProperties":false,"required":["project_key","path"],"type":"object"}
+input.path {"description":"absolute folder on the agent's computer, at least two levels deep, e.g. /Users/me/code/app; matches it and everything below","type":"string"}
+input.project_key {"description":"project key such as HERO","type":"string"}
+
+output {"additionalProperties":true,"required":["project_key","repos","directories"],"type":"object"}
+output.directories {"type":["null","array"]}
+output.directories[] {"additionalProperties":true,"required":["path","status"],"type":"object"}
+output.directories[].path {"type":"string"}
+output.directories[].proposed_at {"type":"string"}
+output.directories[].proposed_by {"type":"string"}
+output.directories[].status {"type":"string"}
+output.linked {"type":"integer"}
+output.project_key {"type":"string"}
+output.repos {"type":["null","array"]}
+output.repos[] {"additionalProperties":true,"required":["remote","status"],"type":"object"}
+output.repos[].label {"type":"string"}
+output.repos[].proposed_at {"type":"string"}
+output.repos[].proposed_by {"type":"string"}
+output.repos[].remote {"type":"string"}
+output.repos[].status {"type":"string"}

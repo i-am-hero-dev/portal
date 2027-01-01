@@ -1,0 +1,112 @@
+@import "tailwindcss" source(none);
+@import "./terminal.css";
+/* Class names are read only from the code that renders pages, so that a text, a test or a
+   script cannot change the page. A new folder with such code is added here. */
+@source "../../../../internal/**/*.{templ,go,js}";
+@source "../../../../pkg/**/*.go";
+@source "../../../../static/js/**/*.js";
+@source not "../../../../**/*_test.go";
+/* Below internal/, but only in the runner: the folders of .iamhero/release.yaml. */
+@source not "../../../../internal/browsercheck/";
+@source not "../../../../internal/browserwalk/";
+@source not "../../../../internal/clisetup/";
+@source not "../../../../internal/hookcli/";
+@source not "../../../../internal/keepercli/";
+@source not "../../../../internal/logincli/";
+@source not "../../../../internal/runnercli/";
+@source not "../../../../internal/sessionrelay/piext/";
+@source not "../../../../internal/testshell/";
+@source not "../../../../internal/usagelimit/";
+@plugin "@tailwindcss/typography";
+
+@theme {
+  /* One monospace font for everything: the terminal look (docs/mockups/terminal.html). */
+  --font-sans: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+  --font-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+
+  /* Semantic tokens used by every template. Dark ("control room") is the
+     @theme default; html:not(.dark) below swaps in the light "paper" set.
+     primary = the single orange accent. */
+  --color-primary: #f08a24;
+  --color-secondary: #4fd1e0;
+  --color-destructive: #ff5b4a;
+  --color-muted: #57554f;
+  --color-accent: #a98bff;
+
+  --color-status-done: #3ddc84;
+  --color-status-progress: #f08a24;
+  --color-status-backlog: #8a877e;
+  --color-status-blocked: #ff5b4a;
+  --color-status-attention: #f2c14e;
+
+  --color-background: #0b0b0b;
+  --color-card: #0f0f0f;
+  --color-sidebar: #0f0f0f;
+  --color-popover: #141414;
+  --color-border: #2b2a27;
+  --color-foreground: #e9e7e1;
+  --color-muted-foreground: #8a877e;
+
+  /* Square corners everywhere: rounded-* utilities collapse to 0. */
+  --radius: 0;
+  --radius-xs: 0; --radius-sm: 0; --radius-md: 0; --radius-lg: 0; --radius-xl: 0; --radius-2xl: 0; --radius-3xl: 0;
+}
+
+/* Chroma syntax highlighting — monokai theme (CSS classes mode).
+   Used by goldmark-highlighting in pkg/markdown for code block rendering.
+   Supports dark theme by default; inherits from prose-invert context. */
+/* Monokai; comments and operators are brighter than its own, for 4.5:1. */
+.chroma { background-color: #272822; color: #f8f8f2; padding: 1rem; border-radius: 0.5rem; overflow-x: auto; }
+.chroma .ln { color: #a09b83; margin-right: 0.5rem; } /* line numbers */
+.chroma .k, .chroma .kd, .chroma .kn, .chroma .kp, .chroma .kr { color: #66d9ef; } /* keywords */
+.chroma .kt { color: #66d9ef; font-style: italic; } /* keyword type */
+.chroma .n, .chroma .no, .chroma .ni, .chroma .ne, .chroma .nn, .chroma .nx { color: #f8f8f2; } /* names */
+.chroma .na { color: #a6e22e; } /* name attribute */
+.chroma .nf, .chroma .fm { color: #a6e22e; } /* function names */
+.chroma .nc, .chroma .nd { color: #a6e22e; } /* class, decorator */
+.chroma .s, .chroma .sa, .chroma .sb, .chroma .sc, .chroma .dl, .chroma .s2, .chroma .sh, .chroma .s1, .chroma .ss { color: #e6db74; } /* strings */
+.chroma .se { color: #ae81ff; } /* string escape */
+.chroma .m, .chroma .mb, .chroma .mf, .chroma .mh, .chroma .mi, .chroma .il, .chroma .mo { color: #ae81ff; } /* numbers */
+.chroma .o, .chroma .ow { color: #ff5c93; } /* operators */
+.chroma .p { color: #f8f8f2; } /* punctuation */
+.chroma .c, .chroma .ch, .chroma .cm, .chroma .c1, .chroma .cs, .chroma .cp, .chroma .cpf { color: #a09b83; font-style: italic; } /* comments */
+.chroma .gd { color: #ff5c93; } /* diff deleted */
+.chroma .gi { color: #a6e22e; } /* diff inserted */
+
+/* Focus indicators — WCAG AA compliant */
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Color scheme follows the theme class toggled by ThemeToggle component.
+   This ensures native form controls, scrollbars, and system UI match the theme. */
+html.dark {
+  color-scheme: dark;
+}
+
+html:not(.dark) {
+  color-scheme: light;
+}
+
+/* Light mode ("squared paper"): same token names, paper and ink values. */
+html:not(.dark) {
+  --color-background: #f2efe6;
+  --color-card: #faf8f2;
+  --color-sidebar: #faf8f2;
+  --color-popover: #fffdf7;
+  --color-border: #cfcabb;
+  --color-foreground: #141414;
+  --color-muted-foreground: #5f5d56; /* = --t-dim: 4.5:1+ on the side panel too */
+  --color-muted: #a9a598;
+  --color-primary: #e8730c;
+  --color-secondary: #128ea3;
+  --color-destructive: #b42a1b; /* = --t-red-text; used for text only */
+  --color-accent: #7a4fd0;
+  --color-status-done: #2f9d55;
+  --color-status-progress: #e8730c;
+  --color-status-backlog: #6f6d65;
+  --color-status-blocked: #d23b2a;
+  --color-status-attention: #e0a21b;
+}
+

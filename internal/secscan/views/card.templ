@@ -1,0 +1,123 @@
+package views
+
+import (
+	"iamhero.dev/internal/secscan/model"
+	"iamhero.dev/internal/shared/views/components"
+	"strconv"
+)
+
+// Card shows the last scan and what it found. A project where nobody ever turned the
+// scan on has none: the root stays, hidden, so the card appears after that.
+templ Card(v *CardView) {
+	if v.Scan.Version == 0 {
+		<div id="project-scan" hx-get={ v.url() } hx-trigger={ v.triggers() } hx-swap="outerHTML" hidden></div>
+	} else {
+		<section id="project-scan" class="t-panel mt-3 max-w-[880px]" aria-labelledby="scan-h" hx-get={ v.url() } hx-trigger={ v.triggers() } hx-target="this" hx-swap="outerHTML" hx-disinherit="hx-target hx-swap" data-keep-focus data-focus-fallback="scan-h" data-skip-while="scan-changed|any|#project-scan dialog[open]">
+			{{ text, class := v.chip() }}
+			<div class="t-h flex-wrap">
+				<h2 id="scan-h" tabindex="-1">Security scan</h2>
+				<span class={ "t-chip", class }>{ text }</span>
+				@components.HelpButton("project-scan-help", "the security scan")
+				<span class="ml-auto inline-flex">
+					@components.FreshDot("project-scan", "#project-scan")
+				</span>
+			</div>
+			<div class="t-kv">
+				<span class="t-kv-l">last scan</span>
+				<span class="tabular-nums [overflow-wrap:anywhere]">{ v.lastLine() }</span>
+				<span class="t-kv-l">next scan</span>
+				<span class="tabular-nums [overflow-wrap:anywhere]">{ v.nextLine() }</span>
+				<span class="t-kv-l">model</span>
+				<span class="tabular-nums [overflow-wrap:anywhere]">{ v.modelLine() }</span>
+			</div>
+			if v.Scan.Last != nil && len(v.Scan.Last.Problems) > 0 {
+				<ul class="t-list" aria-label="Not checked in full with the rules">
+					for i := range v.Scan.Last.Problems {
+						@problem(v, &v.Scan.Last.Problems[i], false)
+					}
+				</ul>
+			}
+			if r := v.read(); r != nil && len(r.Problems) > 0 {
+				<ul class="t-list" aria-label="Not read in full by a model">
+					for i := range r.Problems {
+						@problem(v, &r.Problems[i], true)
+					}
+				</ul>
+			}
+			if len(v.Findings) > 0 {
+				<h3 id="scan-findings" class="px-3 py-1 font-bold">{ count(v.Total, "finding") }, newest first</h3>
+				<ul class="t-list" aria-labelledby="scan-findings">
+					for i := range v.Findings {
+						@finding(&v.Findings[i])
+					}
+				</ul>
+				if v.more() != "" {
+					<p class="px-3 py-1 text-muted-foreground">{ v.more() }</p>
+				}
+			}
+			@cardHelp()
+		</section>
+	}
+	if v.Said != "" {
+		<p id="scan-said" hx-swap-oob="innerHTML">{ v.Said }</p>
+	}
+}
+
+templ problem(v *CardView, p *model.Problem, byModel bool) {
+	<li class="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1 border-b border-border min-w-0">
+		<span class="t-chip t-s-amber">
+			if byModel {
+				NO MODEL
+			} else {
+				NOT READ
+			}
+		</span>
+		<span class="flex-1 basis-full md:basis-48 min-w-0 [overflow-wrap:anywhere]"><b>{ p.Repo }</b>: { p.Why }</span>
+		if p.Head != "" {
+			<a href={ templ.SafeURL(compareURL(p)) } target="_blank" rel="noopener noreferrer" class="t-up">{ short(p.From) }…{ short(p.Head) }</a>
+		}
+		if p.Passed {
+			<span class="text-muted-foreground">looked at by hand</span>
+		} else if byModel && v.Scan.ReadPassable(p) || !byModel && v.Scan.Passable(p) {
+			<form hx-post={ v.url() + "/pass" } hx-target="#project-scan" hx-swap="outerHTML" hx-disabled-elt="find button" data-focus-after="scan-h" class="has-[.t-form-error]:basis-full">
+				<input type="hidden" name="repo" value={ p.Repo }/>
+				<input type="hidden" name="from" value={ p.From }/>
+				<input type="hidden" name="head" value={ p.Head }/>
+				if byModel {
+					<input type="hidden" name="by" value="model"/>
+				}
+				@components.Button(components.ButtonProps{Type: "submit", Attrs: templ.Attributes{"aria-label": passLabel(p.Repo, byModel)}}) {
+					I looked, go on
+				}
+			</form>
+		}
+	</li>
+}
+
+templ finding(f *model.Finding) {
+	<li class="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1 border-b border-border min-w-0">
+		<a id={ "scan-finding-" + f.ID.Hex() } href={ templ.SafeURL(lineURL(f)) } target="_blank" rel="noopener noreferrer" class="flex-1 basis-full md:basis-48 min-w-0 [overflow-wrap:anywhere] t-up">{ f.Path }:{ strconv.Itoa(f.Line) }</a>
+		<span>{ says(f) }</span>
+		if f.Note != "" {
+			<span class="basis-full [overflow-wrap:anywhere]">{ f.Note }</span>
+		}
+		<span class="basis-full text-muted-foreground tabular-nums">{ f.Repo } <code>{ short(f.SHA) }</code> · { f.FoundAt.UTC().Format("2006-01-02") }
+			if f.Model != "" {
+				· { f.Model }
+			}
+		</span>
+	</li>
+}
+
+templ cardHelp() {
+	@components.HelpSheet("project-scan-help", "Security scan") {
+		<p><b>What it is.</b> At the interval you set, iamhero reads the new commits on the default branch of each confirmed repo and checks the added lines with fixed rules. That costs nothing.</p>
+		<p><b>With a model</b>, when you turned that on: a Claude model that had no hand in a commit reads its changes too, one commit at a time. Texts that look like a secret and the names of the files are hidden from it. Each answer costs money and counts as a review in the daily limit.</p>
+		<p><b>What the rules find</b>: texts that look like a secret; a program started with an argument that is not fixed; a webhook address that is not https or not public; script code inside a page; HTML that is not escaped. The three about code know Go and templ files only.</p>
+		<p><b>A finding is a hint</b>, not a proof: open the line and judge it. It says where the line is and never what it says. A secret that was pushed is known to others: replace it, removing the line is not enough.</p>
+		<p><b>The first scan</b> only notes where each repo stands. Older commits are not checked.</p>
+		<p><b>Not complete</b>: some commits could not be read. The next scan reads them again. When GitHub will never show them, such as a change that is too large, or a commit that it did not give on the last try, look at them yourself and press <b>I looked, go on</b>.</p>
+		<p><b>NO MODEL</b> marks commits that no model read, and why. For some another scan does not help: nobody knows who wrote them, every model had a hand in them, they are too large, GitHub does not give them, or the model gave no valid answer. The others wait for the next scan: the daily limit is used up, 200 commits were read, or asking failed. The rules check them all the same.</p>
+		<p><b>In the WAL</b> of the project each scan leaves one note when it ends, also when it found nothing: how many repos, commits and findings, and which repos were not read in full and why. The note is about the fixed rules, not about the model, and names no file. A scan that you turned off before it ended leaves none.</p>
+	}
+}

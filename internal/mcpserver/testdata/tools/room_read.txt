@@ -1,0 +1,24 @@
+room_read
+
+Read a room, oldest line first. With since (a line id) you get the lines after it. Without since, and with from_session_id, you get what your session has not read yet (the newest lines the first time) and iamhero remembers the position. Without both, the newest lines. limit 1-200, default 50. Example: {"room":"#HERO-478","from_session_id":"<your id>"}.
+
+annotations {"idempotentHint":false,"readOnlyHint":false}
+
+input {"additionalProperties":false,"required":["room"],"type":"object"}
+input.from_session_id {"description":"your own session id: without since, you get the lines after the last one this session read (the newest ones the first time), and the position moves on","type":"string"}
+input.limit {"description":"1-200, default 50","type":"integer"}
+input.room {"description":"#PROJECT_KEY or #TASK_KEY","type":"string"}
+input.since {"description":"the id of a line: only lines after it are returned. Leave it out with from_session_id to get what your session has not read yet","type":"string"}
+
+output {"additionalProperties":true,"required":["room","lines"],"type":"object"}
+output.last_id {"type":"string"}
+output.lines {"type":["null","array"]}
+output.lines[] {"additionalProperties":true,"required":["id","at","kind","author","text"],"type":"object"}
+output.lines[].at {"type":"string"}
+output.lines[].author {"type":"string"}
+output.lines[].id {"type":"string"}
+output.lines[].kind {"description":"say, request or system","type":"string"}
+output.lines[].machine {"type":"string"}
+output.lines[].owner {"type":"boolean"}
+output.lines[].text {"type":"string"}
+output.room {"type":"string"}
